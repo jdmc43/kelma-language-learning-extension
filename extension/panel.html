@@ -44,6 +44,38 @@
       <label>Subtitles (.srt or .vtt)
         <input id="subtitle-file" type="file" accept=".srt,.vtt">
       </label>
+      <details id="kelma-subtitles" hidden>
+        <summary>Generate subtitles with Kelma</summary>
+        <p class="fine">Requires eligible Kelma access. Use the active YouTube video, or upload a local media file (up to 64 MB). Kelma receives the YouTube URL or uploaded file.</p>
+        <fieldset id="subtitle-generation-controls">
+          <legend>Kelma subtitle generation</legend>
+          <label>Method
+            <select id="subtitle-method">
+              <option value="speech">Transcribe speech</option>
+              <option value="picture">Read subtitles from the picture</option>
+            </select>
+          </label>
+          <label>Language code (optional)
+            <input id="subtitle-language" type="text" maxlength="12" placeholder="Auto, or ja, de, es…">
+          </label>
+          <label id="subtitle-model-label">Speech model
+            <select id="subtitle-model">
+              <option value="">Standard (WhisperX)</option>
+              <option value="moulsot">Moroccan Darija (MoulSot)</option>
+              <option value="darija">Moroccan Darija (Whisper)</option>
+              <option value="egyptian">Egyptian Arabic</option>
+              <option value="levantine">Levantine Arabic</option>
+              <option value="gulf">Gulf Arabic</option>
+            </select>
+          </label>
+          <label>Local media file (optional)
+            <input id="subtitle-media-file" type="file" accept="video/*,audio/*">
+          </label>
+          <button id="generate-subtitles" type="button" class="ghost">Generate and load subtitles</button>
+        </fieldset>
+        <p id="subtitle-generation-status" role="status" class="fine"></p>
+        <button id="stop-subtitle-wait" type="button" class="ghost" hidden>Stop waiting</button>
+      </details>
       <label>Subtitle line <select id="subtitle-cue" disabled></select></label>
       <div class="row">
         <button type="button" id="seek-cue" class="ghost" disabled>Jump to line</button>

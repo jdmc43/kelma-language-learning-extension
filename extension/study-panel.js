@@ -1,6 +1,7 @@
 import { videoAction } from './lib/scene.js'
 import { DEFAULT_SERVER } from './lib/server-url.js'
 import { generateStudyAi } from './lib/study-ai.js'
+import { generateKelmaSubtitles } from './lib/kelma-subtitles.js'
 import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { createStudyCard } from './lib/study-card.js'
 import { parseSubtitles } from './lib/subtitles.js'
@@ -24,6 +25,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   let scene = {}
   let generated = {}
   let aiRequest
+  let subtitleRequest
   let lastAiSession
   let busy = false
   let pending = false
@@ -35,6 +37,8 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     for (const id of ['seek-cue', 'capture-cue']) $(id).disabled = busy || !cue()
     $('save-card').disabled = busy || pending
     $('study-ai-controls').disabled = busy
+    $('subtitle-generation-controls').disabled = busy
+    $('stop-subtitle-wait').hidden = !subtitleRequest
     $('retry-card').disabled = $('discard-card').disabled = busy
     showGenerated()
   }
@@ -79,18 +83,23 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     render()
   }
 
-  $('subtitle-file').addEventListener('change', () => void run(async () => {
-    const file = $('subtitle-file').files[0]
-    if (!file) return
-    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a subtitle file under 2 MB.')
-    cues = parseSubtitles(await file.text()).slice(0, 10_000)
+  function loadCues(text) {
+    const parsed = parseSubtitles(text).slice(0, 10_000)
+    if (!parsed.length) throw new Error('No subtitle lines found. Try an SRT or WebVTT file.')
+    cues = parsed
     const fragment = document.createDocumentFragment()
     for (const [index, line] of cues.entries()) {
       fragment.append(new Option(`${Math.floor(line.start / 60)}:${String(Math.floor(line.start % 60)).padStart(2, '0')} · ${line.text.slice(0, 150)}`, index))
     }
     $('subtitle-cue').replaceChildren(fragment)
     selectLine()
-    if (!cues.length) throw new Error('No subtitle lines found. Try an SRT or WebVTT file.')
+  }
+
+  $('subtitle-file').addEventListener('change', () => void run(async () => {
+    const file = $('subtitle-file').files[0]
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a subtitle file under 2 MB.')
+    loadCues(await file.text())
   }))
   $('subtitle-cue').addEventListener('change', selectLine)
 
@@ -145,12 +154,14 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     kelmaOption.hidden = !hosted
     kelmaOption.disabled = !hosted
     $('study-ai').hidden = !syncToken
+    $('kelma-subtitles').hidden = !syncToken || !hosted
     if (syncToken !== lastAiSession) {
       generated = {}
       scene = {}
       if (lastAiSession) {
         $('study-form').reset()
         aiRequest?.abort()
+        subtitleRequest?.abort()
       }
       $('study-provider').value = hosted && stored[KEYS.kelmaToken] ? 'kelma' : 'openrouter'
       lastAiSession = syncToken
@@ -163,6 +174,47 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     }
     render()
   }
+
+  $('subtitle-method').addEventListener('change', () => {
+    $('subtitle-model-label').hidden = $('subtitle-method').value === 'picture'
+  })
+  $('stop-subtitle-wait').addEventListener('click', () => subtitleRequest?.abort())
+  $('generate-subtitles').addEventListener('click', () => void run(async () => {
+    const message = $('subtitle-generation-status')
+    message.textContent = ''
+    const session = await account()
+    const token = (await storeGet(KEYS.kelmaToken))[KEYS.kelmaToken]
+    if (session.server !== DEFAULT_SERVER || !token) throw new Error('Sign out and sign in with your Kelma account to connect hosted subtitle generation.')
+    const method = $('subtitle-method').value
+    const entered = $('subtitle-language').value.trim().toLowerCase()
+    const language = entered === 'auto' ? '' : entered
+    if (language && !/^[a-z]{2,3}$/.test(language)) throw new Error('Enter a language code such as ja, de, or es, or leave it blank.')
+    const languageName = language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(language) : ''
+    const file = $('subtitle-media-file').files[0]
+    const [tab] = file ? [] : await api.tabs.query({ active: true, currentWindow: true })
+    const controller = new AbortController()
+    subtitleRequest = controller
+    render()
+    message.textContent = 'Starting subtitle generation…'
+    try {
+      const text = await generateKelmaSubtitles({
+        token, address: tab?.url, file, method, language, languageName,
+        model: $('subtitle-model').value, signal: controller.signal,
+        onProgress({ message: update, progress }) {
+          message.textContent = Number.isFinite(progress) ? `${progress}% · ${update}` : update
+        }
+      })
+      if ((await account()).token !== session.token || controller.signal.aborted) return
+      loadCues(text)
+      message.textContent = `Loaded ${cues.length} subtitle lines. Pick one below.`
+      $('subtitle-media-file').value = ''
+    } catch (error) {
+      message.textContent = controller.signal.aborted ? 'Stopped waiting. Kelma may still finish the job.' : ''
+      if (!controller.signal.aborted) throw error
+    } finally {
+      subtitleRequest = undefined
+    }
+  }))
 
   async function generate(kind) {
     const provider = $('study-provider').value
