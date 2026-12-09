@@ -1,0 +1,21 @@
+import { cp, readFile, rm, writeFile } from 'node:fs/promises'
+
+const source = new URL('./extension/', import.meta.url)
+const manifest = JSON.parse(await readFile(new URL('manifest.json', source), 'utf8'))
+for (const browser of ['chrome', 'firefox']) {
+  const target = new URL(`./dist/${browser}/`, import.meta.url)
+  await rm(target, { recursive: true, force: true })
+  await cp(source, target, { recursive: true })
+  const config = structuredClone(manifest)
+  if (browser === 'chrome') {
+    delete config.sidebar_action
+    delete config.background.scripts
+    delete config.browser_specific_settings
+  } else {
+    delete config.side_panel
+    delete config.background.service_worker
+    config.permissions = config.permissions.filter(permission => permission !== 'sidePanel')
+    config.browser_specific_settings.gecko.data_collection_permissions = { required: ['authenticationInfo', 'websiteContent'] }
+  }
+  await writeFile(new URL('manifest.json', target), `${JSON.stringify(config, null, 2)}\n`)
+}

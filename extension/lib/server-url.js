@@ -16,7 +16,7 @@ export function normalizeServerUrl(input) {
     return null
   }
   const host = url.hostname.toLowerCase()
-  const local = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
   if (url.protocol === 'http:' && !local) return null
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
   if (!host || url.username || url.password) return null
