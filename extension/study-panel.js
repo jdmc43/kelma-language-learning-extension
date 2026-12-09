@@ -2,10 +2,11 @@ import { videoAction } from './lib/scene.js'
 import { DEFAULT_SERVER } from './lib/server-url.js'
 import { generateStudyAi } from './lib/study-ai.js'
 import { generateKelmaSubtitles, youtubeSource } from './lib/kelma-subtitles.js'
+import { ensureLibrarySource, libraryLink, saveLibrarySubtitles, uploadLibraryVideo } from './lib/kelma-library.js'
 import { createOverlayBridge } from './lib/overlay-bridge.js'
 import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { createStudyCard } from './lib/study-card.js'
-import { parseSubtitles } from './lib/subtitles.js'
+import { cuesToSrt, parseSubtitles } from './lib/subtitles.js'
 import { syncStudyCard } from './lib/sync-client.js'
 
 const api = globalThis.browser ?? globalThis.chrome
@@ -28,6 +29,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   let aiRequest
   let subtitleRequest
   let lastAiSession
+  let cloudUploads = new WeakMap()
   let busy = false
   let pending = false
   let playingIndex = -1
@@ -61,6 +63,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     $('use-playing-line').hidden = playingIndex < 0
     $('use-playing-line').disabled = busy
     $('subtitle-file').disabled = busy
+    $('subtitle-media-file').disabled = busy
     $('subtitle-cue').disabled = busy || !cues.length
     for (const id of ['seek-cue', 'capture-cue']) $(id).disabled = busy || !cue()
     $('save-card').disabled = busy || pending
@@ -162,12 +165,61 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     $('subtitle-cue').selectedIndex = playingIndex
     selectLine()
   })
+  const libraryStatus = text => { $('subtitle-library-status').textContent = text }
+  async function currentVideoTab(tab) {
+    if (!tab?.id) return false
+    const current = await api.tabs.get(tab.id).catch(() => null)
+    if (!current) return false
+    const youtube = youtubeSource(tab.url)
+    return (youtube ? youtubeSource(current.url)?.sourceKey === youtube.sourceKey : current.url === tab.url) ? current : false
+  }
+
+  async function librarySession(session) {
+    const token = (await storeGet(KEYS.kelmaToken))[KEYS.kelmaToken]
+    if (session.server !== DEFAULT_SERVER || !token) throw new Error('Sign out and sign back in with your Kelma account to connect the library.')
+    return token
+  }
+
+  async function subtitleSource({ token, tab, file, signal }) {
+    if (!file) return { source: libraryLink(tab) }
+    let video = cloudUploads.get(file)
+    if (!video) {
+      libraryStatus('Uploading video to your Kelma library…')
+      video = await uploadLibraryVideo({ token, file, signal, onProgress: libraryStatus })
+      cloudUploads.set(file, video)
+    }
+    return { cloudId: video.id, source: { kind: 'url', value: `cloud:${video.id}`, label: video.title || file.name, durationSec: video.durationSec } }
+  }
+
   $('subtitle-file').addEventListener('change', () => void run(async () => {
     const file = $('subtitle-file').files[0]
     if (!file) return
     $('subtitle-file').value = ''
     if (file.size > 2 * 1024 * 1024) throw new Error('Choose a subtitle file under 2 MB.')
-    await loadCues(await file.text())
+    const text = await file.text()
+    const session = await account()
+    if (session.server !== DEFAULT_SERVER) { await loadCues(text); return }
+    const parsed = parseSubtitles(text)
+    if (!parsed.length) throw new Error('No subtitle lines found. Try an SRT or WebVTT file.')
+    const token = await librarySession(session)
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true })
+    const controller = new AbortController()
+    subtitleRequest = controller
+    render()
+    try {
+      const { source } = await subtitleSource({ token, tab, file: $('subtitle-media-file').files[0], signal: controller.signal })
+      libraryStatus('Saving subtitles to your Kelma library…')
+      await saveLibrarySubtitles({ token, source, srtText: cuesToSrt(parsed), signal: controller.signal })
+      if ((await account()).token !== session.token || controller.signal.aborted) return
+      libraryStatus('Saved to your Kelma library.')
+      await loadCues(text, await currentVideoTab(tab))
+      status('Video and subtitles saved to your Kelma library.')
+    } catch (error) {
+      libraryStatus(controller.signal.aborted ? 'Stopped waiting. Check your Kelma library before retrying.' : '')
+      if (!controller.signal.aborted) throw error
+    } finally {
+      subtitleRequest = undefined
+    }
   }, { inDialog: true }))
   $('subtitle-cue').addEventListener('change', () => selectLine())
 
@@ -225,9 +277,12 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     kelmaOption.disabled = !hosted
     $('study-ai').hidden = !syncToken
     $('kelma-subtitles').hidden = !syncToken || !hosted
+    $('subtitle-library-options').hidden = !syncToken || !hosted
     if (syncToken !== lastAiSession) {
       generated = {}
       scene = {}
+      cloudUploads = new WeakMap()
+      $('subtitle-media-file').value = ''
       if (lastAiSession) {
         $('study-form').reset()
         $('subtitle-cue').replaceChildren()
@@ -259,8 +314,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     const message = $('subtitle-generation-status')
     message.textContent = ''
     const session = await account()
-    const token = (await storeGet(KEYS.kelmaToken))[KEYS.kelmaToken]
-    if (session.server !== DEFAULT_SERVER || !token) throw new Error('Sign out and sign in with your Kelma account to connect hosted subtitle generation.')
+    const token = await librarySession(session)
     const method = $('subtitle-method').value
     const entered = $('subtitle-language').value.trim().toLowerCase()
     const language = entered === 'auto' ? '' : entered
@@ -268,25 +322,26 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     const languageName = language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(language) : ''
     const file = $('subtitle-media-file').files[0]
     const [tab] = await api.tabs.query({ active: true, currentWindow: true })
+    if (!file && !youtubeSource(tab?.url)) throw new Error('Open a YouTube video in the active tab, or choose a local media file.')
     const controller = new AbortController()
     subtitleRequest = controller
     render()
-    message.textContent = 'Starting subtitle generation…'
+    message.textContent = 'Saving video to your Kelma library…'
     try {
+      const { source, cloudId } = await subtitleSource({ token, tab, file, signal: controller.signal })
+      await ensureLibrarySource({ token, source, signal: controller.signal })
+      libraryStatus('Video saved to your Kelma library.')
       const text = await generateKelmaSubtitles({
-        token, address: tab?.url, file, method, language, languageName,
+        token, address: tab?.url, cloudId, method, language, languageName,
         model: $('subtitle-model').value, signal: controller.signal,
         onProgress({ message: update, progress }) {
           message.textContent = Number.isFinite(progress) ? `${progress}% · ${update}` : update
         }
       })
       if ((await account()).token !== session.token || controller.signal.aborted) return
-      const currentTab = tab?.id ? await api.tabs.get(tab.id).catch(() => null) : null
-      const sameVideo = currentTab && (file ? currentTab.url === tab.url :
-        youtubeSource(currentTab.url)?.sourceKey === youtubeSource(tab.url)?.sourceKey)
-      await loadCues(text, sameVideo ? currentTab : false)
+      await loadCues(text, await currentVideoTab(tab))
       message.textContent = `Loaded ${cues.length} subtitle lines. Pick one below.`
-      $('subtitle-media-file').value = ''
+      status('Video and subtitles saved to your Kelma library.')
     } catch (error) {
       message.textContent = controller.signal.aborted ? 'Stopped waiting. Kelma may still finish the job.' : ''
       if (!controller.signal.aborted) throw error

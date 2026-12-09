@@ -33,16 +33,18 @@ test('starts a Kelma transcription, reports progress, and reads returned subtitl
   assert.ok(calls.every(call => call.headers.authorization === `Bearer ${token}` && call.redirect === 'error'))
 })
 
-test('uploads local video for picture subtitles and surfaces an account refusal', async () => {
-  const file = new File(['fixture'], 'fixture.mp4', { type: 'video/mp4' })
-  await assert.rejects(generateKelmaSubtitles({ token, file, method: 'picture', model: 'ignored', language: 'ja', languageName: 'Japanese' }, {
+test('generates picture subtitles for the actual library cloud ID and polls the cloud job', async () => {
+  const calls = []
+  const cloudId = 'video-id'
+  const answer = await generateKelmaSubtitles({ token, cloudId, method: 'picture', model: 'ignored', language: 'ja', languageName: 'Japanese' }, {
+    delay: instant,
     fetcher: async (url, init) => {
-      assert.equal(url, 'https://kelma.tech/async/user/generate-subtitles')
-      assert.equal(init.body.get('method'), 'picture')
-      assert.equal(init.body.get('model'), '')
-      assert.equal(init.body.get('file').name, file.name)
-      assert.equal(init.body.get('languageName'), 'Japanese')
-      return Response.json({ error: 'Payment required' }, { status: 402 })
+      calls.push({ url, body: init.body })
+      return Response.json(calls.length === 1 ? { genId: 'job-2' } : { status: 'done', srt: subtitle })
     }
-  }), /requires eligible paid or granted access/)
+  })
+  assert.equal(answer, subtitle)
+  assert.equal(calls[0].url, 'https://kelma.tech/async/user/instance-storage/video-id/generate-subtitles')
+  assert.deepEqual(JSON.parse(calls[0].body), { sourceKey: 'file:cloud:video-id', method: 'picture', model: '', language: 'ja', languageName: 'Japanese' })
+  assert.equal(calls[1].url, 'https://kelma.tech/async/user/instance-storage/subtitle-generation/status?genId=job-2')
 })

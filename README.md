@@ -55,8 +55,11 @@ have Media Helper installed; the development build uses the same add-on ID.
 3. Open **Subtitles…** and upload an `.srt` or `.vtt` file. On the default Kelma
    server, eligible accounts can also generate subtitles from speech or the
    picture of the active YouTube video or a local media file (up to 64 MB).
-   Keep the panel open to load the result. Generation is separate from card AI
-   and isn't available on third-party sync servers.
+   Keep the panel open to load the result. When signed in with a Kelma account,
+   both Upload and Generate save the video and track to your Kelma library.
+   Web videos are saved as links; select the original media first for a local
+   video (cloud upload, storage limits apply). On third-party sync servers,
+   uploaded subtitles stay in the extension and Kelma generation is unavailable.
 4. Captions follow playback on the video. Drag **⠿** to move them; double-click
    it to reset. Use **‹** and **›** to jump between cues, or tap a word or drag
    across a phrase to pause and put the selection in the card editor.
