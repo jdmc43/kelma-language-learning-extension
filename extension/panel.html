@@ -56,6 +56,40 @@
         <label>Back <textarea id="study-back" rows="3" maxlength="4000"></textarea></label>
         <button id="save-card" type="submit">Save to KelmaSync</button>
       </form>
+      <details id="study-ai" hidden>
+        <summary>AI for this card</summary>
+        <p class="fine">Generate from the card front. Only that text and the settings below go to the selected provider; your video and attachments aren’t sent. Requests may use your plan allowance or cost money on OpenRouter.</p>
+        <fieldset id="study-ai-controls">
+          <legend>Generation settings</legend>
+          <label>Provider
+            <select id="study-provider">
+              <option value="kelma" hidden disabled>Kelma account</option>
+              <option value="openrouter">Personal OpenRouter key</option>
+            </select>
+          </label>
+          <p id="study-provider-status" class="fine"></p>
+          <div class="row">
+            <label>Source language <input id="study-from" type="text" maxlength="40" placeholder="Japanese"></label>
+            <label>Translate to <input id="study-to" type="text" maxlength="40" value="English"></label>
+          </div>
+          <div id="openrouter-models" hidden>
+            <p class="fine">Use <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">model IDs from OpenRouter</a> that support the requested output. Speech requires a model that supports MP3 and the selected voice.</p>
+            <label>Translation model <input id="study-text-model" type="text" maxlength="200" placeholder="provider/model"></label>
+            <label>Image model <input id="study-image-model" type="text" maxlength="200" placeholder="provider/model"></label>
+            <label>Speech model <input id="study-speech-model" type="text" maxlength="200" placeholder="provider/model"></label>
+            <label>Speech voice <input id="study-voice" type="text" maxlength="64" placeholder="Model voice ID"></label>
+          </div>
+          <div class="row">
+            <button id="study-translate" type="button" class="ghost">Translate to back</button>
+            <button id="study-image" type="button" class="ghost">Generate image</button>
+            <button id="study-speech" type="button" class="ghost">Generate speech</button>
+          </div>
+          <div id="generated-attachments" hidden>
+            <p id="generated-summary" class="fine" role="status"></p>
+            <button id="remove-generated" type="button" class="ghost">Remove generated media</button>
+          </div>
+        </fieldset>
+      </details>
       <div id="pending-card" hidden>
         <p class="fine" id="pending-summary"></p>
         <div class="row">

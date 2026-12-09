@@ -22,8 +22,8 @@ The extension stores your sync token on this device only.
 
 ## Your own OpenRouter key (optional)
 
-The extension can store your own [OpenRouter](https://openrouter.ai) key. AI
-word lookups are not wired up yet. The extension stores only an encrypted copy
+The extension can store your own [OpenRouter](https://openrouter.ai) key. The
+extension stores only an encrypted copy
 (AES-256-GCM with a key derived from your password using PBKDF2-SHA-256).
 Choose a unique password of at least 12 characters; no phrase is required.
 After unlocking, the key stays in panel memory until you close the panel, sign
@@ -59,6 +59,27 @@ have Media Helper installed; the development build uses the same add-on ID.
 4. Edit the front/back and save to your chosen deck. Pull sync in Kelma Review
    to find the card. A failed upload leaves one local pending card, which you
    can retry without changing its ID. No AI key is required.
+
+### Optional AI for a card
+
+Open **AI for this card** in the editor. Translate the front into the back, or
+attach a generated image or spoken clip alongside any captured media.
+
+- **Kelma account:** on the default server, sign in using your kelma.tech
+  credentials. The panel connects to Kelma AI separately from sync. Generation
+  uses your existing Kelma AI assignments and account limits. If that sign-in
+  expires, sign out and sign back in.
+- **Personal OpenRouter key:** works with either sync server. Save and unlock
+  the encrypted key in Settings. Pick this provider and enter the model ID for
+  the task. Choose a chat model for text, an image-output chat model for images,
+  or an `/audio/speech` model and voice that support MP3 for speech. Providers
+  bill that key directly; unsupported models or exhausted credits don't switch
+  the editor to Kelma AI.
+
+The front text and the generation parameters go to the selected provider only
+when you click a generation button. Sync receives the completed card and any
+attachments, never the AI credential. The OpenRouter key is separate from any
+key you set on kelma.tech.
 
 ## Layout
 

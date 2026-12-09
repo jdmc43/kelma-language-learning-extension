@@ -1,4 +1,6 @@
 import { videoAction } from './lib/scene.js'
+import { DEFAULT_SERVER } from './lib/server-url.js'
+import { generateStudyAi } from './lib/study-ai.js'
 import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { createStudyCard } from './lib/study-card.js'
 import { parseSubtitles } from './lib/subtitles.js'
@@ -17,9 +19,12 @@ async function account() {
   return { owner: JSON.stringify([server, user.trim().toLowerCase()]), server, token }
 }
 
-export function wireStudyPanel() {
+export function wireStudyPanel({ getOpenRouterKey }) {
   let cues = []
   let scene = {}
+  let generated = {}
+  let aiRequest
+  let lastAiSession
   let busy = false
   let pending = false
   const cue = () => cues[$('subtitle-cue').selectedIndex]
@@ -29,7 +34,9 @@ export function wireStudyPanel() {
     $('subtitle-cue').disabled = busy || !cues.length
     for (const id of ['seek-cue', 'capture-cue']) $(id).disabled = busy || !cue()
     $('save-card').disabled = busy || pending
+    $('study-ai-controls').disabled = busy
     $('retry-card').disabled = $('discard-card').disabled = busy
+    showGenerated()
   }
 
   async function refreshPending() {
@@ -66,6 +73,7 @@ export function wireStudyPanel() {
 
   function selectLine() {
     scene = {}
+    generated = {}
     $('study-front').value = cue()?.text.slice(0, 4000) || ''
     status('')
     render()
@@ -115,6 +123,92 @@ export function wireStudyPanel() {
     await useVideo('capture')
   }))
 
+  function showGenerated() {
+    const items = [generated.image && 'image', generated.speech && 'speech'].filter(Boolean)
+    $('generated-attachments').hidden = !items.length
+    $('generated-summary').textContent = items.length ? `Attached generated ${items.join(' and ')}.` : ''
+  }
+
+  function showProvider() {
+    const ownKey = $('study-provider').value === 'openrouter'
+    $('openrouter-models').hidden = !ownKey
+    $('study-provider-status').textContent = ownKey
+      ? 'Unlock your personal key in Settings before generating. OpenRouter bills your account.'
+      : 'Uses your Kelma account’s AI settings and applicable usage limits.'
+  }
+
+  async function refreshAi() {
+    const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.kelmaToken])
+    const syncToken = stored[KEYS.syncToken]
+    const hosted = stored[KEYS.server] === DEFAULT_SERVER
+    const kelmaOption = $('study-provider').options[0]
+    kelmaOption.hidden = !hosted
+    kelmaOption.disabled = !hosted
+    $('study-ai').hidden = !syncToken
+    if (syncToken !== lastAiSession) {
+      generated = {}
+      scene = {}
+      if (lastAiSession) {
+        $('study-form').reset()
+        aiRequest?.abort()
+      }
+      $('study-provider').value = hosted && stored[KEYS.kelmaToken] ? 'kelma' : 'openrouter'
+      lastAiSession = syncToken
+    } else if (!hosted) {
+      $('study-provider').value = 'openrouter'
+    }
+    showProvider()
+    if (hosted && !stored[KEYS.kelmaToken]) {
+      $('study-provider-status').textContent = 'Kelma AI isn’t connected. Sign out and back in to reconnect, or use an unlocked OpenRouter key.'
+    }
+    render()
+  }
+
+  async function generate(kind) {
+    const provider = $('study-provider').value
+    const session = await account()
+    const stored = await storeGet([KEYS.kelmaToken])
+    // Do not use a hosted credential when signed in to a third-party server.
+    const token = provider === 'kelma'
+      ? (session.server === DEFAULT_SERVER ? stored[KEYS.kelmaToken] : undefined)
+      : getOpenRouterKey()
+    const modelField = { translation: 'study-text-model', image: 'study-image-model', speech: 'study-speech-model' }[kind]
+    const source = $('study-front').value
+    const originalBack = $('study-back').value
+    const ai = new AbortController()
+    aiRequest = ai
+    let result
+    try {
+      status('Generating…')
+      result = await generateStudyAi({
+        kind, provider, token, text: source, from: $('study-from').value, to: $('study-to').value,
+        model: $(modelField).value, voice: $('study-voice').value, signal: ai.signal
+      })
+    } finally {
+      aiRequest = undefined
+    }
+    if (ai.signal.aborted || (await account()).token !== session.token || $('study-front').value !== source ||
+        (kind === 'translation' && $('study-back').value !== originalBack)) {
+      throw new Error('Generation was canceled or the card changed. Output was not attached.')
+    }
+    if (result.kind === 'translation') {
+      $('study-back').value = result.text
+      status('Translation added to the back. Review it before saving.')
+    } else {
+      generated[result.kind] = result
+      status('Generated media added to the card.')
+    }
+  }
+
+  $('study-provider').addEventListener('change', showProvider)
+  for (const [id, kind] of [['study-translate', 'translation'], ['study-image', 'image'], ['study-speech', 'speech']]) {
+    $(id).addEventListener('click', () => {
+      if (kind === 'translation' && $('study-back').value.trim() && !window.confirm('Replace the current card back with the translation?')) return
+      void run(() => generate(kind))
+    })
+  }
+  $('remove-generated').addEventListener('click', () => { generated = {}; render() })
+
   async function sendPending(row, session) {
     if (row.owner !== session.owner) throw new Error('This card belongs to another sync account.')
     const result = await syncStudyCard(session.server, session.token, row.card)
@@ -134,10 +228,11 @@ export function wireStudyPanel() {
     event.preventDefault()
     void run(() => withPendingLock(async (row, session) => {
       if (row) throw new Error('Retry or discard the existing pending card first.')
-      const card = createStudyCard({ deck: $('study-deck').value, front: $('study-front').value, back: $('study-back').value, scene })
+      const card = createStudyCard({ deck: $('study-deck').value, front: $('study-front').value, back: $('study-back').value, scene, generated })
       const entry = { owner: session.owner, card }
       await storeSet({ [pendingKey]: entry })
       scene = {}
+      generated = {}
       $('study-front').value = ''
       $('study-back').value = ''
       await sendPending(entry, session)
@@ -154,6 +249,9 @@ export function wireStudyPanel() {
   })
   api.storage.onChanged.addListener(changes => {
     if (changes[pendingKey] || changes[KEYS.syncToken]) void refreshPending().catch(() => {})
+    if (changes[KEYS.syncToken] || changes[KEYS.kelmaToken]) void refreshAi().catch(() => {})
   })
   void refreshPending().catch(() => {})
+  void refreshAi().catch(() => {})
+  return () => { aiRequest?.abort() }
 }

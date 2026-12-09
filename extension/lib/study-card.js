@@ -7,7 +7,7 @@ export function escapeField(text) {
   })[char]).replace(/\r?\n/g, '<br>')
 }
 
-export function createStudyCard({ deck, front, back, scene = {}, now = new Date() }) {
+export function createStudyCard({ deck, front, back, scene = {}, generated = {}, now = new Date() }) {
   deck = deck.trim()
   front = front.trim()
   if (!deck || !front) throw new Error('Enter a deck name and card front.')
@@ -25,6 +25,15 @@ export function createStudyCard({ deck, front, back, scene = {}, now = new Date(
     const filename = `kelma-${guid}.${scene.audioExt}`
     media.push({ filename, data_base64: scene.audio })
     answer.push(`[sound:${filename}]`)
+  }
+  for (const [kind, file] of Object.entries(generated)) {
+    const image = kind === 'image'
+    const extensions = image ? ['jpg', 'png', 'webp'] : ['mp3', 'wav', 'ogg', 'webm']
+    if (!file?.base64 || !extensions.includes(file.ext)) continue
+    const filename = `kelma-${guid}-generated-${image ? 'image' : 'speech'}.${file.ext}`
+    media.push({ filename, data_base64: file.base64 })
+    answer.push(image ? `<img src="${filename}">` : `[sound:${filename}]`)
+    if (typeof file.attribution === 'string' && file.attribution) answer.push(escapeField(file.attribution.slice(0, 500)))
   }
   return {
     deck_name: deck,
