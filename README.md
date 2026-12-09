@@ -52,8 +52,9 @@ have Media Helper installed; the development build uses the same add-on ID.
 1. Sign in to KelmaSync. For a custom server, use your test account and allow
    access when prompted.
 2. Open a regular HTML5 video in a tab and click the Kelma toolbar button.
-3. Open **Subtitles…** and upload an `.srt` or `.vtt` file. On the default Kelma
-   server, eligible accounts can also generate subtitles from speech or the
+3. Select **Add subtitles**, choose an `.srt` or `.vtt` file, then select **Load
+   subtitles**. On the default Kelma server, eligible accounts can also choose
+   **Generate** to make subtitles from speech or the
    picture of the active YouTube video or a local media file (up to 64 MB).
    Keep the panel open to load the result. When signed in with a Kelma account,
    both Upload and Generate save the video and track to your Kelma library.
@@ -66,14 +67,14 @@ have Media Helper installed; the development build uses the same add-on ID.
    **Capture scene** tries to attach a screenshot and up to 12 seconds of audio.
    This preview targets top-level HTML5 players, not embedded frames. Capture
    is best effort and does not support protected media.
-5. Edit the front/back and save to your chosen deck. Pull sync in Kelma Review
-   to find the card. A failed upload leaves one local pending card, which you
+5. Edit the front and back, choose a deck, and select **Save card**. Pull sync
+   in Kelma Review to find it. A failed upload leaves one local pending card, which you
    can retry without changing its ID. No AI key is required.
 
 ### Optional AI for a card
 
-Open **AI for this card** in the editor. Translate the front into the back, or
-attach a generated image or spoken clip alongside any captured media.
+Open **AI for this card** in the editor and choose a task and provider.
+Translate the card front, or attach an image or spoken clip alongside captured media.
 
 - **Kelma account:** on the default server, sign in using your kelma.tech
   credentials. The panel connects to Kelma AI separately from sync. Generation
