@@ -4,6 +4,16 @@ function seconds(value) {
   return Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 1000
 }
 
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f' }
+
+function plainText(value) {
+  return value.replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (match, key) => {
+    if (!key.startsWith('#')) return Object.hasOwn(entities, key) ? entities[key] : match
+    const code = /^#x/i.test(key) ? parseInt(key.slice(2), 16) : Number(key.slice(1))
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : match
+  }).trim()
+}
+
 export function parseSubtitles(source) {
   const cues = []
   for (const block of source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n[\t ]*\n/)) {
@@ -14,7 +24,7 @@ export function parseSubtitles(source) {
     if (!timing) continue
     const start = seconds(timing[1])
     const end = seconds(timing[2])
-    const text = lines.slice(index + 1).join('\n').replace(/<[^>]*>/g, '').trim()
+    const text = plainText(lines.slice(index + 1).join('\n'))
     if (Number.isFinite(start) && Number.isFinite(end) && end > start && text) cues.push({ start, end, text })
   }
   return cues.sort((a, b) => a.start - b.start)

@@ -1,7 +1,8 @@
 import { videoAction } from './lib/scene.js'
 import { DEFAULT_SERVER } from './lib/server-url.js'
 import { generateStudyAi } from './lib/study-ai.js'
-import { generateKelmaSubtitles } from './lib/kelma-subtitles.js'
+import { generateKelmaSubtitles, youtubeSource } from './lib/kelma-subtitles.js'
+import { createOverlayBridge } from './lib/overlay-bridge.js'
 import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { createStudyCard } from './lib/study-card.js'
 import { parseSubtitles } from './lib/subtitles.js'
@@ -29,9 +30,36 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   let lastAiSession
   let busy = false
   let pending = false
+  let playingIndex = -1
+  const overlay = createOverlayBridge({
+    onMessage(message) {
+      if (message?.type === 'cue') {
+        playingIndex = Number.isInteger(message.index) && cues[message.index] ? message.index : -1
+        render()
+      } else if (message?.type === 'select' && !busy && Number.isInteger(message.index) && cues[message.index] &&
+          typeof message.text === 'string' && message.text && cues[message.index].text.includes(message.text)) {
+        $('subtitle-cue').selectedIndex = message.index
+        selectLine(message.text)
+      } else if (message?.type === 'player') {
+        overlayStatus(message.found ? `${cues.length} lines loaded · showing on video` : 'Waiting for a video in this tab…')
+      }
+    },
+    onDisconnect() {
+      playingIndex = -1
+      overlayStatus('Overlay disconnected. Open Kelma on the video tab and select Show on video.')
+      render()
+    }
+  })
   const cue = () => cues[$('subtitle-cue').selectedIndex]
   const status = text => { $('study-status').textContent = text }
+  const overlayStatus = text => { $('overlay-status').textContent = text }
+  const dialog = $('subtitles-dialog')
   function render() {
+    $('open-subtitles').disabled = busy
+    $('toggle-overlay').disabled = busy || !cues.length
+    $('toggle-overlay').textContent = overlay.tabId === undefined ? 'Show on video' : 'Hide on video'
+    $('use-playing-line').hidden = playingIndex < 0
+    $('use-playing-line').disabled = busy
     $('subtitle-file').disabled = busy
     $('subtitle-cue').disabled = busy || !cues.length
     for (const id of ['seek-cue', 'capture-cue']) $(id).disabled = busy || !cue()
@@ -58,32 +86,45 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     render()
   }
 
-  async function run(work) {
+  async function run(work, { inDialog = false } = {}) {
     if (busy) return
     busy = true
     render()
     $('study-error').hidden = true
+    $('subtitles-dialog-error').hidden = true
     status('')
     try {
       await work()
     } catch (error) {
-      $('study-error').textContent = error.message || 'The operation failed.'
-      $('study-error').hidden = false
+      const output = inDialog && dialog.open ? $('subtitles-dialog-error') : $('study-error')
+      output.textContent = error.message || 'The operation failed.'
+      output.hidden = false
     } finally {
       busy = false
       await refreshPending().catch(() => render())
     }
   }
 
-  function selectLine() {
+  function selectLine(text = cue()?.text) {
     scene = {}
     generated = {}
-    $('study-front').value = cue()?.text.slice(0, 4000) || ''
+    $('study-front').value = text?.slice(0, 4000) || ''
     status('')
     render()
   }
 
-  function loadCues(text) {
+  async function displayOverlay(tab) {
+    playingIndex = -1
+    overlayStatus('Connecting to the video…')
+    try {
+      await overlay.show(cues, tab)
+    } catch (error) {
+      overlayStatus(`${cues.length} lines loaded. ${error.message}`)
+    }
+    render()
+  }
+
+  async function loadCues(text, tab) {
     const parsed = parseSubtitles(text).slice(0, 10_000)
     if (!parsed.length) throw new Error('No subtitle lines found. Try an SRT or WebVTT file.')
     cues = parsed
@@ -93,19 +134,48 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     }
     $('subtitle-cue').replaceChildren(fragment)
     selectLine()
+    if (dialog.open) dialog.close()
+    if (tab === false) {
+      overlay.hide()
+      playingIndex = -1
+      overlayStatus(`${cues.length} lines loaded. Go back to the video tab and select Show on video.`)
+      render()
+    } else {
+      await displayOverlay(tab)
+    }
   }
 
+  $('open-subtitles').addEventListener('click', () => {
+    $('subtitles-dialog-error').hidden = true
+    if (!dialog.open) dialog.showModal()
+  })
+  $('toggle-overlay').addEventListener('click', () => void run(async () => {
+    if (overlay.tabId === undefined) await displayOverlay()
+    else {
+      overlay.hide()
+      playingIndex = -1
+      overlayStatus(`${cues.length} lines loaded · overlay hidden`)
+    }
+  }))
+  $('use-playing-line').addEventListener('click', () => {
+    if (!cues[playingIndex]) return
+    $('subtitle-cue').selectedIndex = playingIndex
+    selectLine()
+  })
   $('subtitle-file').addEventListener('change', () => void run(async () => {
     const file = $('subtitle-file').files[0]
     if (!file) return
+    $('subtitle-file').value = ''
     if (file.size > 2 * 1024 * 1024) throw new Error('Choose a subtitle file under 2 MB.')
-    loadCues(await file.text())
-  }))
-  $('subtitle-cue').addEventListener('change', selectLine)
+    await loadCues(await file.text())
+  }, { inDialog: true }))
+  $('subtitle-cue').addEventListener('change', () => selectLine())
 
   async function useVideo(action) {
     const line = cue()
-    const [tab] = await api.tabs.query({ active: true, currentWindow: true })
+    const tab = overlay.tabId === undefined
+      ? (await api.tabs.query({ active: true, currentWindow: true }))[0]
+      : await api.tabs.get(overlay.tabId)
     if (!line || !tab?.id) throw new Error('Select a subtitle line and open the video tab.')
     let result
     try {
@@ -160,6 +230,12 @@ export function wireStudyPanel({ getOpenRouterKey }) {
       scene = {}
       if (lastAiSession) {
         $('study-form').reset()
+        $('subtitle-cue').replaceChildren()
+        cues = []
+        playingIndex = -1
+        overlay.hide()
+        overlayStatus('No subtitles loaded.')
+        if (dialog.open) dialog.close()
         aiRequest?.abort()
         subtitleRequest?.abort()
       }
@@ -191,7 +267,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     if (language && !/^[a-z]{2,3}$/.test(language)) throw new Error('Enter a language code such as ja, de, or es, or leave it blank.')
     const languageName = language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(language) : ''
     const file = $('subtitle-media-file').files[0]
-    const [tab] = file ? [] : await api.tabs.query({ active: true, currentWindow: true })
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true })
     const controller = new AbortController()
     subtitleRequest = controller
     render()
@@ -205,7 +281,10 @@ export function wireStudyPanel({ getOpenRouterKey }) {
         }
       })
       if ((await account()).token !== session.token || controller.signal.aborted) return
-      loadCues(text)
+      const currentTab = tab?.id ? await api.tabs.get(tab.id).catch(() => null) : null
+      const sameVideo = currentTab && (file ? currentTab.url === tab.url :
+        youtubeSource(currentTab.url)?.sourceKey === youtubeSource(tab.url)?.sourceKey)
+      await loadCues(text, sameVideo ? currentTab : false)
       message.textContent = `Loaded ${cues.length} subtitle lines. Pick one below.`
       $('subtitle-media-file').value = ''
     } catch (error) {
@@ -214,7 +293,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     } finally {
       subtitleRequest = undefined
     }
-  }))
+  }, { inDialog: true }))
 
   async function generate(kind) {
     const provider = $('study-provider').value

@@ -52,16 +52,18 @@ have Media Helper installed; the development build uses the same add-on ID.
 1. Sign in to KelmaSync. For a custom server, use your test account and allow
    access when prompted.
 2. Open a regular HTML5 video in a tab and click the Kelma toolbar button.
-3. Load an `.srt` or `.vtt` file in the panel and select a subtitle line.
-   On the default Kelma server, eligible accounts can instead open **Generate
-   subtitles with Kelma** and transcribe speech or read subtitles from the
-   picture. Use the active YouTube tab or explicitly pick a local media file
-   (up to 64 MB). Keep the panel open to load the result. This is separate from
-   card AI and isn't available on third-party sync servers.
-   **Jump to line** pauses at the line; **Capture scene** tries to attach a
-   screenshot and up to 12 seconds of audio. Capture is best effort: this build
-   does not support protected video or players inside frames.
-4. Edit the front/back and save to your chosen deck. Pull sync in Kelma Review
+3. Open **Subtitles…** and upload an `.srt` or `.vtt` file. On the default Kelma
+   server, eligible accounts can also generate subtitles from speech or the
+   picture of the active YouTube video or a local media file (up to 64 MB).
+   Keep the panel open to load the result. Generation is separate from card AI
+   and isn't available on third-party sync servers.
+4. Captions follow playback on the video. Drag **⠿** to move them; double-click
+   it to reset. Use **‹** and **›** to jump between cues, or tap a word or drag
+   across a phrase to pause and put the selection in the card editor.
+   **Capture scene** tries to attach a screenshot and up to 12 seconds of audio.
+   This preview targets top-level HTML5 players, not embedded frames. Capture
+   is best effort and does not support protected media.
+5. Edit the front/back and save to your chosen deck. Pull sync in Kelma Review
    to find the card. A failed upload leaves one local pending card, which you
    can retry without changing its ID. No AI key is required.
 

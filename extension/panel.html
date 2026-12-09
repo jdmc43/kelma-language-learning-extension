@@ -41,11 +41,21 @@
     <p id="main-extras" class="fine"></p>
     <section class="study" aria-labelledby="study-heading">
       <h2 id="study-heading">Make a subtitle card</h2>
-      <label>Subtitles (.srt or .vtt)
-        <input id="subtitle-file" type="file" accept=".srt,.vtt">
-      </label>
-      <details id="kelma-subtitles" hidden>
-        <summary>Generate subtitles with Kelma</summary>
+      <div class="row">
+        <button id="open-subtitles" type="button" class="ghost">Subtitles…</button>
+        <button id="toggle-overlay" type="button" class="ghost" disabled>Show on video</button>
+      </div>
+      <p id="overlay-status" class="fine" role="status">No subtitles loaded.</p>
+      <dialog id="subtitles-dialog" aria-labelledby="subtitles-title">
+        <header class="dialog-header">
+          <h2 id="subtitles-title">Subtitles</h2>
+          <form method="dialog"><button class="ghost" aria-label="Close subtitles">✕</button></form>
+        </header>
+        <label>Upload subtitles (.srt or .vtt)
+          <input id="subtitle-file" type="file" accept=".srt,.vtt">
+        </label>
+        <details id="kelma-subtitles" hidden>
+          <summary>Generate subtitles with Kelma</summary>
         <p class="fine">Requires eligible Kelma access. Use the active YouTube video, or upload a local media file (up to 64 MB). Kelma receives the YouTube URL or uploaded file.</p>
         <fieldset id="subtitle-generation-controls">
           <legend>Kelma subtitle generation</legend>
@@ -75,8 +85,11 @@
         </fieldset>
         <p id="subtitle-generation-status" role="status" class="fine"></p>
         <button id="stop-subtitle-wait" type="button" class="ghost" hidden>Stop waiting</button>
-      </details>
+        </details>
+        <p id="subtitles-dialog-error" class="error" role="alert" hidden></p>
+      </dialog>
       <label>Subtitle line <select id="subtitle-cue" disabled></select></label>
+      <button id="use-playing-line" type="button" class="ghost" hidden>Use current line</button>
       <div class="row">
         <button type="button" id="seek-cue" class="ghost" disabled>Jump to line</button>
         <button type="button" id="capture-cue" class="ghost" disabled>Capture scene</button>
