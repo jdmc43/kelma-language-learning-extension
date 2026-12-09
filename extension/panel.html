@@ -51,12 +51,19 @@
           <h2 id="subtitles-title">Subtitles</h2>
           <form method="dialog"><button class="ghost" aria-label="Close subtitles">✕</button></form>
         </header>
+        <div id="subtitle-library-options" hidden>
+          <p class="fine">Uploading or generating subtitles saves the video and subtitles to your Kelma library. Web videos are saved as links.</p>
+          <label>Local media file (choose first if needed)
+            <input id="subtitle-media-file" type="file" accept="video/*,audio/*">
+          </label>
+          <p class="fine">A local file is uploaded to your Kelma cloud storage (up to 64 MB; plan limits apply).</p>
+        </div>
         <label>Upload subtitles (.srt or .vtt)
           <input id="subtitle-file" type="file" accept=".srt,.vtt">
         </label>
         <details id="kelma-subtitles" hidden>
           <summary>Generate subtitles with Kelma</summary>
-        <p class="fine">Requires eligible Kelma access. Use the active YouTube video, or upload a local media file (up to 64 MB). Kelma receives the YouTube URL or uploaded file.</p>
+        <p class="fine">Requires eligible Kelma access. Use the active YouTube video or choose a local media file above.</p>
         <fieldset id="subtitle-generation-controls">
           <legend>Kelma subtitle generation</legend>
           <label>Method
@@ -78,14 +85,12 @@
               <option value="gulf">Gulf Arabic</option>
             </select>
           </label>
-          <label>Local media file (optional)
-            <input id="subtitle-media-file" type="file" accept="video/*,audio/*">
-          </label>
           <button id="generate-subtitles" type="button" class="ghost">Generate and load subtitles</button>
         </fieldset>
         <p id="subtitle-generation-status" role="status" class="fine"></p>
-        <button id="stop-subtitle-wait" type="button" class="ghost" hidden>Stop waiting</button>
         </details>
+        <button id="stop-subtitle-wait" type="button" class="ghost" hidden>Stop waiting</button>
+        <p id="subtitle-library-status" class="fine" role="status"></p>
         <p id="subtitles-dialog-error" class="error" role="alert" hidden></p>
       </dialog>
       <label>Subtitle line <select id="subtitle-cue" disabled></select></label>

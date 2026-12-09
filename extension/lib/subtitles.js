@@ -29,3 +29,12 @@ export function parseSubtitles(source) {
   }
   return cues.sort((a, b) => a.start - b.start)
 }
+
+export function cuesToSrt(cues) {
+  const timestamp = seconds => {
+    const ms = Math.round(seconds * 1000)
+    const parts = [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60]
+    return `${parts.map(value => String(value).padStart(2, '0')).join(':')},${String(ms % 1000).padStart(3, '0')}`
+  }
+  return cues.map(({ start, end, text }, index) => `${index + 1}\n${timestamp(start)} --> ${timestamp(end)}\n${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}`).join('\n\n') + '\n'
+}
