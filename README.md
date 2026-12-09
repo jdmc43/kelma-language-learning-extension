@@ -6,8 +6,8 @@ to your own [KelmaSync](https://github.com/jdmc43/kelma_sync_2) server, so they
 show up in [Kelma Review](https://github.com/jdmc43/kelma-review) and Anki.
 
 This is the successor of the Kelma Media Helper, rebuilt as a standalone,
-self-hosted-friendly extension. Early days: the current build signs in and
-syncs; study and card-making features are being ported.
+self-hosted-friendly extension. This is a development build of the subtitle-card
+workflow, not yet a replacement for the store release.
 
 ## Sign in and sync
 
@@ -16,27 +16,49 @@ syncs; study and card-making features are being ported.
   (hosted library, the assistant) when they land in the panel.
 - **Another KelmaSync server:** any self-hosted server — register right in the
   panel. The Kelma extras are unavailable there (they're Kelma-hosted
-  services); sync, cards and words all work.
+  services); subtitle cards sync directly to the selected server.
 
 The extension stores your sync token on this device only.
 
 ## Your own OpenRouter key (optional)
 
-AI word meanings can run on your own [OpenRouter](https://openrouter.ai) key,
-at your own expense. The key is stored in the extension's local storage on this
-device and is sent only to `api.openrouter.ai` — never to Kelma. Note that
-browser extension storage is protected by your OS profile, not separately
-encrypted; use a key with its own spending limit.
+The extension can store your own [OpenRouter](https://openrouter.ai) key. AI
+word lookups are not wired up yet. The extension stores only an encrypted copy
+(AES-256-GCM with a key derived from your password using PBKDF2-SHA-256).
+Choose a unique password of at least 12 characters; no phrase is required.
+After unlocking, the key stays in panel memory until you close the panel, sign
+out, or select **Lock now**. Neither the key nor the password goes to Kelma.
+
+If you forget the password, remove the vault and add the key again. The earlier
+prototype's plaintext entry is removed when you open the updated panel; rotate
+that key if it may already have been copied. Use a dedicated OpenRouter key
+with a spending limit. Encryption protects stored data, not an unlocked key
+on a compromised device.
 
 ## Develop
 
 ```sh
-npm test                      # the pure logic
+npm test
+npm run build
 ```
 
-Load `extension/` as an unpacked extension (`chrome://extensions`, developer
-mode), or `about:debugging` → This Firefox → Load Temporary Add-on (pick
-`extension/manifest.json`).
+Load `dist/chrome` as an unpacked extension (`chrome://extensions`, developer
+mode), or use `about:debugging` → This Firefox → Load Temporary Add-on and pick
+`dist/firefox/manifest.json`. Use a separate Firefox profile if you already
+have Media Helper installed; the development build uses the same add-on ID.
+
+### Try the subtitle-card workflow
+
+1. Sign in to KelmaSync. For a custom server, use your test account and allow
+   access when prompted.
+2. Open a regular HTML5 video in a tab and click the Kelma toolbar button.
+3. Load an `.srt` or `.vtt` file in the panel and select a subtitle line.
+   **Jump to line** pauses at the line; **Capture scene** tries to attach a
+   screenshot and up to 12 seconds of audio. Capture is best effort: this build
+   does not support protected video or players inside frames.
+4. Edit the front/back and save to your chosen deck. Pull sync in Kelma Review
+   to find the card. A failed upload leaves one local pending card, which you
+   can retry without changing its ID. No AI key is required.
 
 ## Layout
 

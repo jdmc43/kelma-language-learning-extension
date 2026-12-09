@@ -4,5 +4,7 @@ const api = globalThis.browser ?? globalThis.chrome
 if (api.sidePanel?.setPanelBehavior) {
   api.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {})
 } else if (api.sidebarAction) {
-  // Firefox: the toolbar button toggles the sidebar automatically.
+  api.action.onClicked.addListener(() => {
+    api.sidebarAction.open().catch(() => {})
+  })
 }

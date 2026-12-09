@@ -4,6 +4,8 @@
 async function request(server, path, { method = 'GET', token = '', body = null } = {}) {
   const response = await fetch(`${server}${path}`, {
     method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
     headers: {
       ...(body ? { 'content-type': 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {})
@@ -29,7 +31,8 @@ export async function syncLogin(server, username, password, clientLabel = 'Kelma
     method: 'POST',
     body: { username, password, client_label: clientLabel }
   })
-  return { token: String(data?.token || ''), clientId: String(data?.client_id || '') }
+  if (typeof data?.token !== 'string' || !data.token) throw new Error('The sync server did not return a token.')
+  return { token: data.token, clientId: String(data.client_id || '') }
 }
 
 // Custom (self-hosted) servers only; Kelma-hosted accounts are made on kelma.tech.
@@ -45,4 +48,10 @@ export async function syncLogout(server, token) {
 // What changed on the server; the skeleton uses it as the signed-in health check.
 export async function syncManifest(server, token) {
   return request(server, '/v2/sync/manifest', { token })
+}
+
+export async function syncStudyCard(server, token, card) {
+  const result = await request(server, '/v2/immersion/cards', { method: 'POST', token, body: card })
+  if (result?.note_guid !== card.note.guid) throw new Error('The sync server did not acknowledge this card.')
+  return result
 }

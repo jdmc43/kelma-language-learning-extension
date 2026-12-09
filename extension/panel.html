@@ -39,20 +39,56 @@
   <section id="main-view" hidden>
     <p id="main-summary" class="lede"></p>
     <p id="main-extras" class="fine"></p>
-    <p class="fine">Study and card making arrive in the next version; this build proves sync sign-in.</p>
+    <section class="study" aria-labelledby="study-heading">
+      <h2 id="study-heading">Make a subtitle card</h2>
+      <label>Subtitles (.srt or .vtt)
+        <input id="subtitle-file" type="file" accept=".srt,.vtt">
+      </label>
+      <label>Subtitle line <select id="subtitle-cue" disabled></select></label>
+      <div class="row">
+        <button type="button" id="seek-cue" class="ghost" disabled>Jump to line</button>
+        <button type="button" id="capture-cue" class="ghost" disabled>Capture scene</button>
+      </div>
+      <p class="fine">Open Kelma from the toolbar on the tab with your video. If media capture fails, you can still save text.</p>
+      <form id="study-form">
+        <label>Deck name <input id="study-deck" type="text" maxlength="160" value="Kelma Subtitles" required></label>
+        <label>Front <textarea id="study-front" rows="3" maxlength="4000" required></textarea></label>
+        <label>Back <textarea id="study-back" rows="3" maxlength="4000"></textarea></label>
+        <button id="save-card" type="submit">Save to KelmaSync</button>
+      </form>
+      <div id="pending-card" hidden>
+        <p class="fine" id="pending-summary"></p>
+        <div class="row">
+          <button id="retry-card" type="button" class="ghost">Retry sync</button>
+          <button id="discard-card" type="button" class="danger">Discard pending card</button>
+        </div>
+      </div>
+      <p id="study-status" class="fine" role="status"></p>
+      <p id="study-error" class="error" role="alert" hidden></p>
+    </section>
   </section>
 
   <!-- Settings -->
   <section id="settings-view" hidden>
     <h2>Settings</h2>
     <p class="fine" id="settings-account"></p>
-    <label>OpenRouter API key <span class="dim">(optional, pays for AI word meanings yourself)</span>
-      <input id="openrouter-key" type="password" autocomplete="off" placeholder="sk-or-…">
-    </label>
-    <p class="fine">Stored only on this device and sent only to api.openrouter.ai. Never sent to Kelma.</p>
-    <p id="key-saved" class="ok" hidden>Saved.</p>
+    <h2>OpenRouter key</h2>
+    <p class="fine">Optional. Your key is encrypted on this device and never sent to Kelma. Choose a password you don't use elsewhere; it can't be recovered.</p>
+    <p id="vault-status" class="fine" role="status"></p>
+    <p id="vault-notice" class="fine" hidden>An old unencrypted key was removed. Consider rotating it in OpenRouter before adding it again.</p>
+    <form id="vault-form" hidden>
+      <label id="key-label">API key
+        <input id="openrouter-key" type="password" autocomplete="off" maxlength="1024" placeholder="sk-or-…">
+      </label>
+      <label>Vault password
+        <input id="vault-password" type="password" required>
+      </label>
+      <button id="vault-submit" type="submit" class="ghost">Encrypt and save key</button>
+    </form>
+    <p id="vault-error" class="error" role="alert" hidden></p>
     <div class="row">
-      <button id="save-key" class="ghost">Save key</button>
+      <button id="lock-key" class="ghost" hidden>Lock now</button>
+      <button id="remove-key" class="danger" hidden>Remove key</button>
       <button id="signout-button" class="danger">Sign out</button>
     </div>
   </section>

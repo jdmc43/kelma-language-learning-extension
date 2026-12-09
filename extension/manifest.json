@@ -31,12 +31,11 @@
     "service_worker": "background.js",
     "scripts": ["background.js"]
   },
-  "permissions": ["storage", "sidePanel"],
+  "permissions": ["storage", "sidePanel", "activeTab", "scripting"],
   "host_permissions": [
     "https://sync2.kelma.tech/*",
     "https://kelma.tech/*",
-    "https://www.kelma.tech/*",
-    "https://api.openrouter.ai/*"
+    "https://www.kelma.tech/*"
   ],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "content_security_policy": {
