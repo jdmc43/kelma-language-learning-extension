@@ -8,8 +8,8 @@ import { syncLogin, syncStudyCard } from '../extension/lib/sync-client.js'
 test('parses SRT and VTT timestamps, strips cue formatting, skips comments and invalid lines', () => {
   const srt = '\uFEFF1\r\n00:00:01,100 --> 00:00:03,000\r\n<i>Hallo</i>\r\nzweite Zeile\r\n\r\n2\r\n00:00:05,000 --> 00:00:04,000\r\nInvalid'
   assert.deepEqual(parseSubtitles(srt), [{ start: 1.1, end: 3, text: 'Hallo\nzweite Zeile' }])
-  assert.deepEqual(parseSubtitles('WEBVTT\n\nNOTE comment\n\ncue-A\n02:00.000 --> 02:02.010 align:start\n<v Speaker>Hello'),
-    [{ start: 120, end: 122.01, text: 'Hello' }])
+  assert.deepEqual(parseSubtitles('WEBVTT\n\nNOTE comment\n\ncue-A\n02:00.000 --> 02:02.010 align:start\n<v Speaker>Hi &amp; bye<br>&#x4E16;&#30028;'),
+    [{ start: 120, end: 122.01, text: 'Hi & bye\n世界' }])
 })
 
 test('escapes untrusted subtitle text but emits review media references', () => {
