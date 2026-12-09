@@ -53,6 +53,11 @@ have Media Helper installed; the development build uses the same add-on ID.
    access when prompted.
 2. Open a regular HTML5 video in a tab and click the Kelma toolbar button.
 3. Load an `.srt` or `.vtt` file in the panel and select a subtitle line.
+   On the default Kelma server, eligible accounts can instead open **Generate
+   subtitles with Kelma** and transcribe speech or read subtitles from the
+   picture. Use the active YouTube tab or explicitly pick a local media file
+   (up to 64 MB). Keep the panel open to load the result. This is separate from
+   card AI and isn't available on third-party sync servers.
    **Jump to line** pauses at the line; **Capture scene** tries to attach a
    screenshot and up to 12 seconds of audio. Capture is best effort: this build
    does not support protected video or players inside frames.
