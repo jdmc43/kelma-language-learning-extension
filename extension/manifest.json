@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "Kelma Language Learning Extension",
+  "version": "0.1.0",
+  "description": "Study any video with Kelma: subtitles you can tap, word meanings, and cards that sync to your KelmaSync server.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Kelma Language Learning Extension",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "sidebar_action": {
+    "default_title": "Kelma",
+    "default_panel": "panel.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    },
+    "open_at_install": false
+  },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "permissions": ["storage", "sidePanel"],
+  "host_permissions": [
+    "https://sync2.kelma.tech/*",
+    "https://kelma.tech/*",
+    "https://www.kelma.tech/*",
+    "https://api.openrouter.ai/*"
+  ],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "media-helper@kelma.tech",
+      "strict_min_version": "140.0"
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  }
+}
