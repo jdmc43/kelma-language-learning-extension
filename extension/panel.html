@@ -3,179 +3,266 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kelma</title>
+  <meta name="color-scheme" content="light dark">
+  <title>Kelma · Study panel</title>
+  <link rel="icon" href="icons/icon-16.png">
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-  <header class="bar">
-    <img src="icons/icon-48.png" alt="" width="22" height="22">
-    <h1>Kelma</h1>
-    <button id="settings-button" class="ghost" title="Settings" hidden>⚙</button>
+  <header class="topbar">
+    <span class="brand"><img src="icons/icon-48.png" alt="" width="26" height="26"> Kelma</span>
+    <button id="settings-button" type="button" class="quiet" hidden>Settings</button>
   </header>
 
-  <!-- Sign in -->
-  <section id="signin-view" hidden>
-    <p class="lede">Sign in to sync your cards and words.</p>
-    <form id="signin-form">
-      <fieldset class="server">
-        <label class="radio"><input type="radio" name="server-kind" value="kelma" checked> Kelma <span class="dim">(kelma.tech account)</span></label>
-        <label class="radio"><input type="radio" name="server-kind" value="custom"> Another KelmaSync server</label>
-        <input id="server-url" type="text" inputmode="url" placeholder="https://sync.example.org" hidden>
-      </fieldset>
-      <label id="user-label">Email
-        <input id="signin-user" type="text" autocomplete="username" required>
-      </label>
-      <label>Password
-        <input id="signin-password" type="password" autocomplete="current-password" required>
-      </label>
-      <p id="signin-error" class="error" role="alert" hidden></p>
-      <button type="submit" id="signin-submit">Sign in</button>
-      <button type="button" id="register-button" class="ghost" hidden>Create an account on this server</button>
-      <p class="fine">Kelma accounts are made on <a href="https://kelma.tech" target="_blank" rel="noopener">kelma.tech</a>.</p>
-    </form>
-  </section>
-
-  <!-- Signed in -->
-  <section id="main-view" hidden>
-    <p id="main-summary" class="lede"></p>
-    <p id="main-extras" class="fine"></p>
-    <section class="study" aria-labelledby="study-heading">
-      <h2 id="study-heading">Make a subtitle card</h2>
-      <div class="row">
-        <button id="open-subtitles" type="button" class="ghost">Subtitles…</button>
-        <button id="toggle-overlay" type="button" class="ghost" disabled>Show on video</button>
-      </div>
-      <p id="overlay-status" class="fine" role="status">No subtitles loaded.</p>
-      <dialog id="subtitles-dialog" aria-labelledby="subtitles-title">
-        <header class="dialog-header">
-          <h2 id="subtitles-title">Subtitles</h2>
-          <form method="dialog"><button class="ghost" aria-label="Close subtitles">✕</button></form>
-        </header>
-        <div id="subtitle-library-options" hidden>
-          <p class="fine">Uploading or generating subtitles saves the video and subtitles to your Kelma library. Web videos are saved as links.</p>
-          <label>Local media file (choose first if needed)
-            <input id="subtitle-media-file" type="file" accept="video/*,audio/*">
-          </label>
-          <p class="fine">A local file is uploaded to your Kelma cloud storage (up to 64 MB; plan limits apply).</p>
-        </div>
-        <label>Upload subtitles (.srt or .vtt)
-          <input id="subtitle-file" type="file" accept=".srt,.vtt">
+  <main class="panel">
+    <section id="signin-view" hidden>
+      <header class="intro">
+        <h1>Sign in to Kelma</h1>
+        <p>Sync your cards to Kelma Review or your own KelmaSync server.</p>
+      </header>
+      <form id="signin-form" class="stack">
+        <label class="field">Sync server
+          <select id="server-kind">
+            <option value="kelma">Kelma</option>
+            <option value="custom">Custom KelmaSync server</option>
+          </select>
         </label>
-        <details id="kelma-subtitles" hidden>
-          <summary>Generate subtitles with Kelma</summary>
-        <p class="fine">Requires eligible Kelma access. Use the active YouTube video or choose a local media file above.</p>
-        <fieldset id="subtitle-generation-controls">
-          <legend>Kelma subtitle generation</legend>
-          <label>Method
-            <select id="subtitle-method">
-              <option value="speech">Transcribe speech</option>
-              <option value="picture">Read subtitles from the picture</option>
-            </select>
-          </label>
-          <label>Language code (optional)
-            <input id="subtitle-language" type="text" maxlength="12" placeholder="Auto, or ja, de, es…">
-          </label>
-          <label id="subtitle-model-label">Speech model
-            <select id="subtitle-model">
-              <option value="">Standard (WhisperX)</option>
-              <option value="moulsot">Moroccan Darija (MoulSot)</option>
-              <option value="darija">Moroccan Darija (Whisper)</option>
-              <option value="egyptian">Egyptian Arabic</option>
-              <option value="levantine">Levantine Arabic</option>
-              <option value="gulf">Gulf Arabic</option>
-            </select>
-          </label>
-          <button id="generate-subtitles" type="button" class="ghost">Generate and load subtitles</button>
-        </fieldset>
-        <p id="subtitle-generation-status" role="status" class="fine"></p>
-        </details>
-        <button id="stop-subtitle-wait" type="button" class="ghost" hidden>Stop waiting</button>
-        <p id="subtitle-library-status" class="fine" role="status"></p>
-        <p id="subtitles-dialog-error" class="error" role="alert" hidden></p>
-      </dialog>
-      <label>Subtitle line <select id="subtitle-cue" disabled></select></label>
-      <button id="use-playing-line" type="button" class="ghost" hidden>Use current line</button>
-      <div class="row">
-        <button type="button" id="seek-cue" class="ghost" disabled>Jump to line</button>
-        <button type="button" id="capture-cue" class="ghost" disabled>Capture scene</button>
-      </div>
-      <p class="fine">Open Kelma from the toolbar on the tab with your video. If media capture fails, you can still save text.</p>
-      <form id="study-form">
-        <label>Deck name <input id="study-deck" type="text" maxlength="160" value="Kelma Subtitles" required></label>
-        <label>Front <textarea id="study-front" rows="3" maxlength="4000" required></textarea></label>
-        <label>Back <textarea id="study-back" rows="3" maxlength="4000"></textarea></label>
-        <button id="save-card" type="submit">Save to KelmaSync</button>
+        <label id="server-url-label" class="field" hidden>Server address
+          <input id="server-url" type="text" inputmode="url" spellcheck="false" placeholder="https://sync.example.org">
+        </label>
+        <label class="field"><span id="user-label">Email</span>
+          <input id="signin-user" type="text" inputmode="email" autocomplete="username" autocapitalize="none" required>
+        </label>
+        <label class="field">Password
+          <input id="signin-password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="signin-error" class="error" role="alert" hidden></p>
+        <button type="submit" id="signin-submit" class="primary">Sign in</button>
+        <button type="button" id="register-button" class="secondary" hidden>Create a server account</button>
+        <p id="kelma-signup" class="help">New to Kelma? <a href="https://kelma.tech" target="_blank" rel="noopener noreferrer">Create an account on kelma.tech</a>.</p>
       </form>
-      <details id="study-ai" hidden>
-        <summary>AI for this card</summary>
-        <p class="fine">Generate from the card front. Only that text and the settings below go to the selected provider; your video and attachments aren’t sent. Requests may use your plan allowance or cost money on OpenRouter.</p>
-        <fieldset id="study-ai-controls">
-          <legend>Generation settings</legend>
-          <label>Provider
-            <select id="study-provider">
-              <option value="kelma" hidden disabled>Kelma account</option>
-              <option value="openrouter">Personal OpenRouter key</option>
-            </select>
+    </section>
+
+    <section id="main-view" hidden>
+      <header class="intro">
+        <h1>Study a video</h1>
+        <p id="main-summary" class="connection"></p>
+        <p id="main-extras" class="notice" role="status" hidden></p>
+      </header>
+
+      <section class="subtitle-section" aria-labelledby="subtitles-heading">
+        <div class="section-heading">
+          <h2 id="subtitles-heading">Subtitles</h2>
+          <button id="toggle-overlay" type="button" class="quiet" disabled hidden>Show on video</button>
+        </div>
+        <p id="overlay-status" class="help" role="status">Open Kelma from the toolbar on your video tab, then add subtitles.</p>
+        <button id="open-subtitles" type="button" class="primary">Add subtitles</button>
+        <div id="subtitle-tools" class="stack" hidden>
+          <label class="field">Subtitle line
+            <select id="subtitle-cue" disabled></select>
           </label>
-          <p id="study-provider-status" class="fine"></p>
-          <div class="row">
-            <label>Source language <input id="study-from" type="text" maxlength="40" placeholder="Japanese"></label>
-            <label>Translate to <input id="study-to" type="text" maxlength="40" value="English"></label>
+          <div class="actions" aria-label="Subtitle controls">
+            <button id="seek-cue" type="button" class="secondary" disabled>Jump to line</button>
+            <button id="use-playing-line" type="button" class="quiet" hidden>Use current line</button>
           </div>
-          <div id="openrouter-models" hidden>
-            <p class="fine">Use <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">model IDs from OpenRouter</a> that support the requested output. Speech requires a model that supports MP3 and the selected voice.</p>
-            <label>Translation model <input id="study-text-model" type="text" maxlength="200" placeholder="provider/model"></label>
-            <label>Image model <input id="study-image-model" type="text" maxlength="200" placeholder="provider/model"></label>
-            <label>Speech model <input id="study-speech-model" type="text" maxlength="200" placeholder="provider/model"></label>
-            <label>Speech voice <input id="study-voice" type="text" maxlength="64" placeholder="Model voice ID"></label>
+        </div>
+      </section>
+
+      <button id="write-card" type="button" class="quiet" hidden>Write a card without subtitles</button>
+      <section id="card-editor" class="section-rule" aria-labelledby="card-heading" hidden>
+        <div class="section-heading">
+          <h2 id="card-heading">New card</h2>
+          <span class="help">KelmaSync</span>
+        </div>
+        <form id="study-form" class="stack">
+          <label class="field">Front
+            <textarea id="study-front" rows="2" maxlength="4000" placeholder="A word, phrase, or subtitle line" dir="auto" required></textarea>
+          </label>
+          <label class="field"><span>Back <span class="muted">(optional)</span></span>
+            <textarea id="study-back" rows="2" maxlength="4000" placeholder="Translation or a note" dir="auto"></textarea>
+          </label>
+
+          <div class="card-tools">
+            <div class="section-heading">
+              <h3>Attachments</h3>
+              <button id="capture-cue" type="button" class="quiet" disabled hidden>Capture scene</button>
+            </div>
+            <p id="media-summary" class="help" role="status">No media attached.</p>
+            <div class="actions">
+              <button id="remove-capture" type="button" class="quiet" hidden>Remove scene</button>
+              <button id="remove-generated" type="button" class="quiet" hidden>Remove AI media</button>
+            </div>
           </div>
-          <div class="row">
-            <button id="study-translate" type="button" class="ghost">Translate to back</button>
-            <button id="study-image" type="button" class="ghost">Generate image</button>
-            <button id="study-speech" type="button" class="ghost">Generate speech</button>
+        </form>
+
+        <div class="stack editor-footer">
+          <details id="study-ai" class="disclosure" hidden>
+            <summary>AI for this card</summary>
+            <fieldset id="study-ai-controls" class="stack disclosure-body" aria-label="AI settings">
+              <div class="fields-pair">
+                <label class="field">Task
+                  <select id="study-ai-task">
+                    <option value="translation">Translate</option>
+                    <option value="image">Make an image</option>
+                    <option value="speech">Make audio</option>
+                  </select>
+                </label>
+                <label class="field">Provider
+                  <select id="study-provider">
+                    <option value="kelma" hidden disabled>Kelma</option>
+                    <option value="openrouter">OpenRouter</option>
+                  </select>
+                </label>
+              </div>
+              <p class="help" id="study-provider-status"></p>
+              <button id="ai-key-settings" type="button" class="quiet align-start" hidden>Open key settings</button>
+              <div id="ai-languages" class="fields-pair">
+                <label class="field">Source language
+                  <input id="study-from" type="text" maxlength="40" placeholder="e.g. Japanese">
+                </label>
+                <label id="ai-target-language" class="field">Translate to
+                  <input id="study-to" type="text" maxlength="40" value="English">
+                </label>
+              </div>
+              <div id="ai-model-settings" class="stack" hidden>
+                <label class="field">OpenRouter model ID
+                  <input id="study-model" type="text" maxlength="200" spellcheck="false" placeholder="provider/model">
+                </label>
+                <label id="ai-voice" class="field" hidden>Voice ID
+                  <input id="study-voice" type="text" maxlength="64" spellcheck="false">
+                </label>
+                <a href="https://openrouter.ai/models" class="help align-start" target="_blank" rel="noopener noreferrer">Browse OpenRouter models</a>
+              </div>
+              <button id="study-generate" type="button" class="secondary">Translate to back</button>
+              <p class="help">Only the card front and these settings go to the selected provider.</p>
+            </fieldset>
+          </details>
+
+          <div class="save-row">
+            <label class="field">Save to deck
+              <input id="study-deck" form="study-form" type="text" maxlength="160" value="Kelma Subtitles" required>
+            </label>
+            <button id="save-card" form="study-form" type="submit" class="primary">Save card</button>
           </div>
-          <div id="generated-attachments" hidden>
-            <p id="generated-summary" class="fine" role="status"></p>
-            <button id="remove-generated" type="button" class="ghost">Remove generated media</button>
-          </div>
-        </fieldset>
-      </details>
-      <div id="pending-card" hidden>
-        <p class="fine" id="pending-summary"></p>
-        <div class="row">
-          <button id="retry-card" type="button" class="ghost">Retry sync</button>
-          <button id="discard-card" type="button" class="danger">Discard pending card</button>
+        </div>
+      </section>
+
+      <div id="pending-card" class="notice" hidden>
+        <h3>Card waiting to sync</h3>
+        <p id="pending-summary" class="help"></p>
+        <div class="actions">
+          <button id="retry-card" type="button" class="secondary">Retry sync</button>
+          <button id="discard-card" type="button" class="quiet danger">Discard</button>
         </div>
       </div>
-      <p id="study-status" class="fine" role="status"></p>
+      <p id="study-status" class="feedback" role="status"></p>
       <p id="study-error" class="error" role="alert" hidden></p>
     </section>
-  </section>
 
-  <!-- Settings -->
-  <section id="settings-view" hidden>
-    <h2>Settings</h2>
-    <p class="fine" id="settings-account"></p>
-    <h2>OpenRouter key</h2>
-    <p class="fine">Optional. Your key is encrypted on this device and never sent to Kelma. Choose a password you don't use elsewhere; it can't be recovered.</p>
-    <p id="vault-status" class="fine" role="status"></p>
-    <p id="vault-notice" class="fine" hidden>An old unencrypted key was removed. Consider rotating it in OpenRouter before adding it again.</p>
-    <form id="vault-form" hidden>
-      <label id="key-label">API key
-        <input id="openrouter-key" type="password" autocomplete="off" maxlength="1024" placeholder="sk-or-…">
-      </label>
-      <label>Vault password
-        <input id="vault-password" type="password" required>
-      </label>
-      <button id="vault-submit" type="submit" class="ghost">Encrypt and save key</button>
-    </form>
-    <p id="vault-error" class="error" role="alert" hidden></p>
-    <div class="row">
-      <button id="lock-key" class="ghost" hidden>Lock now</button>
-      <button id="remove-key" class="danger" hidden>Remove key</button>
-      <button id="signout-button" class="danger">Sign out</button>
+    <section id="settings-view" hidden>
+      <header class="intro">
+        <h1>Settings</h1>
+      </header>
+      <section class="account-section stack" aria-labelledby="account-title">
+        <h2 id="account-title">Account</h2>
+        <p id="settings-account" class="help"></p>
+        <button id="signout-button" type="button" class="quiet danger align-start">Sign out</button>
+        <p id="signout-error" class="error" role="alert" hidden></p>
+      </section>
+      <section class="section-rule stack" aria-labelledby="vault-title">
+        <h2 id="vault-title">OpenRouter key</h2>
+        <p class="help">Use your own OpenRouter credits. Your key stays encrypted on this device and isn’t sent to Kelma.</p>
+        <p id="vault-status" class="notice" role="status"></p>
+        <p id="vault-notice" class="help" hidden>The old unencrypted key was removed. Rotate it in OpenRouter before adding a new key.</p>
+        <form id="vault-form" class="stack" hidden>
+          <label id="key-label" class="field">API key
+            <input id="openrouter-key" type="password" autocomplete="off" maxlength="1024" spellcheck="false">
+          </label>
+          <label class="field">Vault password
+            <input id="vault-password" type="password" aria-describedby="vault-password-help" required>
+          </label>
+          <p id="vault-password-help" class="help">Choose at least 12 characters. This password can’t be recovered.</p>
+          <button id="vault-submit" type="submit" class="primary">Save encrypted key</button>
+        </form>
+        <p id="vault-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button id="lock-key" type="button" class="secondary" hidden>Lock key</button>
+          <button id="remove-key" type="button" class="quiet danger" hidden>Remove key</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="subtitles-dialog" aria-labelledby="subtitles-title">
+    <header class="dialog-header">
+      <h2 id="subtitles-title">Add subtitles</h2>
+      <form method="dialog"><button class="quiet" autofocus>Close</button></form>
+    </header>
+    <div class="dialog-body stack">
+      <fieldset id="subtitle-modes" class="segmented" aria-label="Subtitle source" hidden>
+        <label><input type="radio" name="subtitle-mode" value="upload" checked> Upload file</label>
+        <label><input type="radio" name="subtitle-mode" value="generate"> Generate</label>
+      </fieldset>
+      <div id="subtitle-upload" class="stack">
+        <label class="field">Subtitle file
+          <input id="subtitle-file" type="file" accept=".srt,.vtt">
+        </label>
+        <p class="help">SRT or WebVTT, up to 2 MB.</p>
+      </div>
+      <fieldset id="subtitle-generation-controls" class="stack" aria-label="Generation settings" hidden>
+        <p class="help">Generate for the current YouTube video or add a local media file below.</p>
+        <label class="field">Method
+          <select id="subtitle-method">
+            <option value="speech">Transcribe speech</option>
+            <option value="picture">Read text in the video</option>
+          </select>
+        </label>
+        <label id="subtitle-model-label" class="field">Speech model
+          <select id="subtitle-model">
+            <option value="">Standard (WhisperX)</option>
+            <option value="moulsot">Moroccan Darija (MoulSot)</option>
+            <option value="darija">Moroccan Darija (Whisper)</option>
+            <option value="egyptian">Egyptian Arabic</option>
+            <option value="levantine">Levantine Arabic</option>
+            <option value="gulf">Gulf Arabic</option>
+          </select>
+        </label>
+        <label id="subtitle-language-label" class="field"><span>Language code <span class="muted">(optional)</span></span>
+          <input id="subtitle-language" type="text" maxlength="12" spellcheck="false" placeholder="Auto, or e.g. ja, de, es">
+        </label>
+      </fieldset>
+      <div id="subtitle-library-options" class="stack" hidden>
+        <p class="notice">Saves the video and subtitles to your Kelma library. Web videos are saved as links.</p>
+        <details id="subtitle-local-source" class="disclosure">
+          <summary>Use a local video or audio file</summary>
+          <div class="stack disclosure-body">
+            <label class="field">Media file
+              <input id="subtitle-media-file" type="file" accept="video/*,audio/*">
+            </label>
+            <p class="help">Uploads to your Kelma cloud storage (up to 64 MB). Plan limits apply.</p>
+          </div>
+        </details>
+      </div>
+      <div class="stack">
+        <button id="load-subtitles" type="button" class="primary" disabled>Load subtitles</button>
+        <button id="generate-subtitles" type="button" class="primary" hidden>Generate subtitles</button>
+        <button id="stop-subtitle-wait" type="button" class="quiet align-start" hidden>Stop waiting</button>
+        <p id="subtitle-dialog-status" class="feedback" role="status"></p>
+        <p id="subtitles-dialog-error" class="error" role="alert" hidden></p>
+      </div>
     </div>
-  </section>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="compact-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+    <div class="dialog-body stack">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-detail" class="help"></p>
+      <form method="dialog" class="actions end">
+        <button type="submit" value="cancel" class="secondary" autofocus>Cancel</button>
+        <button type="submit" value="confirm" id="confirm-action" class="primary"></button>
+      </form>
+    </div>
+  </dialog>
 
   <script type="module" src="panel.js"></script>
 </body>

@@ -4,6 +4,7 @@ import { generateStudyAi } from './lib/study-ai.js'
 import { generateKelmaSubtitles, youtubeSource } from './lib/kelma-subtitles.js'
 import { ensureLibrarySource, libraryLink, saveLibrarySubtitles, uploadLibraryVideo } from './lib/kelma-library.js'
 import { createOverlayBridge } from './lib/overlay-bridge.js'
+import { confirmAction } from './lib/panel-dialog.js'
 import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { createStudyCard } from './lib/study-card.js'
 import { cuesToSrt, parseSubtitles } from './lib/subtitles.js'
@@ -12,6 +13,7 @@ import { syncStudyCard } from './lib/sync-client.js'
 const api = globalThis.browser ?? globalThis.chrome
 const pendingKey = 'lle.pendingStudyCard'
 const $ = id => document.getElementById(id)
+const AI_ACTIONS = { translation: 'Translate to back', image: 'Generate image', speech: 'Generate audio' }
 
 async function account() {
   const stored = await storeGet([KEYS.server, KEYS.syncUser, KEYS.syncToken])
@@ -22,7 +24,7 @@ async function account() {
   return { owner: JSON.stringify([server, user.trim().toLowerCase()]), server, token }
 }
 
-export function wireStudyPanel({ getOpenRouterKey }) {
+export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let cues = []
   let scene = {}
   let generated = {}
@@ -33,6 +35,9 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   let busy = false
   let pending = false
   let playingIndex = -1
+  let editorOpen = false
+  let hosted = false
+  const aiModels = new Map()
   const overlay = createOverlayBridge({
     onMessage(message) {
       if (message?.type === 'cue') {
@@ -43,7 +48,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
         $('subtitle-cue').selectedIndex = message.index
         selectLine(message.text)
       } else if (message?.type === 'player') {
-        overlayStatus(message.found ? `${cues.length} lines loaded · showing on video` : 'Waiting for a video in this tab…')
+        overlayStatus(message.found ? `${cues.length} lines on video. Click a word or drag to select a phrase.` : 'Waiting for a video in this tab…')
       }
     },
     onDisconnect() {
@@ -57,21 +62,27 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   const overlayStatus = text => { $('overlay-status').textContent = text }
   const dialog = $('subtitles-dialog')
   function render() {
-    $('open-subtitles').disabled = busy
-    $('toggle-overlay').disabled = busy || !cues.length
+    const loaded = cues.length > 0
+    const captions = $('open-subtitles')
+    captions.disabled = busy
+    captions.textContent = loaded ? 'Change subtitles' : 'Add subtitles'
+    captions.className = loaded ? 'secondary' : 'primary'
+    $('subtitle-tools').hidden = $('toggle-overlay').hidden = !loaded
+    $('toggle-overlay').disabled = busy
     $('toggle-overlay').textContent = overlay.tabId === undefined ? 'Show on video' : 'Hide on video'
     $('use-playing-line').hidden = playingIndex < 0
     $('use-playing-line').disabled = busy
-    $('subtitle-file').disabled = busy
-    $('subtitle-media-file').disabled = busy
-    $('subtitle-cue').disabled = busy || !cues.length
-    for (const id of ['seek-cue', 'capture-cue']) $(id).disabled = busy || !cue()
+    $('subtitle-cue').disabled = busy
+    $('seek-cue').disabled = $('capture-cue').disabled = busy || !cue()
+    $('capture-cue').hidden = !loaded
+    $('card-editor').hidden = !editorOpen
+    $('write-card').hidden = editorOpen
+    $('write-card').disabled = busy
     $('save-card').disabled = busy || pending
     $('study-ai-controls').disabled = busy
-    $('subtitle-generation-controls').disabled = busy
-    $('stop-subtitle-wait').hidden = !subtitleRequest
     $('retry-card').disabled = $('discard-card').disabled = busy
-    showGenerated()
+    renderAttachments()
+    renderSubtitleDialog()
   }
 
   async function refreshPending() {
@@ -82,7 +93,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
       const current = await account().catch(() => null)
       const own = row.owner === current?.owner
       $('pending-summary').textContent = own
-        ? `A card for ${row.card.deck_name} is saved locally. Retry sends the same card, not a copy.`
+        ? `Saved on this device for ${row.card.deck_name}. Retry won’t create a duplicate.`
         : 'A pending card belongs to another account. Sign in to that account to retry or discard it.'
       $('retry-card').hidden = $('discard-card').hidden = !own
     }
@@ -95,10 +106,12 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     render()
     $('study-error').hidden = true
     $('subtitles-dialog-error').hidden = true
+    if (inDialog) dialogStatus('')
     status('')
     try {
       await work()
     } catch (error) {
+      status('')
       const output = inDialog && dialog.open ? $('subtitles-dialog-error') : $('study-error')
       output.textContent = error.message || 'The operation failed.'
       output.hidden = false
@@ -109,6 +122,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   }
 
   function selectLine(text = cue()?.text) {
+    editorOpen = true
     scene = {}
     generated = {}
     $('study-front').value = text?.slice(0, 4000) || ''
@@ -127,15 +141,20 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     render()
   }
 
-  async function loadCues(text, tab) {
+  function readCues(text) {
     const parsed = parseSubtitles(text).slice(0, 10_000)
     if (!parsed.length) throw new Error('No subtitle lines found. Try an SRT or WebVTT file.')
+    return parsed
+  }
+
+  async function loadCues(parsed, tab) {
     cues = parsed
     const fragment = document.createDocumentFragment()
     for (const [index, line] of cues.entries()) {
       fragment.append(new Option(`${Math.floor(line.start / 60)}:${String(Math.floor(line.start % 60)).padStart(2, '0')} · ${line.text.slice(0, 150)}`, index))
     }
     $('subtitle-cue').replaceChildren(fragment)
+    $('subtitle-file').value = ''
     selectLine()
     if (dialog.open) dialog.close()
     if (tab === false) {
@@ -148,7 +167,13 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     }
   }
 
+  $('write-card').addEventListener('click', () => {
+    editorOpen = true
+    render()
+    $('study-front').focus()
+  })
   $('open-subtitles').addEventListener('click', () => {
+    dialogStatus('')
     $('subtitles-dialog-error').hidden = true
     if (!dialog.open) dialog.showModal()
   })
@@ -165,7 +190,23 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     $('subtitle-cue').selectedIndex = playingIndex
     selectLine()
   })
-  const libraryStatus = text => { $('subtitle-library-status').textContent = text }
+  const dialogStatus = text => { $('subtitle-dialog-status').textContent = text }
+  function renderSubtitleDialog() {
+    const generating = hosted && dialog.querySelector('input[name="subtitle-mode"]:checked').value === 'generate'
+    $('subtitle-modes').hidden = $('subtitle-library-options').hidden = !hosted
+    $('subtitle-modes').disabled = busy
+    $('subtitle-upload').hidden = $('load-subtitles').hidden = generating
+    $('subtitle-generation-controls').hidden = $('generate-subtitles').hidden = !generating
+    $('subtitle-generation-controls').disabled = $('generate-subtitles').disabled = busy
+    $('subtitle-file').disabled = $('subtitle-media-file').disabled = busy
+    $('load-subtitles').disabled = busy || !$('subtitle-file').files.length
+    $('stop-subtitle-wait').hidden = !subtitleRequest
+    const speech = $('subtitle-method').value === 'speech'
+    $('subtitle-model-label').hidden = !speech
+    $('subtitle-language-label').hidden = speech && Boolean($('subtitle-model').value)
+  }
+
+  dialog.addEventListener('change', renderSubtitleDialog)
   async function currentVideoTab(tab) {
     if (!tab?.id) return false
     const current = await api.tabs.get(tab.id).catch(() => null)
@@ -184,42 +225,47 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     if (!file) return { source: libraryLink(tab) }
     let video = cloudUploads.get(file)
     if (!video) {
-      libraryStatus('Uploading video to your Kelma library…')
-      video = await uploadLibraryVideo({ token, file, signal, onProgress: libraryStatus })
+      dialogStatus('Uploading your media to Kelma…')
+      video = await uploadLibraryVideo({ token, file, signal, onProgress: dialogStatus })
       cloudUploads.set(file, video)
     }
     return { cloudId: video.id, source: { kind: 'url', value: `cloud:${video.id}`, label: video.title || file.name, durationSec: video.durationSec } }
   }
 
-  $('subtitle-file').addEventListener('change', () => void run(async () => {
-    const file = $('subtitle-file').files[0]
-    if (!file) return
-    $('subtitle-file').value = ''
-    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a subtitle file under 2 MB.')
-    const text = await file.text()
-    const session = await account()
-    if (session.server !== DEFAULT_SERVER) { await loadCues(text); return }
-    const parsed = parseSubtitles(text)
-    if (!parsed.length) throw new Error('No subtitle lines found. Try an SRT or WebVTT file.')
+  async function withKelmaSubtitleJob(session, work) {
     const token = await librarySession(session)
     const [tab] = await api.tabs.query({ active: true, currentWindow: true })
+    const file = $('subtitle-media-file').files[0]
     const controller = new AbortController()
+    const { signal } = controller
     subtitleRequest = controller
     render()
     try {
-      const { source } = await subtitleSource({ token, tab, file: $('subtitle-media-file').files[0], signal: controller.signal })
-      libraryStatus('Saving subtitles to your Kelma library…')
-      await saveLibrarySubtitles({ token, source, srtText: cuesToSrt(parsed), signal: controller.signal })
-      if ((await account()).token !== session.token || controller.signal.aborted) return
-      libraryStatus('Saved to your Kelma library.')
-      await loadCues(text, await currentVideoTab(tab))
+      const parsed = await work({ token, tab, file, signal })
+      if (signal.aborted || (await account()).token !== session.token) return
+      await loadCues(parsed, await currentVideoTab(tab))
       status('Video and subtitles saved to your Kelma library.')
     } catch (error) {
-      libraryStatus(controller.signal.aborted ? 'Stopped waiting. Check your Kelma library before retrying.' : '')
-      if (!controller.signal.aborted) throw error
+      dialogStatus(signal.aborted ? 'Stopped waiting. Check your Kelma library before retrying.' : '')
+      if (!signal.aborted) throw error
     } finally {
       subtitleRequest = undefined
     }
+  }
+
+  $('load-subtitles').addEventListener('click', () => void run(async () => {
+    const file = $('subtitle-file').files[0]
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a subtitle file under 2 MB.')
+    const parsed = readCues(await file.text())
+    const session = await account()
+    if (session.server !== DEFAULT_SERVER) await loadCues(parsed)
+    else await withKelmaSubtitleJob(session, async (job) => {
+      const { source } = await subtitleSource(job)
+      dialogStatus('Saving subtitles to your Kelma library…')
+      await saveLibrarySubtitles({ token: job.token, source, srtText: cuesToSrt(parsed), signal: job.signal })
+      return parsed
+    })
   }, { inDialog: true }))
   $('subtitle-cue').addEventListener('change', () => selectLine())
 
@@ -241,8 +287,7 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     if (!result || result.error) throw new Error(result?.error || 'No video response.')
     if (action === 'capture') {
       scene = result
-      const items = [result.image && 'screenshot', result.audio && 'audio'].filter(Boolean)
-      status([items.length ? `Attached ${items.join(' and ')}.` : 'No media attached.', ...(result.warnings || [])].join(' '))
+      if (result.warnings?.length) status(result.warnings.join(' '))
     } else {
       status('Paused at the subtitle line.')
     }
@@ -254,30 +299,39 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     await useVideo('capture')
   }))
 
-  function showGenerated() {
-    const items = [generated.image && 'image', generated.speech && 'speech'].filter(Boolean)
-    $('generated-attachments').hidden = !items.length
-    $('generated-summary').textContent = items.length ? `Attached generated ${items.join(' and ')}.` : ''
+  function renderAttachments() {
+    const captured = [scene.image && 'screenshot', scene.audio && 'scene audio'].filter(Boolean)
+    const ai = [generated.image && 'AI image', generated.speech && 'AI audio'].filter(Boolean)
+    const items = [...captured, ...ai]
+    $('media-summary').textContent = items.length ? `Attached: ${items.join(', ')}.` : 'No media attached.'
+    $('remove-capture').hidden = !captured.length
+    $('remove-generated').hidden = !ai.length
+    $('remove-capture').disabled = $('remove-generated').disabled = busy
   }
 
-  function showProvider() {
+  function updateAiControls() {
+    const kind = $('study-ai-task').value
     const ownKey = $('study-provider').value === 'openrouter'
-    $('openrouter-models').hidden = !ownKey
-    $('study-provider-status').textContent = ownKey
-      ? 'Unlock your personal key in Settings before generating. OpenRouter bills your account.'
-      : 'Uses your Kelma account’s AI settings and applicable usage limits.'
+    const needsKey = ownKey && !getOpenRouterKey()
+    $('ai-model-settings').hidden = !ownKey
+    $('ai-voice').hidden = kind !== 'speech'
+    $('ai-languages').hidden = kind === 'image' || (ownKey && kind === 'speech')
+    $('ai-target-language').hidden = kind !== 'translation'
+    $('ai-key-settings').hidden = !needsKey
+    $('study-generate').disabled = needsKey
+    $('study-generate').textContent = AI_ACTIONS[kind]
+    $('study-provider-status').textContent = needsKey ? 'Add or unlock your OpenRouter key to use your own credits.'
+      : ownKey ? 'OpenRouter bills your key directly.' : 'Uses your Kelma AI settings and allowance.'
   }
 
   async function refreshAi() {
     const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.kelmaToken])
     const syncToken = stored[KEYS.syncToken]
-    const hosted = stored[KEYS.server] === DEFAULT_SERVER
+    hosted = Boolean(syncToken) && stored[KEYS.server] === DEFAULT_SERVER
+    const canUseKelma = hosted && Boolean(stored[KEYS.kelmaToken])
     const kelmaOption = $('study-provider').options[0]
-    kelmaOption.hidden = !hosted
-    kelmaOption.disabled = !hosted
+    kelmaOption.hidden = kelmaOption.disabled = !canUseKelma
     $('study-ai').hidden = !syncToken
-    $('kelma-subtitles').hidden = !syncToken || !hosted
-    $('subtitle-library-options').hidden = !syncToken || !hosted
     if (syncToken !== lastAiSession) {
       generated = {}
       scene = {}
@@ -286,68 +340,49 @@ export function wireStudyPanel({ getOpenRouterKey }) {
       if (lastAiSession) {
         $('study-form').reset()
         $('subtitle-cue').replaceChildren()
+        $('subtitle-file').value = ''
+        dialog.querySelector('input[value="upload"]').checked = true
         cues = []
+        editorOpen = false
         playingIndex = -1
         overlay.hide()
-        overlayStatus('No subtitles loaded.')
+        overlayStatus('Open Kelma from the toolbar on your video tab, then add subtitles.')
         if (dialog.open) dialog.close()
         aiRequest?.abort()
         subtitleRequest?.abort()
       }
-      $('study-provider').value = hosted && stored[KEYS.kelmaToken] ? 'kelma' : 'openrouter'
+      $('study-provider').value = canUseKelma ? 'kelma' : 'openrouter'
       lastAiSession = syncToken
-    } else if (!hosted) {
+    } else if (!canUseKelma) {
       $('study-provider').value = 'openrouter'
     }
-    showProvider()
-    if (hosted && !stored[KEYS.kelmaToken]) {
-      $('study-provider-status').textContent = 'Kelma AI isn’t connected. Sign out and back in to reconnect, or use an unlocked OpenRouter key.'
-    }
+    updateAiControls()
     render()
   }
 
-  $('subtitle-method').addEventListener('change', () => {
-    $('subtitle-model-label').hidden = $('subtitle-method').value === 'picture'
-  })
   $('stop-subtitle-wait').addEventListener('click', () => subtitleRequest?.abort())
   $('generate-subtitles').addEventListener('click', () => void run(async () => {
-    const message = $('subtitle-generation-status')
-    message.textContent = ''
-    const session = await account()
-    const token = await librarySession(session)
     const method = $('subtitle-method').value
+    const model = method === 'speech' ? $('subtitle-model').value : ''
     const entered = $('subtitle-language').value.trim().toLowerCase()
-    const language = entered === 'auto' ? '' : entered
+    const language = (model || entered === 'auto') ? '' : entered
     if (language && !/^[a-z]{2,3}$/.test(language)) throw new Error('Enter a language code such as ja, de, or es, or leave it blank.')
     const languageName = language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(language) : ''
-    const file = $('subtitle-media-file').files[0]
-    const [tab] = await api.tabs.query({ active: true, currentWindow: true })
-    if (!file && !youtubeSource(tab?.url)) throw new Error('Open a YouTube video in the active tab, or choose a local media file.')
-    const controller = new AbortController()
-    subtitleRequest = controller
-    render()
-    message.textContent = 'Saving video to your Kelma library…'
-    try {
-      const { source, cloudId } = await subtitleSource({ token, tab, file, signal: controller.signal })
-      await ensureLibrarySource({ token, source, signal: controller.signal })
-      libraryStatus('Video saved to your Kelma library.')
+    await withKelmaSubtitleJob(await account(), async (job) => {
+      const { token, tab, file, signal } = job
+      if (!file && !youtubeSource(tab?.url)) throw new Error('Open a YouTube video or choose a local media file.')
+      const { source, cloudId } = await subtitleSource(job)
+      dialogStatus('Saving video to your Kelma library…')
+      await ensureLibrarySource({ token, source, signal })
+      dialogStatus('Generating subtitles…')
       const text = await generateKelmaSubtitles({
-        token, address: tab?.url, cloudId, method, language, languageName,
-        model: $('subtitle-model').value, signal: controller.signal,
-        onProgress({ message: update, progress }) {
-          message.textContent = Number.isFinite(progress) ? `${progress}% · ${update}` : update
+        token, address: tab?.url, cloudId, method, language, languageName, model, signal,
+        onProgress({ message, progress }) {
+          dialogStatus(Number.isFinite(progress) ? `${progress}% · ${message}` : message)
         }
       })
-      if ((await account()).token !== session.token || controller.signal.aborted) return
-      await loadCues(text, await currentVideoTab(tab))
-      message.textContent = `Loaded ${cues.length} subtitle lines. Pick one below.`
-      status('Video and subtitles saved to your Kelma library.')
-    } catch (error) {
-      message.textContent = controller.signal.aborted ? 'Stopped waiting. Kelma may still finish the job.' : ''
-      if (!controller.signal.aborted) throw error
-    } finally {
-      subtitleRequest = undefined
-    }
+      return readCues(text)
+    })
   }, { inDialog: true }))
 
   async function generate(kind) {
@@ -358,20 +393,22 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     const token = provider === 'kelma'
       ? (session.server === DEFAULT_SERVER ? stored[KEYS.kelmaToken] : undefined)
       : getOpenRouterKey()
-    const modelField = { translation: 'study-text-model', image: 'study-image-model', speech: 'study-speech-model' }[kind]
     const source = $('study-front').value
     const originalBack = $('study-back').value
     const ai = new AbortController()
     aiRequest = ai
+    const action = $('study-generate')
     let result
     try {
+      action.textContent = 'Working…'
       status('Generating…')
       result = await generateStudyAi({
         kind, provider, token, text: source, from: $('study-from').value, to: $('study-to').value,
-        model: $(modelField).value, voice: $('study-voice').value, signal: ai.signal
+        model: $('study-model').value, voice: $('study-voice').value, signal: ai.signal
       })
     } finally {
       aiRequest = undefined
+      updateAiControls()
     }
     if (ai.signal.aborted || (await account()).token !== session.token || $('study-front').value !== source ||
         (kind === 'translation' && $('study-back').value !== originalBack)) {
@@ -386,17 +423,26 @@ export function wireStudyPanel({ getOpenRouterKey }) {
     }
   }
 
-  $('study-provider').addEventListener('change', showProvider)
-  for (const [id, kind] of [['study-translate', 'translation'], ['study-image', 'image'], ['study-speech', 'speech']]) {
-    $(id).addEventListener('click', () => {
-      if (kind === 'translation' && $('study-back').value.trim() && !window.confirm('Replace the current card back with the translation?')) return
-      void run(() => generate(kind))
-    })
-  }
+  $('study-provider').addEventListener('change', updateAiControls)
+  $('study-ai-task').addEventListener('change', () => {
+    $('study-model').value = aiModels.get($('study-ai-task').value) || ''
+    updateAiControls()
+  })
+  $('study-model').addEventListener('input', () => aiModels.set($('study-ai-task').value, $('study-model').value))
+  $('ai-key-settings').addEventListener('click', openKeySettings)
+  $('study-generate').addEventListener('click', async () => {
+    const kind = $('study-ai-task').value
+    if (kind === 'translation' && $('study-back').value.trim() && !await confirmAction({
+      title: 'Replace the card back?', detail: 'The translation will replace what you’ve entered on the back.', action: 'Translate'
+    })) return
+    void run(() => generate(kind))
+  })
+  $('remove-capture').addEventListener('click', () => { scene = {}; render() })
   $('remove-generated').addEventListener('click', () => { generated = {}; render() })
 
   async function sendPending(row, session) {
     if (row.owner !== session.owner) throw new Error('This card belongs to another sync account.')
+    status('Saving card to KelmaSync…')
     const result = await syncStudyCard(session.server, session.token, row.card)
     await storeRemove(pendingKey)
     status(`Saved to ${result.deck_name || row.card.deck_name}.`)
@@ -427,8 +473,8 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   $('retry-card').addEventListener('click', () => void run(() => withPendingLock(async (row, session) => {
     if (row) await sendPending(row, session)
   })))
-  $('discard-card').addEventListener('click', () => {
-    if (!window.confirm('Discard the locally saved retry? A card the server already received will not be deleted.')) return
+  $('discard-card').addEventListener('click', async () => {
+    if (!await confirmAction({ title: 'Discard the pending card?', detail: 'This removes the local retry. If KelmaSync already received the card, it won’t be deleted there.', action: 'Discard', danger: true })) return
     void run(() => withPendingLock(async (row, session) => {
       if (row?.owner === session.owner) await storeRemove(pendingKey)
     }))
@@ -439,5 +485,5 @@ export function wireStudyPanel({ getOpenRouterKey }) {
   })
   void refreshPending().catch(() => {})
   void refreshAi().catch(() => {})
-  return () => { aiRequest?.abort() }
+  return { updateAiControls, cancelAi: () => aiRequest?.abort() }
 }

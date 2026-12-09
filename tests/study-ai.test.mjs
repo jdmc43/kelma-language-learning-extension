@@ -52,7 +52,7 @@ test('OpenRouter calls chat, image and speech with the chosen model and only the
   const query = { ...common, provider: 'openrouter', model: 'example/model', voice: 'example-voice' }
   assert.equal((await generateStudyAi({ ...query, kind: 'translation' }, fetcher)).text, 'Good morning')
   assert.equal((await generateStudyAi({ ...query, kind: 'image' }, fetcher)).ext, 'webp')
-  assert.equal((await generateStudyAi({ ...query, kind: 'speech' }, fetcher)).base64, 'AAEC')
+  assert.equal((await generateStudyAi({ ...query, kind: 'speech', from: '' }, fetcher)).base64, 'AAEC')
   assert.ok(calls.every(call => call.url.startsWith('https://openrouter.ai/api/v1/') && call.token === 'Bearer test-credential'))
   assert.ok(calls.every(call => call.body.model === query.model))
   assert.deepEqual(calls[1].body.modalities, ['image', 'text'])

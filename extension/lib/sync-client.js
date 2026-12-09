@@ -45,11 +45,6 @@ export async function syncLogout(server, token) {
   await request(server, '/v2/auth/logout', { method: 'POST', token }).catch(() => {})
 }
 
-// What changed on the server; the skeleton uses it as the signed-in health check.
-export async function syncManifest(server, token) {
-  return request(server, '/v2/sync/manifest', { token })
-}
-
 export async function syncStudyCard(server, token, card) {
   const result = await request(server, '/v2/immersion/cards', { method: 'POST', token, body: card })
   if (result?.note_guid !== card.note.guid) throw new Error('The sync server did not acknowledge this card.')

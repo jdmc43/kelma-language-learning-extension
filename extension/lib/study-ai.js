@@ -79,7 +79,7 @@ export async function generateStudyAi({
   to = to.trim()
   const maxChars = kind === 'speech' ? 500 : 1000
   if (!text || text.length > maxChars) throw new Error(`Enter between 1 and ${maxChars} characters to generate from.`)
-  if ((kind === 'translation' || kind === 'speech') && !from) throw new Error('Enter the source language.')
+  if ((kind === 'translation' || (kind === 'speech' && provider === 'kelma')) && !from) throw new Error('Enter the source language.')
   if (kind === 'translation' && !to) throw new Error('Enter the translation language.')
 
   if (provider === 'kelma') {
