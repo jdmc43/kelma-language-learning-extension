@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kelma</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="bar">
+    <img src="icons/icon-48.png" alt="" width="22" height="22">
+    <h1>Kelma</h1>
+    <button id="settings-button" class="ghost" title="Settings" hidden>⚙</button>
+  </header>
+
+  <!-- Sign in -->
+  <section id="signin-view" hidden>
+    <p class="lede">Sign in to sync your cards and words.</p>
+    <form id="signin-form">
+      <fieldset class="server">
+        <label class="radio"><input type="radio" name="server-kind" value="kelma" checked> Kelma <span class="dim">(kelma.tech account)</span></label>
+        <label class="radio"><input type="radio" name="server-kind" value="custom"> Another KelmaSync server</label>
+        <input id="server-url" type="text" inputmode="url" placeholder="https://sync.example.org" hidden>
+      </fieldset>
+      <label id="user-label">Email
+        <input id="signin-user" type="text" autocomplete="username" required>
+      </label>
+      <label>Password
+        <input id="signin-password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="signin-error" class="error" role="alert" hidden></p>
+      <button type="submit" id="signin-submit">Sign in</button>
+      <button type="button" id="register-button" class="ghost" hidden>Create an account on this server</button>
+      <p class="fine">Kelma accounts are made on <a href="https://kelma.tech" target="_blank" rel="noopener">kelma.tech</a>.</p>
+    </form>
+  </section>
+
+  <!-- Signed in -->
+  <section id="main-view" hidden>
+    <p id="main-summary" class="lede"></p>
+    <p id="main-extras" class="fine"></p>
+    <p class="fine">Study and card making arrive in the next version; this build proves sync sign-in.</p>
+  </section>
+
+  <!-- Settings -->
+  <section id="settings-view" hidden>
+    <h2>Settings</h2>
+    <p class="fine" id="settings-account"></p>
+    <label>OpenRouter API key <span class="dim">(optional, pays for AI word meanings yourself)</span>
+      <input id="openrouter-key" type="password" autocomplete="off" placeholder="sk-or-…">
+    </label>
+    <p class="fine">Stored only on this device and sent only to api.openrouter.ai. Never sent to Kelma.</p>
+    <p id="key-saved" class="ok" hidden>Saved.</p>
+    <div class="row">
+      <button id="save-key" class="ghost">Save key</button>
+      <button id="signout-button" class="danger">Sign out</button>
+    </div>
+  </section>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>
