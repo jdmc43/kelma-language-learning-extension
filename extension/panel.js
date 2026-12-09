@@ -93,7 +93,8 @@ async function signIn(event) {
       [KEYS.syncToken]: auth.token,
       [KEYS.syncUser]: user,
       [KEYS.clientId]: auth.clientId,
-      ...(kelma ? { [KEYS.kelmaToken]: kelma.token, [KEYS.kelmaUser]: kelma.email } : {})
+      [KEYS.kelmaToken]: kelma?.token || null,
+      [KEYS.kelmaUser]: kelma?.email || null
     })
     $('signin-password').value = ''
     await refresh()
@@ -124,7 +125,9 @@ async function register() {
       [KEYS.server]: server,
       [KEYS.syncToken]: auth.token,
       [KEYS.syncUser]: user,
-      [KEYS.clientId]: auth.clientId
+      [KEYS.clientId]: auth.clientId,
+      [KEYS.kelmaToken]: null,
+      [KEYS.kelmaUser]: null
     })
     $('signin-password').value = ''
     await refresh()
@@ -161,6 +164,7 @@ function renderVault() {
 }
 
 function lockKey() {
+  cancelStudyAi()
   unlockedKey = null
   $('vault-form').reset()
   $('vault-error').hidden = true
@@ -237,5 +241,5 @@ void loadVault().catch(() => {
   $('vault-form').hidden = true
   $('vault-status').textContent = 'Could not load the vault. Reopen the panel to retry.'
 })
-wireStudyPanel()
+const cancelStudyAi = wireStudyPanel({ getOpenRouterKey: () => unlockedKey })
 void refresh()

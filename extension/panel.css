@@ -75,5 +75,10 @@ button.danger { background: transparent; color: var(--danger); border: 1px solid
 .row { display: flex; gap: 8px; }
 .row button { flex: 1; }
 textarea { font: inherit; resize: vertical; }
+#study-ai { margin-block: 14px; }
+#study-ai summary { cursor: pointer; font-weight: 700; }
+#study-ai-controls { min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+#study-ai .row { flex-wrap: wrap; }
+#study-ai .row label { flex: 1 1 105px; min-width: 0; }
 
 a { color: var(--accent); }
