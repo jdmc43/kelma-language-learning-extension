@@ -16,6 +16,7 @@ import { createStudyTimer } from '../lib/study-timer.js'
 import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
 import { cleanSelection, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
+import { createAssistant } from './assistant.js'
 import { createCardEditor } from './card-editor.js'
 import { createInspector } from './inspector.js'
 import { createMadeCards } from './made-cards.js'
@@ -25,7 +26,7 @@ const api = globalThis.browser ?? globalThis.chrome
 const $ = id => document.getElementById(id)
 const TEXT_MODEL = 'lle.openRouterTextModel'
 const ORIGINS = { youtube: 'YouTube captions', speech: 'from the speech', picture: 'from the picture', page: 'from the page', file: 'uploaded', edited: 'your edits', saved: 'saved' }
-const TABS = ['inspector', 'cards', 'transcript']
+const TABS = ['inspector', 'cards', 'transcript', 'assistant']
 const PLAYBACK = 'lle.playback'
 const RATES = [0.5, 0.75, 0.9, 1, 1.25, 1.5]
 const OFFSET_STEP = 0.25
@@ -68,6 +69,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   // Kelma accounts: the dialect spoken in this video (for the deck), and whether
   // its subtitles are written in it (dialect mode), as kelma.tech keeps them.
   let videoDialect = { name: '', mode: false, sourceKey: '' }
+  let lastPlayer = null // the video's time, as the line last reported it
   let streaksOn = true // Kelma account: new-lemma dots show only while streaks are on
   let lemmaMarks = new Map() // word key -> { lemma, added }, from Kelma, for the new-lemma dots
   let lemmaTimer = 0
@@ -166,13 +168,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       $(`panel-${tab}`).hidden = !on
     }
     if (name === 'transcript') scrollToPlaying()
+    if (name === 'assistant') assistant.open()
   }
   for (const tab of TABS) $(`tab-${tab}`).addEventListener('click', () => selectTab(tab))
   document.querySelector('.tabs').addEventListener('keydown', event => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
     if (!step) return
-    const index = TABS.findIndex(tab => $(`tab-${tab}`).getAttribute('aria-selected') === 'true')
-    const next = TABS[(index + step + TABS.length) % TABS.length]
+    const shown = TABS.filter(tab => !$(`tab-${tab}`).hidden)
+    const index = shown.findIndex(tab => $(`tab-${tab}`).getAttribute('aria-selected') === 'true')
+    const next = shown[(index + step + shown.length) % shown.length]
     selectTab(next)
     $(`tab-${next}`).focus()
   })
@@ -788,6 +792,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         studying()
         inspector.act(message.action, message.value)
       } else if (message.type === 'player' && track) {
+        lastPlayer = { time: Number(message.time) || 0, at: Date.now(), paused: message.paused !== false }
         // A playing video is study (the timer runs).
         if (message.found && !message.paused) studying()
         if (message.found) live()
@@ -1122,6 +1127,28 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     status
   })
   $('open-subtitles').addEventListener('click', () => void sheet.open())
+  $('ask-assistant').addEventListener('click', () => {
+    const view = inspector.snapshot()
+    if (!view) return
+    const line = track?.cues[playing]?.text || ''
+    selectTab('assistant')
+    assistant.open(`What does “${view.text}” mean${line && line.includes(view.text) ? ` in “${line}”` : ''}? Explain it for a ${study.to || 'learner'} speaker.`)
+  })
+  const assistant = createAssistant({
+    activeTab,
+    // What the learner studies beside the assistant.
+    async studyPage() {
+      if (!page) return null
+      const now = lastPlayer ? lastPlayer.time + (lastPlayer.paused ? 0 : (Date.now() - lastPlayer.at) / 1000) : null
+      return {
+        url: page.page, title: tabTitle, sourceValue: page.value, youtubeId: page.youtubeId || '',
+        studying: Boolean(track && overlay.connected), time: overlay.connected && now !== null ? now : null, duration: null
+      }
+    },
+    onSubtitlesChanged(keys) {
+      if (page && (keys.includes(page.sourceKey) || keys.includes(videoDialect.sourceKey))) void activeTab().then(tab => followTab(tab, { force: true }))
+    }
+  })
 
   // ---- The session ------------------------------------------------------------------------------------
   async function refreshSession() {
@@ -1140,6 +1167,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     dismissed.clear()
     sheet.cancel()
     madeCards.clear()
+    assistant.reset()
+    $('tab-assistant').hidden = !kelma
     editor.reset({ kelmaAi: Boolean(kelma) })
     clearTrack()
     selectTab('inspector')

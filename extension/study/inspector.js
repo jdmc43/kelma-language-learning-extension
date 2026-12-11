@@ -213,6 +213,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     $('inspector-status').textContent = ''
     $('scene-option').hidden = !sceneAvailable(cueIndex)
     $('inspector-speak').hidden = !kelma()
+    $('ask-assistant').hidden = !kelma()
     $('make-card').disabled = false
     renderStates()
     renderLine()

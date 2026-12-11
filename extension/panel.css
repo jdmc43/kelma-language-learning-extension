@@ -296,6 +296,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 
 /* ---- Tabs ---- */
 .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); }
+.assistant { display: grid; gap: 10px; }
+.assistant iframe { display: block; width: calc(100% + 2 * var(--gutter)); margin: -16px calc(-1 * var(--gutter)) 0; height: 520px; border: 0; background: var(--bg); }
+.consent { display: grid; gap: 6px; }
 .tabs [role='tab'] {
   position: relative; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0;
   border: 0; background: none; color: var(--muted); font-size: 13.5px; font-weight: 650; cursor: pointer;
@@ -367,6 +370,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .line { padding: 2px 0 2px 12px; border-left: 2px solid var(--line-strong); color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
 .line mark { background: none; color: var(--ink); font-weight: 750; }
 .make { display: grid; gap: 10px; }
+.make .link { justify-self: center; }
 .check { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
 .check input { width: 16px; height: 16px; margin: 0; }
 

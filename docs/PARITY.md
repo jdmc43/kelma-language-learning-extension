@@ -50,7 +50,7 @@ noted).
 | --- | --- |
 | The page's media (and what its players load) listed; Save to the Kelma library | To do |
 | How much of a YouTube video the learner would understand | To do |
-| The Kelma assistant beside the page, with screenshot consent | To do |
+| The Kelma assistant beside the page (Assistant tab), with screenshot consent; Ask the assistant about a word | Done (kelma.tech's assistant page should take the extension's session as its Study page does) |
 
 ## Kelma's website
 
