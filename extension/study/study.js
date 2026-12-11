@@ -8,6 +8,7 @@ import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, roman
 import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeSet } from '../lib/store.js'
+import { syncDecks } from '../lib/sync-client.js'
 import { romanizeWords, suggestTranslations } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
 import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
@@ -131,8 +132,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('summary-languages').textContent = ready ? `${study.from} → ${study.to}` : 'Choose a language'
     chip.classList.toggle('empty-state', !ready)
     chip.title = study.deck ? `New cards go to ${study.deck}` : 'What you study'
-    $('study-deck').value = study.deck
-    $('deck-options').replaceChildren(...study.decks.map(name => new Option(name)))
+    renderDecks()
+    madeCards?.relabel()
     for (const [id, value] of [['study-from', study.from], ['study-to', study.to]]) {
       const select = $(id)
       if (select.options.length <= 1) select.append(...LANGUAGES.filter(item => item.name !== 'Classical Greek' || id === 'study-from').map(item => new Option(item.name)))
@@ -145,7 +146,76 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   function setupOpen(open) {
     $('study-setup').hidden = !open
     $('study-chip').setAttribute('aria-expanded', String(open))
+    if (open) void refreshDecks()
+    else showNewDeck(false)
   }
+
+  // ---- Decks -----------------------------------------------------------------------------------
+  // The learner's decks (Kelma's, or the sync server's and the ones made here),
+  // and New deck… to make one.
+  const NEW_DECK = '\u0000new'
+  function renderDecks() {
+    const select = $('study-deck')
+    const names = [...new Set([...study.decks, study.deck].filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }))
+    const options = names.map(name => new Option(name, name))
+    if (!study.deck) {
+      const choose = new Option(names.length ? 'Choose a deck' : 'No decks yet', '')
+      choose.disabled = true
+      options.unshift(choose)
+    }
+    options.push(new Option('New deck…', NEW_DECK))
+    select.replaceChildren(...options)
+    select.value = study.deck || ''
+  }
+  async function refreshDecks() {
+    try {
+      if (kelma) study.decks = await kelma.decks()
+      else if (session) study.decks = [...new Set([...await syncDecks(session.server, session.token), ...study.decks])]
+      if (document.activeElement !== $('study-deck')) renderDecks()
+    } catch { /* the decks known already stay */ }
+  }
+  async function createDeck(name) {
+    if (kelma) {
+      const result = await kelma.createDeck(name)
+      study.decks = Array.isArray(result?.decks) && result.decks.length ? result.decks : [...study.decks, name]
+    } else {
+      // A sync server makes the deck with its first card.
+      study.decks = [...study.decks, name]
+    }
+  }
+  // An existing deck by the name (any case), else a new one; then it's used.
+  async function useDeck(name, patch = {}) {
+    const existing = study.decks.find(deck => deck.toLocaleLowerCase() === name.toLocaleLowerCase())
+    if (!existing) await createDeck(name)
+    await changeStudy({ ...patch, deck: existing || name })
+    return existing || name
+  }
+  function showNewDeck(open) {
+    $('new-deck').hidden = !open
+    if (open) { $('new-deck-name').value = ''; $('new-deck-name').focus() }
+  }
+  $('study-deck').addEventListener('change', () => {
+    const value = $('study-deck').value
+    if (value === NEW_DECK) { $('study-deck').value = study.deck || ''; showNewDeck(true); return }
+    if (value && value !== study.deck) void changeStudy({ deck: value })
+  })
+  $('new-deck-cancel').addEventListener('click', () => showNewDeck(false))
+  $('new-deck').addEventListener('submit', async event => {
+    event.preventDefault()
+    const name = $('new-deck-name').value.trim().replace(/\s+/g, ' ')
+    if (!name) return
+    $('new-deck-create').disabled = true
+    try {
+      const deck = await useDeck(name)
+      showNewDeck(false)
+      status(deck === name ? `New cards go to ${deck}` : `${deck} already exists — new cards go there`)
+    } catch (err) {
+      status(`The deck couldn’t be made: ${err.message}`)
+    } finally {
+      $('new-deck-create').disabled = false
+    }
+  })
   $('study-chip').addEventListener('click', () => setupOpen($('study-setup').hidden))
 
   async function saveStudy() {
@@ -169,12 +239,6 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (study.deck && study.from && study.to) {
       study.languages = { ...study.languages, [study.deck]: { ...study.languages[study.deck], from: study.from, to: study.to } }
     }
-    if (patch.deck && kelma && !study.decks.includes(patch.deck)) {
-      // A new deck: made in the learner's collection right away.
-      await kelma.createDeck(patch.deck).then(result => {
-        if (Array.isArray(result?.decks)) study.decks = result.decks
-      }).catch(err => status(`The deck couldn’t be made: ${err.message}`))
-    }
     renderStudy()
     void romanizer.setLanguage(romanLanguage())
     render()
@@ -185,10 +249,6 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     renderSuggestion()
   }
-  $('study-deck').addEventListener('change', () => {
-    const deck = $('study-deck').value.trim()
-    if (deck && deck !== study.deck) void changeStudy({ deck })
-  })
   $('study-from').addEventListener('change', () => void changeStudy({ from: $('study-from').value }))
   $('study-to').addEventListener('change', () => void changeStudy({ to: $('study-to').value }))
 
@@ -217,7 +277,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('suggestion-accept').textContent = deck ? `Switch to ${deck}` : `Study ${name}`
     $('suggestion-accept').onclick = () => {
       box.hidden = true
-      void (deck ? changeStudy({ deck }) : changeStudy({ deck: name, from: name }))
+      void (deck ? changeStudy({ deck }) : useDeck(name, { from: name }).catch(err => status(`The deck couldn’t be made: ${err.message}`)))
     }
     box.hidden = false
   }
@@ -826,6 +886,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       status(`Couldn’t load your Kelma settings: ${err.message}`)
     }
     renderStudy()
+    if (!kelma) void refreshDecks()
     romanizer.retry()
     await romanizer.setLanguage(romanLanguage())
     await loadWords()
