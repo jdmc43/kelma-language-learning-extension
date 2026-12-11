@@ -33,10 +33,9 @@ test('starts a Kelma transcription, reports progress, and reads returned subtitl
   assert.ok(calls.every(call => call.headers.authorization === `Bearer ${token}` && call.redirect === 'error'))
 })
 
-test('generates picture subtitles for the actual library cloud ID and polls the cloud job', async () => {
+test('reads picture subtitles for a YouTube video and refuses other pages', async () => {
   const calls = []
-  const cloudId = 'video-id'
-  const answer = await generateKelmaSubtitles({ token, cloudId, method: 'picture', model: 'ignored', language: 'ja', languageName: 'Japanese' }, {
+  const answer = await generateKelmaSubtitles({ token, address: video, method: 'picture', model: 'ignored', language: 'ja', languageName: 'Japanese' }, {
     delay: instant,
     fetcher: async (url, init) => {
       calls.push({ url, body: init.body })
@@ -44,7 +43,6 @@ test('generates picture subtitles for the actual library cloud ID and polls the 
     }
   })
   assert.equal(answer, subtitle)
-  assert.equal(calls[0].url, 'https://kelma.tech/async/user/instance-storage/video-id/generate-subtitles')
-  assert.deepEqual(JSON.parse(calls[0].body), { sourceKey: 'file:cloud:video-id', method: 'picture', model: '', language: 'ja', languageName: 'Japanese' })
-  assert.equal(calls[1].url, 'https://kelma.tech/async/user/instance-storage/subtitle-generation/status?genId=job-2')
+  assert.deepEqual(JSON.parse(calls[0].body), { sourceKey, youtubeUrl: video.split('&')[0], method: 'picture', model: '', language: 'ja', languageName: 'Japanese' })
+  await assert.rejects(generateKelmaSubtitles({ token, address: 'https://example.org/video' }), /YouTube videos/)
 })

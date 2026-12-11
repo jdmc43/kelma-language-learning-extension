@@ -11,7 +11,6 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
 
   const count = delta => {
     open = Math.max(0, open + delta)
-    $('cards-empty').hidden = open > 0
     onCount(open)
   }
 
@@ -28,8 +27,9 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
     const row = document.createElement('li')
     const button = document.createElement('button')
     button.type = 'button'
-    button.textContent = '▶'
-    button.setAttribute('aria-label', 'Play')
+    button.className = 'play'
+    button.innerHTML = '<svg class="ico"><use href="#i-play"/></svg>'
+    button.setAttribute('aria-label', `Play “${text}”`)
     button.disabled = !url
     button.addEventListener('click', () => play(url, button))
     const body = document.createElement('span')
@@ -45,23 +45,25 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
     return row
   }
 
+  // The card's shape while Kelma writes it.
   function pendingCard(word) {
     const card = document.createElement('article')
     card.className = 'made-card pending'
     card.setAttribute('aria-busy', 'true')
-    const title = document.createElement('p')
-    title.textContent = `Making a card for “${word}”…`
-    const bar = document.createElement('div')
-    bar.className = 'shimmer'
-    card.append(title, bar)
+    card.innerHTML = '<div class="skeleton"><span class="picture"></span><p></p><span></span><span></span></div>'
+    card.querySelector('p').textContent = `Writing a card for “${word}”…`
     return card
   }
 
   function renderCard(element, data) {
     const fragment = $('card-template').content.cloneNode(true)
     const card = fragment.querySelector('.made-card')
-    const image = card.querySelector('img')
-    if (data.img_url) { image.src = data.img_url; image.hidden = false }
+    const image = card.querySelector('.made-card-picture')
+    if (data.img_url) {
+      image.src = data.img_url
+      image.hidden = false
+      image.addEventListener('error', () => { image.hidden = true }, { once: true })
+    }
     const learning = card.querySelector('.card-learning')
     const base = card.querySelector('.card-base')
     learning.value = String(data.non_english_word || '')
@@ -73,14 +75,15 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
       sentences.append(sentenceRow(String(text), String(data.english_sentences?.[i] || ''), urls[i]))
     })
     const notes = [
-      data.scene_word_audio ? 'The word’s audio is from the video.' : '',
-      data.image_error ? `No picture: ${data.image_error}` : '',
-      data.audio_error ? `No audio: ${data.audio_error}` : ''
+      data.scene_word_audio ? 'The word is spoken in the video’s own voice.' : '',
+      data.image_error ? `No picture this time (${data.image_error}).` : '',
+      data.audio_error ? `No audio this time (${data.audio_error}).` : ''
     ].filter(Boolean)
     const note = card.querySelector('.card-note')
     note.textContent = notes.join(' ')
     note.hidden = !notes.length
 
+    card.querySelector('.card-add').textContent = `Add to ${study().deck || data.deck_name || 'deck'}`
     const buttons = card.querySelectorAll('button.card-add, button.card-discard')
     const busy = on => buttons.forEach(button => { button.disabled = on })
     const done = () => { card.remove(); count(-1) }
@@ -98,7 +101,7 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
         const { deck, from, to, videoSettings } = study()
         const word = learning.value.trim()
         const meaning = base.value.trim()
-        if (!word || !meaning) throw new Error('Both the word and its meaning are needed.')
+        if (!word || !meaning) throw new Error('The card needs both the word and its meaning.')
         if (word !== String(data.non_english_word || '') || meaning !== String(data.english_word || '')) {
           await api.updateCardWords(data.id, word, meaning)
         }
@@ -110,7 +113,7 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
           void api.linkCardWord(word, cardId, { from, to, deck, videoSettings }).then(() => onAdded(word), () => {})
         }
         done()
-        onCount(open, synced ? `Added “${word}” to ${deck}.` : `Saved “${word}” to ${deck}. It syncs when KelmaSync is available.`)
+        onCount(open, synced ? `“${word}” is in ${deck}.` : `“${word}” is saved to ${deck} and will sync soon.`)
       } catch (err) {
         note.textContent = err.message || 'Could not add the card.'
         busy(false)
@@ -132,15 +135,15 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
         renderCard(placeholder, response.data)
         return response.data
       } catch (err) {
-        placeholder.classList.remove('pending')
+        placeholder.className = 'made-card failed'
         placeholder.removeAttribute('aria-busy')
         placeholder.replaceChildren()
         const message = document.createElement('p')
-        message.className = 'error'
-        message.textContent = `“${word}”: ${err.message || 'the card could not be made.'}`
+        message.className = 'message error'
+        message.textContent = `The card for “${word}” couldn’t be made. ${err.message || ''}`.trim()
         const dismiss = document.createElement('button')
         dismiss.type = 'button'
-        dismiss.className = 'quiet align-start'
+        dismiss.className = 'link small align-start'
         dismiss.textContent = 'Dismiss'
         dismiss.addEventListener('click', () => { placeholder.remove(); count(-1) })
         placeholder.append(message, dismiss)

@@ -1,19 +1,20 @@
-import { LANGUAGES, createKelmaApi, languageCode } from '../lib/kelma-api.js'
-import { ensureLibrarySource, libraryLink, librarySourceKey, saveLibrarySubtitles, uploadLibraryVideo } from '../lib/kelma-library.js'
-import { generateKelmaSubtitles, youtubeSource } from '../lib/kelma-subtitles.js'
+import { createKelmaApi } from '../lib/kelma-api.js'
+import { librarySourceKey } from '../lib/kelma-library.js'
+import { LANGUAGES, browserLanguage, detectTextLanguage, languageCode, languageName } from '../lib/languages.js'
 import { SiteAccessError, createOverlayBridge, requestSiteAccess } from '../lib/overlay-bridge.js'
-import { pageSource, pickPageTrack, readPageSubtitles } from '../lib/page-subtitles.js'
+import { pageSource, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet } from '../lib/store.js'
 import { suggestTranslations } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
-import { clock, cuesToSrt, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
+import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
 import { cleanSelection, textParts, wordKey } from '../lib/words.js'
 import { createCardEditor } from './card-editor.js'
 import { createInspector } from './inspector.js'
 import { createMadeCards } from './made-cards.js'
+import { createSubtitlesSheet } from './subtitles-sheet.js'
 
 const api = globalThis.browser ?? globalThis.chrome
 const $ = id => document.getElementById(id)
@@ -37,36 +38,44 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let words = localWords('none', { from: '' })
   let page = null // the followed tab's page (pageSource)
   let tabId
-  let track = null // { cues, title }
+  let tabTitle = ''
+  let track = null // { cues, title, lang }
   let playing = -1
   let busy = false
-  let subtitleRequest
   let following = 0
   let pendingAccess = null
-  let cloudUploads = new WeakMap()
-  // The subtitles of tabs the learner left, so coming back doesn't search again
-  // (or lose subtitles they uploaded).
-  const visited = new Map() // tabId -> { sourceKey, track }
-  const dialog = $('subtitles-dialog')
+  let suggested = null // { code, page } a language this video is in
+  const dismissed = new Set() // pages whose language suggestion was dismissed
+  const visited = new Map() // tabId -> { sourceKey, track }: coming back doesn't search again
 
-  const status = text => { $('study-status').textContent = text }
-  const trackStatus = text => { $('overlay-status').textContent = text }
-  const dialogStatus = text => { $('subtitle-dialog-status').textContent = text }
-  const lines = () => `${track.cues.length} line${track.cues.length === 1 ? '' : 's'}`
+  // ---- Feedback ---------------------------------------------------------------
+  let toastTimer = 0
+  function status(text) {
+    const toast = $('study-status')
+    clearTimeout(toastTimer)
+    if (!text) { toast.classList.remove('show'); return }
+    toast.textContent = text
+    toast.classList.add('show')
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 4200)
+  }
 
-  // ---- Busy work and its errors ---------------------------------------------
+  function trackStatus(text, dot = 'idle') {
+    $('overlay-status').textContent = text
+    $('track-dot').dataset.state = dot
+  }
+  const lines = () => `${track.cues.length.toLocaleString()} line${track.cues.length === 1 ? '' : 's'}`
+
   async function run(work, { inDialog = false } = {}) {
     if (busy) return
     busy = true
     render()
+    const output = inDialog ? $('subtitles-dialog-error') : $('study-error')
     $('study-error').hidden = true
     $('subtitles-dialog-error').hidden = true
-    if (inDialog) dialogStatus('')
     try {
       await work()
-    } catch (error) {
-      const output = inDialog && dialog.open ? $('subtitles-dialog-error') : $('study-error')
-      output.textContent = error.message || 'Something went wrong.'
+    } catch (err) {
+      output.textContent = err.message || 'Something went wrong. Try again.'
       output.hidden = false
     } finally {
       busy = false
@@ -76,14 +85,14 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   }
 
   function render() {
-    $('open-subtitles').disabled = busy && !dialog.open
+    $('open-subtitles').disabled = busy && !$('subtitles-dialog').open
     $('toggle-overlay').hidden = !track
     $('toggle-overlay').textContent = overlay.connected ? 'Hide' : 'Show'
     editor.render(busy)
-    renderDialog()
+    sheet.render(busy)
   }
 
-  // ---- Tabs ------------------------------------------------------------------
+  // ---- Tabs ----------------------------------------------------------------------
   function selectTab(name) {
     for (const tab of TABS) {
       const on = tab === name
@@ -103,44 +112,62 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $(`tab-${next}`).focus()
   })
 
-  // ---- What is studied ------------------------------------------------------
+  // ---- What is studied ---------------------------------------------------------------
   function renderStudy() {
-    $('summary-deck').textContent = study.deck || 'Choose a deck'
-    $('summary-languages').textContent = study.from && study.to ? `${study.from} → ${study.to}` : 'Choose languages'
+    const chip = $('study-chip')
+    const ready = study.from && study.to
+    $('summary-languages').textContent = ready ? `${study.from} → ${study.to}` : 'Choose a language'
+    chip.classList.toggle('empty-state', !ready)
+    chip.title = study.deck ? `New cards go to ${study.deck}` : 'What you study'
     $('study-deck').value = study.deck
     $('deck-options').replaceChildren(...study.decks.map(name => new Option(name)))
     for (const [id, value] of [['study-from', study.from], ['study-to', study.to]]) {
       const select = $(id)
-      if (select.options.length <= 1) select.append(...LANGUAGES.map(name => new Option(name)))
+      if (select.options.length <= 1) select.append(...LANGUAGES.filter(item => item.name !== 'Classical Greek' || id === 'study-from').map(item => new Option(item.name)))
       if (value && ![...select.options].some(option => option.value === value)) select.append(new Option(value))
       select.value = value || ''
     }
-    $('study-setup-help').textContent = kelma ? 'Shared with kelma.tech and the Kelma apps.' : 'Saved in this browser.'
+    $('study-setup-help').textContent = kelma ? 'Kelma remembers the languages for each deck, here and on kelma.tech.' : 'Kelma remembers the languages for each deck in this browser.'
   }
 
   function setupOpen(open) {
     $('study-setup').hidden = !open
-    $('study-setup-toggle').setAttribute('aria-expanded', String(open))
+    $('study-chip').setAttribute('aria-expanded', String(open))
   }
-  $('study-setup-toggle').addEventListener('click', () => setupOpen($('study-setup').hidden))
+  $('study-chip').addEventListener('click', () => setupOpen($('study-setup').hidden))
 
-  async function changeStudy(patch) {
+  async function saveStudy() {
+    try {
+      if (kelma) study.videoSettings = await saveKelmaStudy(kelma, study)
+      else if (session) await saveLocalStudy(session.owner, study)
+    } catch (err) {
+      status(`Not saved: ${err.message}`)
+    }
+  }
+
+  async function changeStudy(patch, { follow = true } = {}) {
     const before = study.from
     study = { ...study, ...patch }
     if (patch.deck !== undefined && study.languages[study.deck]) {
       study.from = study.languages[study.deck].from || study.from
       study.to = study.languages[study.deck].to || study.to
     }
-    if (study.deck && study.from && study.to) study.languages = { ...study.languages, [study.deck]: { ...study.languages[study.deck], from: study.from, to: study.to } }
-    renderStudy()
-    try {
-      if (kelma) study.videoSettings = await saveKelmaStudy(kelma, study)
-      else if (session) await saveLocalStudy(session.owner, study)
-    } catch (error) {
-      status(`Not saved: ${error.message}`)
+    if (study.deck && study.from && study.to) {
+      study.languages = { ...study.languages, [study.deck]: { ...study.languages[study.deck], from: study.from, to: study.to } }
     }
-    await loadWords()
-    if (study.from !== before) await followTab(await activeTab(), { force: true })
+    if (patch.deck && kelma && !study.decks.includes(patch.deck)) {
+      // A new deck: made in the learner's collection right away.
+      await kelma.createDeck(patch.deck).then(result => {
+        if (Array.isArray(result?.decks)) study.decks = result.decks
+      }).catch(err => status(`The deck couldn’t be made: ${err.message}`))
+    }
+    renderStudy()
+    await saveStudy()
+    if (study.from !== before) {
+      await loadWords()
+      if (follow) await followTab(await activeTab(), { force: true })
+    }
+    renderSuggestion()
   }
   $('study-deck').addEventListener('change', () => {
     const deck = $('study-deck').value.trim()
@@ -149,7 +176,41 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   $('study-from').addEventListener('change', () => void changeStudy({ from: $('study-from').value }))
   $('study-to').addEventListener('change', () => void changeStudy({ to: $('study-to').value }))
 
-  // ---- The learner's words ---------------------------------------------------
+  // The video's language, when the learner hasn't chosen one: filled in for them.
+  async function adoptLanguage(code, why) {
+    const name = languageName(code)
+    if (!name) return false
+    const own = browserLanguage()
+    const to = study.to && study.to !== name ? study.to : (own !== name ? own : 'English')
+    await changeStudy({ from: name, to }, { follow: false })
+    status(`Studying ${name} — detected from ${why}`)
+    return true
+  }
+
+  // A video in another language than the deck's: offer the deck for it.
+  function renderSuggestion() {
+    const box = $('language-suggestion')
+    const name = suggested && languageName(suggested.code)
+    const current = languageCode(study.from)
+    if (!name || !current || suggested.code === current || dismissed.has(suggested.page) || suggested.page !== page?.sourceKey) {
+      box.hidden = true
+      return
+    }
+    const deck = Object.entries(study.languages).find(([, value]) => languageCode(value.from) === suggested.code)?.[0]
+    $('suggestion-text').textContent = `This video is in ${name}.`
+    $('suggestion-accept').textContent = deck ? `Switch to ${deck}` : `Study ${name}`
+    $('suggestion-accept').onclick = () => {
+      box.hidden = true
+      void (deck ? changeStudy({ deck }) : changeStudy({ deck: name, from: name }))
+    }
+    box.hidden = false
+  }
+  $('suggestion-dismiss').addEventListener('click', () => {
+    if (suggested) dismissed.add(suggested.page)
+    $('language-suggestion').hidden = true
+  })
+
+  // ---- The learner's words -------------------------------------------------------------
   async function openRouterSuggest(text, context) {
     const token = getOpenRouterKey()
     const model = (await storeGet(TEXT_MODEL))[TEXT_MODEL]
@@ -161,12 +222,12 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     words = kelma
       ? kelmaWords(kelma, { from: study.from, to: study.to, videoSettings: study.videoSettings })
       : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest })
-    if (study.from) await words.load().catch(error => status(`Couldn’t load your words: ${error.message}`))
+    if (study.from) await words.load().catch(err => status(`Couldn’t load your words: ${err.message}`))
     repaintStates()
     inspector.refresh()
   }
 
-  // Learning states of the track's words, for the line on the video.
+  // The learning states of the track's words, for the line on the video.
   function trackStates() {
     const states = {}
     if (!track) return states
@@ -192,7 +253,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
   }
 
-  // ---- Transcript ------------------------------------------------------------
+  // ---- Transcript ----------------------------------------------------------------------------
   function renderTranscript() {
     const list = $('transcript')
     list.replaceChildren()
@@ -238,10 +299,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   }
 
   function inspect(text, cueIndex) {
-    const cue = track?.cues[cueIndex]
     overlay.pause()
     selectTab('inspector')
-    void inspector.open({ text, context: cue?.text || '', cueIndex })
+    void inspector.open({ text, context: track?.cues[cueIndex]?.text || '', cueIndex })
   }
 
   $('transcript').addEventListener('click', event => {
@@ -249,13 +309,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!item || !track) return
     const index = Number(item.dataset.index)
     if (event.target.closest('.time')) { overlay.seek(track.cues[index].start); return }
-    const selected = String(getSelection()?.toString() || '').trim()
-    if (selected && item.contains(getSelection().anchorNode)) { inspect(cleanSelection(selected), index); return }
+    const selection = getSelection()
+    const selected = String(selection?.toString() || '').trim()
+    if (selected && item.contains(selection.anchorNode)) { inspect(cleanSelection(selected), index); return }
     const word = event.target.closest('.tw')
     if (word) inspect(word.textContent, index)
   })
 
-  // ---- The line on the video -------------------------------------------------
+  // ---- The line on the video -------------------------------------------------------------------
+  const live = () => trackStatus(`On the video · ${lines()}`, 'live')
   const overlay = createOverlayBridge({
     onMessage(message) {
       if (message.type === 'cue') setPlaying(Number.isInteger(message.index) && track?.cues[message.index] ? message.index : -1)
@@ -263,12 +325,13 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         selectTab('inspector')
         void inspector.open({ text: message.text, context: track.cues[message.index].text, cueIndex: message.index })
       } else if (message.type === 'player' && track) {
-        trackStatus(message.found ? `${lines()} · on the video. Tap a word to look it up.` : `${lines()} · waiting for the video…`)
+        if (message.found) live()
+        else trackStatus(`${lines()} · waiting for the video`, 'busy')
       }
     },
     onDisconnect() {
       setPlaying(-1)
-      if (track) trackStatus(`${lines()} · not on the video. Choose Show to put them back.`)
+      if (track) trackStatus(`Not on the video · ${lines()}`, 'idle')
       render()
     }
   })
@@ -282,19 +345,19 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('site-access').hidden = true
     pendingAccess = null
     if (!track) return
-    if (!tab) { trackStatus(`${lines()}. Open the video’s tab to see them on it.`); return }
-    trackStatus('Connecting to the video…')
+    if (!tab) { trackStatus(`${lines()} · open the video’s tab to see them on it`); return }
+    trackStatus('Putting the subtitles on the video…', 'busy')
     try {
       await overlay.show(track.cues, tab, trackStates())
-      trackStatus(`${lines()} · on the video. Tap a word to look it up.`)
-    } catch (error) {
-      if (error instanceof SiteAccessError) {
-        pendingAccess = { origin: error.origin, tab }
-        $('site-access').textContent = `Allow Kelma on ${new URL(error.origin).hostname}`
+      live()
+    } catch (err) {
+      if (err instanceof SiteAccessError) {
+        pendingAccess = { origin: err.origin, tab }
+        $('site-access').textContent = `Allow Kelma on ${new URL(err.origin).hostname.replace(/^www\./, '')}`
         $('site-access').hidden = false
-        trackStatus(`${lines()}. Kelma needs this site’s permission to show them on the video.`)
+        trackStatus(`${lines()} ready · this site needs your permission`, 'attention')
       } else {
-        trackStatus(`${lines()}. ${error.message}`)
+        trackStatus(`${lines()} · ${err.message}`, 'attention')
       }
     }
     render()
@@ -308,7 +371,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   })
 
   $('toggle-overlay').addEventListener('click', async () => {
-    if (overlay.connected) { overlay.hide(); trackStatus(`${lines()} · hidden on the video.`); render(); return }
+    if (overlay.connected) { overlay.hide(); trackStatus(`Not on the video · ${lines()}`); render(); return }
     await showOnVideo(tabId ? await api.tabs.get(tabId).catch(() => null) : await activeTab())
   })
 
@@ -323,28 +386,49 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     render()
   }
 
-  async function setTrack({ cues, title }, tab) {
-    track = { cues, title }
+  async function setTrack({ cues, title, lang = '' }, tab) {
+    track = { cues, title, lang }
     playing = -1
     $('track-title').textContent = title
     renderTranscript()
-    if (dialog.open) dialog.close()
+    sheet.close()
     await showOnVideo(tab)
   }
 
-  // ---- Finding a video's subtitles ---------------------------------------------
-  async function readTracks(tab) {
-    if (!tab?.id) return []
+  // ---- Finding a video's subtitles ----------------------------------------------------------------
+  async function inPage(tab, func, args = [], world = 'ISOLATED') {
+    if (!tab?.id) return null
     try {
-      const [result] = await api.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: readPageSubtitles })
-      return Array.isArray(result?.result) ? result.result : []
-    } catch { return [] }
+      const [result] = await api.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func, args, world })
+      return result?.result ?? null
+    } catch { return null }
+  }
+  const readTracks = async tab => {
+    const tracks = await inPage(tab, readPageSubtitles)
+    return Array.isArray(tracks) ? tracks : []
   }
   const cuesOfTrack = item => (item.text ? parseSubtitles(item.text) : normalizeCues(item.cues)).slice(0, 10_000)
 
+  // The language the video is in, as well as Kelma can tell (a code, or '').
+  async function videoLanguage(tab, tracks) {
+    if (page.youtubeId) {
+      const youtube = await inPage(tab, readYouTubeLanguages, [page.youtubeId], 'MAIN')
+      if (youtube?.spoken) return languageCode(youtube.spoken)
+      if (kelma) {
+        const { spoken } = await kelma.youtubeLanguages(page.youtubeId)
+        if (spoken) return languageCode(spoken)
+      }
+      return ''
+    }
+    const codes = [...new Set(tracks.map(track => languageCode(track.lang)).filter(Boolean))]
+    if (codes.length === 1) return codes[0]
+    const detected = await api.tabs.detectLanguage?.(tab.id).catch(() => '')
+    return detected && detected !== 'und' ? languageCode(detected) : ''
+  }
+
   // The video's subtitles in the language studied: saved in the Kelma library
   // (for its library item, or the page), YouTube's captions, else the page's own.
-  async function findSubtitles(tab) {
+  async function findSubtitles(tab, tracks) {
     const code = languageCode(study.from)
     if (kelma && code) {
       const library = await kelma.library().catch(() => null)
@@ -353,19 +437,21 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         items.find(source => typeof source.value === 'string' && librarySourceKey(source.value) === page.sourceKey)
       const saved = await kelma.subtitles(item ? librarySourceKey(item.value) : page.sourceKey, code).catch(() => null)
       const savedCues = saved?.srt ? parseSubtitles(saved.srt) : []
-      if (savedCues.length) return { cues: savedCues, title: `${study.from} · ${ORIGINS[saved.track?.source] || 'saved'}` }
+      if (savedCues.length) return { cues: savedCues, title: `${study.from} · ${ORIGINS[saved.track?.source] || 'saved'}`, lang: code }
       if (page.youtubeId) {
         const youtube = await kelma.youtubeSubtitles(page.youtubeId, code).catch(() => null)
         const cues = youtube ? parseSubtitles(youtube.srt) : []
         if (cues.length) {
           void kelma.saveSubtitles(page.sourceKey, youtube.srt, { language: code, source: 'youtube' }).catch(() => {})
-          return { cues, title: `${study.from} · YouTube captions${youtube.machine ? ' (translated)' : ''}` }
+          return { cues, title: `${study.from} · YouTube captions${youtube.machine ? ' (translated)' : ''}`, lang: code }
         }
       }
     }
-    const own = pickPageTrack(await readTracks(tab), code)
+    const own = pickPageTrack(tracks, code) || (!code && tracks.length === 1 ? tracks[0] : null)
     const cues = own ? cuesOfTrack(own) : []
-    return cues.length ? { cues, title: `${own.label || study.from} · from the page` } : null
+    if (!cues.length) return null
+    const lang = languageCode(own.lang) || await detectTextLanguage(cues.slice(0, 80).map(cue => cue.text).join(' '))
+    return { cues, title: `${languageName(lang) || own.label || 'Subtitles'} · from the page`, lang }
   }
 
   async function followTab(tab, { force = false } = {}) {
@@ -386,23 +472,32 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (force) visited.clear()
     page = next
     tabId = tab?.id
+    tabTitle = tab?.title || ''
+    suggested = null
+    renderSuggestion()
     clearTrack()
-    const back = next && visited.get(tab.id)
-    if (back?.sourceKey === next.sourceKey) {
-      await setTrack(back.track, tab)
-      return
-    }
     if (!session) return
     if (!page) {
-      trackStatus(tab && !tab.url ? 'Click the Kelma button in the toolbar to study this tab.' : 'Open a page with a video to study it.')
+      trackStatus(tab && !tab.url ? 'Click Kelma in the toolbar to study this tab' : 'Open a page with a video to study it')
       return
     }
-    if (!study.from) { trackStatus('Choose the language you study to find subtitles.'); return }
-    trackStatus('Looking for subtitles…')
-    const found = await findSubtitles(tab).catch(() => null)
+    const back = visited.get(tab.id)
+    if (back?.sourceKey === next.sourceKey) { await setTrack(back.track, tab); return }
+
+    trackStatus('Looking for subtitles…', 'busy')
+    const tracks = await readTracks(tab)
+    const spoken = await videoLanguage(tab, tracks).catch(() => '')
     if (ticket !== following) return
+    if (spoken) suggested = { code: spoken, page: page.sourceKey }
+    if (!study.from && spoken) await adoptLanguage(spoken, 'this video')
+    const found = await findSubtitles(tab, tracks).catch(() => null)
+    if (ticket !== following) return
+    if (!study.from && found?.lang) await adoptLanguage(found.lang, 'its subtitles')
+    if (found && !suggested && found.lang) suggested = { code: found.lang, page: page.sourceKey }
+    renderSuggestion()
     if (found) await setTrack(found, tab)
-    else trackStatus(`No ${study.from} subtitles found for this video. Add some with Subtitles.`)
+    else if (!study.from) { trackStatus('Choose the language you’re learning to find subtitles', 'attention'); setupOpen(true) }
+    else trackStatus(`No ${study.from} subtitles yet · add some with Subtitles`, 'idle')
   }
 
   // The panel follows the tab it sits beside.
@@ -419,186 +514,27 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   // Back in the panel (perhaps after clicking Kelma's toolbar button on a tab).
   window.addEventListener('focus', () => { if (session) void activeTab().then(tab => followTab(tab)) })
 
-  // ---- The Subtitles dialog ------------------------------------------------------
-  function renderDialog() {
-    const hosted = Boolean(kelma)
-    const generating = hosted && dialog.querySelector('input[name="subtitle-mode"]:checked').value === 'generate'
-    $('subtitle-modes').hidden = $('subtitle-library-options').hidden = !hosted
-    $('subtitle-modes').disabled = busy
-    $('subtitle-upload').hidden = $('load-subtitles').hidden = generating
-    $('subtitle-generation-controls').hidden = $('generate-subtitles').hidden = !generating
-    $('subtitle-generation-controls').disabled = $('generate-subtitles').disabled = busy
-    $('subtitle-file').disabled = $('subtitle-media-file').disabled = busy
-    $('load-subtitles').disabled = busy || !$('subtitle-file').files.length
-    $('stop-subtitle-wait').hidden = !subtitleRequest
-    const speech = $('subtitle-method').value === 'speech'
-    $('subtitle-model-label').hidden = !speech
-    $('subtitle-language-label').hidden = speech && Boolean($('subtitle-model').value)
-    for (const button of $('subtitle-found-list').querySelectorAll('button')) button.disabled = busy
-  }
-  dialog.addEventListener('change', renderDialog)
-
-  // Other subtitles this video has: the page's own tracks, YouTube's captions.
-  async function listFound() {
-    const list = $('subtitle-found-list')
-    list.replaceChildren()
-    $('subtitle-found').hidden = true
-    const tab = tabId ? await api.tabs.get(tabId).catch(() => null) : null
-    if (!tab || !page) return
-    const choices = (await readTracks(tab)).map(item => ({
-      title: item.label || item.lang || 'Subtitles',
-      detail: `From the page${item.lang ? ` · ${item.lang}` : ''}`,
-      load: async () => setTrack({ cues: cuesOfTrack(item), title: `${item.label || item.lang || 'Subtitles'} · from the page` }, tab)
-    }))
-    const code = languageCode(study.from)
-    if (kelma && page.youtubeId && code) {
-      choices.unshift({
-        title: `${study.from} YouTube captions`,
-        detail: 'Kelma fetches them; translated if the video has none in this language.',
-        load: async () => {
-          const youtube = await kelma.youtubeSubtitles(page.youtubeId, code)
-          const cues = youtube ? parseSubtitles(youtube.srt) : []
-          if (!cues.length) throw new Error(`This video has no ${study.from} captions on YouTube.`)
-          void kelma.saveSubtitles(page.sourceKey, youtube.srt, { language: code, source: 'youtube' }).catch(() => {})
-          await setTrack({ cues, title: `${study.from} · YouTube captions${youtube.machine ? ' (translated)' : ''}` }, tab)
-        }
-      })
-    }
-    for (const choice of choices.slice(0, 8)) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      const title = document.createElement('span')
-      title.textContent = choice.title
-      const detail = document.createElement('span')
-      detail.className = 'help'
-      detail.textContent = choice.detail
-      button.append(title, detail)
-      button.addEventListener('click', () => void run(choice.load, { inDialog: true }))
-      list.append(button)
-    }
-    $('subtitle-found').hidden = !choices.length
-    renderDialog()
-  }
-
-  $('open-subtitles').addEventListener('click', () => {
-    dialogStatus('')
-    $('subtitles-dialog-error').hidden = true
-    if (!dialog.open) dialog.showModal()
-    void listFound()
-  })
-
-  async function currentVideoTab(tab) {
-    if (!tab?.id) return null
-    const current = await api.tabs.get(tab.id).catch(() => null)
-    if (!current) return null
-    const youtube = youtubeSource(tab.url)
-    return (youtube ? youtubeSource(current.url)?.sourceKey === youtube.sourceKey : current.url === tab.url) ? current : null
-  }
-
-  async function librarySession() {
-    const token = (await storeGet(KEYS.kelmaToken))[KEYS.kelmaToken]
-    if (!kelma || session.server !== DEFAULT_SERVER || !token) throw new Error('Sign out and sign back in with your Kelma account to connect the library.')
-    return token
-  }
-
-  async function subtitleSource({ token, tab, file, signal }) {
-    if (!file) return { source: libraryLink(tab) }
-    let video = cloudUploads.get(file)
-    if (!video) {
-      dialogStatus('Uploading your media to Kelma…')
-      video = await uploadLibraryVideo({ token, file, signal, onProgress: dialogStatus })
-      cloudUploads.set(file, video)
-    }
-    return { cloudId: video.id, source: { kind: 'url', value: `cloud:${video.id}`, label: video.title || file.name, durationSec: video.durationSec } }
-  }
-
-  // Kelma accounts: the video and its subtitles go to the learner's library.
-  async function withLibraryJob(title, work) {
-    const token = await librarySession()
-    const tab = await activeTab()
-    const file = $('subtitle-media-file').files[0]
-    const controller = new AbortController()
-    subtitleRequest = controller
-    render()
-    try {
-      const cues = await work({ token, tab, file, signal: controller.signal })
-      if (controller.signal.aborted) return
-      await setTrack({ cues, title }, await currentVideoTab(tab))
-      status('Video and subtitles saved to your Kelma library.')
-    } catch (error) {
-      dialogStatus(controller.signal.aborted ? 'Stopped waiting. Check your Kelma library before retrying.' : '')
-      if (!controller.signal.aborted) throw error
-    } finally {
-      subtitleRequest = undefined
-    }
-  }
-
-  function readCues(text) {
-    const cues = parseSubtitles(text).slice(0, 10_000)
-    if (!cues.length) throw new Error('No subtitle lines found. Try an SRT or WebVTT file.')
-    return cues
-  }
-
-  $('load-subtitles').addEventListener('click', () => void run(async () => {
-    const file = $('subtitle-file').files[0]
-    if (!file) return
-    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a subtitle file under 2 MB.')
-    const cues = readCues(await file.text())
-    const title = `${file.name.replace(/\.(srt|vtt)$/i, '')} · uploaded`
-    if (!kelma) {
-      await setTrack({ cues, title }, await activeTab())
-    } else {
-      await withLibraryJob(title, async job => {
-        const { source } = await subtitleSource(job)
-        dialogStatus('Saving subtitles to your Kelma library…')
-        await saveLibrarySubtitles({ token: job.token, source, srtText: cuesToSrt(cues), signal: job.signal })
-        return cues
-      })
-    }
-    $('subtitle-file').value = ''
-  }, { inDialog: true }))
-
-  $('stop-subtitle-wait').addEventListener('click', () => subtitleRequest?.abort())
-  $('generate-subtitles').addEventListener('click', () => void run(async () => {
-    const method = $('subtitle-method').value
-    const model = method === 'speech' ? $('subtitle-model').value : ''
-    const entered = $('subtitle-language').value.trim().toLowerCase()
-    const language = (model || entered === 'auto') ? '' : (entered || languageCode(study.from))
-    if (language && !/^[a-z]{2,3}$/.test(language)) throw new Error('Enter a language code such as ja, de, or es, or leave it blank.')
-    const languageName = language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(language) : ''
-    await withLibraryJob(`${languageName || 'Subtitles'} · ${method === 'picture' ? 'from the picture' : 'from the speech'}`, async job => {
-      const { token, tab, file, signal } = job
-      if (!file && !youtubeSource(tab?.url)) throw new Error('Open a YouTube video or choose a local media file.')
-      const { source, cloudId } = await subtitleSource(job)
-      dialogStatus('Saving the video to your Kelma library…')
-      await ensureLibrarySource({ token, source, signal })
-      dialogStatus('Generating subtitles…')
-      const text = await generateKelmaSubtitles({
-        token, address: tab?.url, cloudId, method, language, languageName, model, signal,
-        onProgress({ message, progress }) { dialogStatus(Number.isFinite(progress) ? `${progress}% · ${message}` : message) }
-      })
-      return readCues(text)
-    })
-  }, { inDialog: true }))
-
-  // ---- Making cards -----------------------------------------------------------------
+  // ---- Making cards ---------------------------------------------------------------------------------
   const sceneNotice = captured => captured?.skipped === 'protected' ? 'This video is copy-protected, so the card has no scene.'
     : captured?.skipped === 'ad' ? 'An ad was playing, so the card has no scene.'
-      : captured?.missing && !captured.audio && !captured.tapAudio ? `No recording of the line (${captured.missing}); the card uses a generated voice.` : ''
+      : captured?.missing && !captured.audio && !captured.tapAudio ? 'The line hadn’t played yet, so the card gets a picture and a generated voice.' : ''
 
   async function makeCard({ text, meaning, context, cueIndex, useScene }) {
     const cue = useScene ? track?.cues[cueIndex] : null
     if (kelma) {
-      if (!study.deck) { setupOpen(true); inspector.error('Choose a deck for new cards first.'); return }
-      if (!study.from || !study.to) { setupOpen(true); inspector.error('Choose the languages first.'); return }
+      if (!study.from || !study.to || !study.deck) {
+        setupOpen(true)
+        inspector.error('Choose a deck and its languages at the top first.')
+        return
+      }
       const scene = cue
         ? overlay.scene(cue.start, cue.end, { tap: true }).then(captured => {
           const notice = sceneNotice(captured)
-          if (notice) inspector.status(notice)
+          if (notice) status(notice)
           return captured && !captured.error ? scenePayload(captured, { line: cue.text, word: text }) : null
         })
         : null
-      inspector.status(`Making a card for “${text}”. Keep watching; it appears in Cards.`)
+      inspector.status(`Making a card for “${text}” — keep watching, it’ll be in Cards.`)
       const body = {
         text, word: text, deckName: study.deck, translateFrom: study.from, translateTo: study.to,
         suggestedTranslation: meaning, pronunciationContext: context,
@@ -606,9 +542,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       }
       try {
         await madeCards.make(text, body, scene)
-        inspector.status(`The card for “${text}” is ready to review in Cards.`)
-      } catch (error) {
-        inspector.error(error.message || 'The card could not be made.')
+        inspector.status(`Your card for “${text}” is ready in Cards.`)
+      } catch (err) {
+        inspector.status('')
+        inspector.error(err.message || 'The card couldn’t be made.')
       }
       return
     }
@@ -634,14 +571,27 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     onCount(count, message) {
       $('cards-badge').textContent = String(count)
       $('cards-badge').hidden = !count
+      $('cards-empty').hidden = count > 0
       if (message) status(message)
     },
     onAdded() {
       void words.load().catch(() => {}).then(() => { repaintStates(); inspector.refresh() })
     }
   })
+  const sheet = createSubtitlesSheet({
+    state: () => ({ kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, tab: tabId ? { id: tabId, url: page?.page, title: tabTitle } : null }),
+    readTracks,
+    cuesOfTrack,
+    setTrack: async (found, tab) => {
+      if (!study.from && found.lang) await adoptLanguage(found.lang, 'these subtitles')
+      await setTrack(found, tab?.id ? await api.tabs.get(tab.id).catch(() => tab) : tab)
+    },
+    run,
+    status
+  })
+  $('open-subtitles').addEventListener('click', () => void sheet.open())
 
-  // ---- The session ----------------------------------------------------------------
+  // ---- The session ------------------------------------------------------------------------------------
   async function refreshSession() {
     const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.syncUser, KEYS.kelmaToken])
     const token = stored[KEYS.syncToken]
@@ -652,20 +602,24 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     page = null
     tabId = undefined
     visited.clear()
-    cloudUploads = new WeakMap()
+    dismissed.clear()
+    sheet.cancel()
     madeCards.clear()
-    editor.reset({ hosted: stored[KEYS.server] === DEFAULT_SERVER, kelmaAi: Boolean(kelma) })
+    editor.reset({ kelmaAi: Boolean(kelma) })
     clearTrack()
-    $('cards-empty').textContent = kelma ? 'Cards you make from the inspector appear here for review.' : 'Make a card from the inspector, or write one below.'
+    selectTab('inspector')
+    setupOpen(false)
+    $('cards-empty-text').textContent = kelma
+      ? 'Make a card from the Word tab. Check it here, then add it to your deck.'
+      : 'Make a card from the Word tab, or write one below. It syncs to your server.'
     if (!session) return
     try {
       study = kelma ? await loadKelmaStudy(kelma) : await loadLocalStudy(session.owner)
-    } catch (error) {
+    } catch (err) {
       study = await loadLocalStudy(session.owner)
-      status(`Couldn’t load your Kelma settings: ${error.message}`)
+      status(`Couldn’t load your Kelma settings: ${err.message}`)
     }
     renderStudy()
-    setupOpen(!study.from || !study.to)
     await loadWords()
     await followTab(await activeTab(), { force: true })
   }

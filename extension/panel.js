@@ -6,81 +6,85 @@ import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { syncLogin, syncLogout, syncRegister } from './lib/sync-client.js'
 import { wireStudyPanel } from './study/study.js'
 
-const $ = (id) => document.getElementById(id)
-const views = { signin: $('signin-view'), main: $('main-view'), settings: $('settings-view') }
+const api = globalThis.browser ?? globalThis.chrome
+const $ = id => document.getElementById(id)
+const TEXT_MODEL = 'lle.openRouterTextModel'
+const LEGACY_KEY = 'lle.openRouterKey'
 
+// ---- Views ------------------------------------------------------------------
 function show(name) {
-  for (const [key, el] of Object.entries(views)) el.hidden = key !== name
-  const settings = $('settings-button')
-  settings.hidden = name === 'signin'
-  settings.textContent = name === 'settings' ? 'Back to study' : 'Settings'
+  $('signin-view').hidden = name !== 'signin'
+  $('main-view').hidden = name !== 'main'
+  $('settings-view').hidden = name !== 'settings'
+  $('appbar').hidden = name === 'signin'
+  $('study-chip').hidden = name === 'settings'
+  $('settings-button').hidden = name === 'settings'
+  scrollTo(0, 0)
 }
 
-function updateServerFields() {
-  const custom = $('server-kind').value === 'custom'
-  $('server-url-label').hidden = !custom
-  $('register-button').hidden = !custom
-  $('kelma-signup').hidden = custom
-  $('user-label').textContent = custom ? 'Username' : 'Email'
-  $('signin-user').inputMode = custom ? 'text' : 'email'
+async function refresh() {
+  const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.syncUser, KEYS.kelmaToken])
+  if (!stored[KEYS.syncToken]) { show('signin'); return }
+  const server = stored[KEYS.server] || DEFAULT_SERVER
+  const hosted = isDefaultServer(server)
+  $('main-extras').hidden = !hosted || Boolean(stored[KEYS.kelmaToken])
+  $('main-extras').textContent = 'Your cards sync, but Kelma’s word list and AI aren’t connected. Sign out and back in to connect them.'
+  $('settings-account').textContent = stored[KEYS.syncUser]
+  $('settings-server').textContent = hosted ? 'Kelma account · syncs with Kelma Review' : `Your KelmaSync server · ${new URL(server).host}`
+  show('main')
+}
+
+// ---- Signing in ---------------------------------------------------------------
+let customServer = false
+
+function setCustomServer(on) {
+  customServer = on
+  $('server-url-label').hidden = !on
+  $('register-button').hidden = !on
+  $('kelma-signup').hidden = on
+  $('signin-title').textContent = on ? 'Sign in to your KelmaSync server' : 'Sign in with your Kelma account'
+  $('user-label').textContent = on ? 'Username' : 'Email'
+  $('signin-user').inputMode = on ? 'text' : 'email'
+  $('server-switch').textContent = on ? 'Use a Kelma account instead' : 'Use your own KelmaSync server'
   $('signin-error').hidden = true
+  ;(on ? $('server-url') : $('signin-user')).focus()
 }
 
-function selectedServer() {
-  if ($('server-kind').value === 'kelma') return DEFAULT_SERVER
-  return normalizeServerUrl($('server-url').value)
-}
+const selectedServer = () => (customServer ? normalizeServerUrl($('server-url').value) : DEFAULT_SERVER)
 
-// A custom server needs a host permission grant before we can fetch from it.
+// A custom server needs the site's permission, asked straight from the click.
 async function ensureHostAccess(server) {
   if (isDefaultServer(server)) return true
-  const api = globalThis.browser ?? globalThis.chrome
-  const url = new URL(server)
-  const origin = `${url.protocol}//${url.hostname}/*`
+  const { protocol, hostname } = new URL(server)
   try {
-    // Request directly from the submit gesture, before any asynchronous lookup.
-    return await api.permissions.request({ origins: [origin] })
+    return await api.permissions.request({ origins: [`${protocol}//${hostname}/*`] })
   } catch {
     return false
   }
 }
 
-async function refresh() {
-  const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.syncUser, KEYS.kelmaToken])
-  if (!stored[KEYS.syncToken]) {
-    show('signin')
-    return
-  }
-  const server = stored[KEYS.server] || DEFAULT_SERVER
-  const hosted = isDefaultServer(server)
-  const user = stored[KEYS.syncUser]
-  $('main-extras').hidden = !hosted || Boolean(stored[KEYS.kelmaToken])
-  $('main-extras').textContent = 'Sync is connected. Sign out and back in to reconnect your Kelma library and AI.'
-  $('settings-account').textContent = `${user} · ${hosted ? 'Kelma' : server}`
-  show('main')
-}
-
 async function authenticate({ create = false } = {}) {
-  const form = $('signin-form')
   const error = $('signin-error')
   error.hidden = true
-  if (!form.reportValidity() || $('signin-submit').disabled) return
   const server = selectedServer()
   const user = $('signin-user').value.trim()
   const password = $('signin-password').value
-  if (!server || !user || (create && isDefaultServer(server))) {
-    error.textContent = !server ? 'Enter an HTTPS server address, or HTTP for localhost.'
-      : !user ? 'Enter your username or email.' : 'Create a Kelma account on kelma.tech.'
+  const problem = !server ? 'Enter your server’s address (HTTPS, or HTTP on localhost).'
+    : !user ? (customServer ? 'Enter your username.' : 'Enter your email.')
+      : !password ? 'Enter your password.' : ''
+  if (problem) {
+    error.textContent = problem
     error.hidden = false
     return
   }
+  const form = $('signin-form')
   const controls = Array.from(form.elements).filter(element => !element.disabled)
   controls.forEach(control => { control.disabled = true })
   const button = $(create ? 'register-button' : 'signin-submit')
   const label = button.textContent
-  button.textContent = create ? 'Creating account…' : 'Signing in…'
+  button.textContent = create ? 'Creating your account…' : 'Signing in…'
   try {
-    if (!(await ensureHostAccess(server))) throw new Error('Allow access to your sync server to continue.')
+    if (!(await ensureHostAccess(server))) throw new Error('Kelma needs permission to reach your server.')
     const auth = await (create ? syncRegister : syncLogin)(server, user, password)
     const kelma = isDefaultServer(server) ? await kelmaLogin(user, password).catch(() => null) : null
     await storeSet({
@@ -94,7 +98,7 @@ async function authenticate({ create = false } = {}) {
     $('signin-password').value = ''
     await refresh()
   } catch (err) {
-    error.textContent = err.message || (create ? 'Could not create the account.' : 'Could not sign in.')
+    error.textContent = err.message || (create ? 'The account couldn’t be created.' : 'Couldn’t sign in.')
     error.hidden = false
   } finally {
     controls.forEach(control => { control.disabled = false })
@@ -106,7 +110,6 @@ async function signOut() {
   const button = $('signout-button')
   const error = $('signout-error')
   button.disabled = true
-  button.textContent = 'Signing out…'
   error.hidden = true
   try {
     lockKey()
@@ -115,18 +118,16 @@ async function signOut() {
     await storeRemove([KEYS.syncToken, KEYS.syncUser, KEYS.clientId, KEYS.kelmaToken, KEYS.kelmaUser])
     await refresh()
   } catch {
-    error.textContent = 'Could not sign out. Try again.'
+    error.textContent = 'Couldn’t sign out. Try again.'
     error.hidden = false
   } finally {
     button.disabled = false
-    button.textContent = 'Sign out'
   }
 }
 
-const legacyKey = 'lle.openRouterKey'
-const TEXT_MODEL = 'lle.openRouterTextModel'
+// ---- The OpenRouter key -------------------------------------------------------
 let vault
-let unlockedKey = null // Only in this panel's memory; closing it locks the vault.
+let unlockedKey = null // Only in this panel's memory; closing it locks the key.
 
 function renderVault() {
   const unlocked = unlockedKey !== null
@@ -134,11 +135,13 @@ function renderVault() {
   $('key-label').hidden = Boolean(vault)
   $('openrouter-key').required = !vault
   $('vault-password').autocomplete = vault ? 'current-password' : 'new-password'
-  $('vault-submit').textContent = vault ? 'Unlock key' : 'Save encrypted key'
+  $('vault-submit').textContent = vault ? 'Unlock' : 'Save key'
   $('vault-password-help').hidden = Boolean(vault)
   $('lock-key').hidden = !unlocked
   $('remove-key').hidden = !vault
-  $('vault-status').textContent = unlocked ? 'Unlocked until you close this panel or lock the key.' : vault ? 'Key locked. Enter your vault password to use it.' : 'No key saved.'
+  $('vault-status').dataset.state = unlocked ? 'unlocked' : vault ? 'locked' : 'none'
+  $('vault-status').querySelector('span').textContent = unlocked ? 'Unlocked until you close this panel.'
+    : vault ? 'Saved and locked. Unlock it to use it.' : 'No key yet.'
   study.updateAiControls()
 }
 
@@ -158,7 +161,7 @@ async function changeVault(action) {
   try {
     await action()
   } catch (err) {
-    error.textContent = err.message || 'Could not update the key vault.'
+    error.textContent = err.message || 'The key couldn’t be changed.'
     error.hidden = false
   } finally {
     $('vault-form').reset()
@@ -168,62 +171,61 @@ async function changeVault(action) {
 }
 
 async function loadVault() {
-  const stored = await storeGet([KEYS.openRouterVault, legacyKey])
-  if (Object.hasOwn(stored, legacyKey)) {
-    await storeRemove(legacyKey)
+  const stored = await storeGet([KEYS.openRouterVault, LEGACY_KEY])
+  if (Object.hasOwn(stored, LEGACY_KEY)) {
+    await storeRemove(LEGACY_KEY)
     $('vault-notice').hidden = false
   }
   vault = stored[KEYS.openRouterVault]
   renderVault()
 }
 
-function wireUp() {
-  $('server-kind').addEventListener('change', updateServerFields)
-  $('signin-form').addEventListener('submit', event => { event.preventDefault(); void authenticate() })
-  $('register-button').addEventListener('click', () => void authenticate({ create: true }))
-  $('signout-button').addEventListener('click', signOut)
-  $('settings-button').addEventListener('click', () => show(views.settings.hidden ? 'settings' : 'main'))
-  $('vault-form').addEventListener('submit', event => {
-    event.preventDefault()
-    if ($('vault-submit').disabled) return
-    void changeVault(async () => {
-      const password = $('vault-password').value
-      if (vault) {
-        unlockedKey = await decryptKey(vault, password)
-      } else {
-        const encrypted = await encryptKey($('openrouter-key').value.trim(), password)
-        await storeSet({ [KEYS.openRouterVault]: encrypted })
-        vault = encrypted
-      }
-    })
-  })
-  $('lock-key').addEventListener('click', lockKey)
-  $('openrouter-text-model').addEventListener('change', () => {
-    const model = $('openrouter-text-model').value.trim()
-    void (model ? storeSet({ [TEXT_MODEL]: model }) : storeRemove(TEXT_MODEL))
-  })
-  $('remove-key').addEventListener('click', async () => {
-    if (!await confirmAction({ title: 'Remove OpenRouter key?', detail: 'This only removes the copy stored in this browser. It does not revoke the key in OpenRouter.', action: 'Remove key', danger: true })) return
-    void changeVault(async () => {
-      await storeRemove(KEYS.openRouterVault)
-      vault = undefined
-      lockKey()
-    })
-  })
-}
-
+// ---- Wiring ----------------------------------------------------------------------
 const study = wireStudyPanel({
   getOpenRouterKey: () => unlockedKey,
   openKeySettings: () => {
     show('settings')
-    const input = vault ? $('vault-password') : $('openrouter-key')
-    input.focus()
+    ;(vault ? $('vault-password') : $('openrouter-key')).focus()
   }
 })
-wireUp()
+
+$('server-switch').addEventListener('click', () => setCustomServer(!customServer))
+$('signin-form').addEventListener('submit', event => { event.preventDefault(); void authenticate() })
+$('register-button').addEventListener('click', () => void authenticate({ create: true }))
+$('signout-button').addEventListener('click', signOut)
+$('settings-button').addEventListener('click', () => show('settings'))
+$('settings-back').addEventListener('click', () => show('main'))
+$('vault-form').addEventListener('submit', event => {
+  event.preventDefault()
+  if ($('vault-submit').disabled) return
+  void changeVault(async () => {
+    const password = $('vault-password').value
+    if (vault) {
+      unlockedKey = await decryptKey(vault, password)
+    } else {
+      const encrypted = await encryptKey($('openrouter-key').value.trim(), password)
+      await storeSet({ [KEYS.openRouterVault]: encrypted })
+      vault = encrypted
+    }
+  })
+})
+$('lock-key').addEventListener('click', lockKey)
+$('remove-key').addEventListener('click', async () => {
+  if (!await confirmAction({ title: 'Remove your OpenRouter key?', detail: 'This removes the copy in this browser. The key itself keeps working in OpenRouter.', action: 'Remove', danger: true })) return
+  void changeVault(async () => {
+    await storeRemove(KEYS.openRouterVault)
+    vault = undefined
+    lockKey()
+  })
+})
+$('openrouter-text-model').addEventListener('change', () => {
+  const model = $('openrouter-text-model').value.trim()
+  void (model ? storeSet({ [TEXT_MODEL]: model }) : storeRemove(TEXT_MODEL))
+})
+
 void storeGet(TEXT_MODEL).then(stored => { $('openrouter-text-model').value = stored[TEXT_MODEL] || '' }, () => {})
 void loadVault().catch(() => {
   $('vault-form').hidden = true
-  $('vault-status').textContent = 'Could not load the vault. Reopen the panel to retry.'
+  $('vault-status').querySelector('span').textContent = 'The key couldn’t be loaded. Reopen the panel to try again.'
 })
 void refresh()
