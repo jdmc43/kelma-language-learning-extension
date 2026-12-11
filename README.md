@@ -1,81 +1,96 @@
 # Kelma Language Learning Extension
 
 A browser extension (Chrome, Edge, Brave, Firefox) for learning a language from
-the videos you watch: subtitles you can tap, word meanings and learning states,
-and cards — synced to your own [KelmaSync](https://github.com/jdmc43/kelma_sync_2)
-server, so they show up in [Kelma Review](https://github.com/jdmc43/kelma-review)
-and Anki.
+the videos you watch and the pages you read: subtitles you can tap, word
+meanings and learning states, and cards — synced to a
+[KelmaSync](https://github.com/jdmc43/kelma_sync_2) server, so they show up in
+[Kelma Review](https://github.com/jdmc43/kelma-review) and Anki.
 
-This is the successor of the Kelma Media Helper, rebuilt as a standalone,
-self-hosted-friendly extension. It is a development build; the store release is
-still the Media Helper.
+It replaces Kelma Media Helper (same store listings, so Media Helper users
+update to it). What the Media Helper did, and where this stands, is in
+[docs/PARITY.md](docs/PARITY.md).
 
 ## Sign in
 
 - **Kelma (default):** your kelma.tech email and password. Sync goes to Kelma's
   KelmaSync server (`sync2.kelma.tech`), and your Kelma account adds Kelma's
-  extras: your word list and settings shared with kelma.tech and the apps, AI
-  meanings and cards, YouTube captions, subtitle generation, and your library.
+  extras: your word list and settings shared with kelma.tech and the apps,
+  Kelma's cards, pronunciation, YouTube captions, subtitles made from the
+  speech, your library, the study timer and streak, review breaks and the
+  assistant.
 - **Another KelmaSync server:** any self-hosted server — register right in the
   panel. Everything runs on that server and in your browser; Kelma's services
-  are never contacted. Meanings can come from your own OpenRouter key.
+  are never contacted. Meanings, romanization and the translation line can come
+  from your own OpenRouter key.
 
 The extension stores your sync token on this device only.
 
 ## Study a video
 
-Open Kelma from the toolbar on a tab with a video. The panel follows the tab
-you're on and remembers each tab's subtitles.
+Open Kelma from the toolbar on a tab with a video — any site, including players
+embedded from other sites, Netflix, Prime Video and Disney+. The panel follows
+the tab you're on.
 
-1. **What you study.** The chip at the top (German → English) opens the deck
-   for new cards and its languages. The first time, Kelma fills in the language
-   of the video you're watching and translates to your browser's language; when
-   a later video is in another language it offers to switch. With a Kelma
-   account these are your kelma.tech settings for that deck.
-2. **Subtitles load by themselves** in the language you study: the ones saved
-   for the video in your Kelma library, YouTube's captions (Kelma account), or
-   the page's own subtitle track. **Subtitles** offers the others: the page's
-   tracks in other languages, uploading an `.srt`/`.vtt` file, and with a Kelma
-   account, on YouTube, making them from the speech or from text shown on
-   screen. Uploading or making them with a Kelma account saves the video and
-   the subtitles to your library.
-3. **On the video** the line follows playback, each word coloured by its
-   learning state. Drag **⠿** to move it (double-click to reset), **‹ ›** jump
-   between lines. Tap a word — or drag across words for a phrase — to pause and
-   look it up. If the site hasn't allowed Kelma yet, the panel asks once.
-   **Romanization** is on for languages written in another script (Japanese,
-   Chinese, Korean, Arabic, Russian, Hindi, Thai…): how each word sounds in
-   Latin letters, under it. The 文A button beside the subtitles turns it off
-   and on; **Subtitles** offers *Under words*, *Instead* (the script on hover)
-   or *Off*. It comes from Kelma with a Kelma account (Kelma's shared cache
-   first, a whole video at once), else from your own OpenRouter key and model,
-   a few lines ahead of playback. Romanizations are remembered in the browser.
-   **New-lemma dots** (Kelma account): a purple dot over words whose lemma you
-   don't have yet — a card for one, or marking it, adds a new lemma toward your
-   purple flame. It's your kelma.tech setting (Word Knowledge Settings, off
-   unless you turn it on), switched in **Subtitles** here or on the site, and
-   shows while your streaks are on. The dot leaves a word and its other forms
-   as soon as you mark one.
-4. **Inspector:** the word, its pronunciation (Kelma account), its romanization,
-   your meaning (saved to your word list), suggested meanings, and its state:
-   New, Learning, Young, Mature or Ignore.
-5. **Make card**
-   - *Kelma account:* Kelma writes the card (meaning, sentences, audio, a
-     picture) and, with **Use this scene**, adds the video's picture and the
-     line's real audio — the word's own audio is cut from it. Review it in
-     **Cards** and choose **Add to deck**; it syncs to your deck and the word
-     turns New.
-   - *Another server:* the card editor opens with the line, the word and the
-     scene (picture and the line's audio). Edit it, optionally use AI on your
-     own key, and save it to your server.
-6. **Transcript:** every line, the current one highlighted, with its
-   romanization under it and the new-lemma dots. Tap a time to go there, a word (or a selection) to
-   look it up.
+- **What you study.** The chip at the top (German → English) opens the deck for
+  new cards and its languages. The first time, Kelma fills in the language of
+  the video and translates to your browser's language; a later video in another
+  language offers to switch. With a Kelma account these are your kelma.tech
+  settings for that deck.
+- **Subtitles load by themselves** in the language you study: saved in your
+  Kelma library, YouTube's captions (Kelma account), the page's own track, or a
+  streaming service's. **Subtitles** offers the others, an `.srt`/`.vtt` file,
+  subtitles Kelma makes from the speech or the picture (Kelma account, YouTube),
+  and **live subtitles** (below).
+- **On the video** the line follows playback, each word coloured by its
+  learning state, your phrases as one. Drag **⠿** to move it, **‹ ›** jump
+  between lines. Tap a word — or drag across words — to look it up. In
+  Japanese, Chinese, Thai and other languages without spaces, each word is
+  tapped on its own. In fullscreen the inspector opens over the video.
+- **Playback:** pause at the end of each line, pause when you tap a word, the
+  speed, and the subtitles' timing (earlier / later, per video).
+- **Translation line:** a translation under each line, from a track in your
+  language when there is one, else translated a few lines ahead.
+- **Romanization** (on for languages in another script): how each word sounds
+  in Latin letters, under it or instead of it. The 文A button turns it off.
+  **Furigana** (Japanese) and **tone colours** (Chinese) with a Kelma account.
+- **New-lemma dots** (Kelma account, your kelma.tech setting): a purple dot over
+  words whose lemma you don't have yet.
+- **Inspector:** the word, its romanization, pronunciation, your meaning and
+  suggestions, its state (New, Learning, Young, Mature, Ignore), and with a
+  Kelma account its grammar and its form in the video's dialect.
+- **Make card.** With a Kelma account, Kelma writes the card (meaning,
+  sentences, audio, a picture) and **Use this scene** adds the video's picture
+  and the line's own audio; review it in **Cards** and add it to your deck.
+  With another server, the card editor opens with the line, the word and the
+  scene. The scene comes from what the player downloaded — the video is never
+  replayed; protected video and ads are skipped.
+- **Transcript:** every line, with its romanization and translation; tap a time
+  to go there, a word to look it up.
 
-The scene is taken in the background from what the page's player has
-downloaded, or what has played while the panel was open — the video is never
-replayed or moved. Protected (DRM) video and ads are skipped; the card is made
-without a scene.
+## Read pages and PDFs
+
+**Read this page** colours the words of any page by your learning states, and a
+tap opens a word in the inspector (links still open with ⌘/Ctrl-click). A PDF
+opens in Kelma's view (pdf.js) to be read the same way.
+
+## Live subtitles
+
+For a video without subtitles, Kelma can write down what's said as it plays,
+with Whisper on your computer (on the graphics card when there is one). The
+first time it downloads a speech model (about 210 MB, cached by the browser);
+nothing leaves your browser. Subtitles says how well it works for your language.
+
+## With a Kelma account
+
+- **Study timer:** today's study time for the deck, counted while you study and
+  logged each minute for XP; your **streak** shows on the toolbar button.
+- **Review breaks:** short reviews of your due cards between stretches of
+  watching (Settings).
+- **How much you understand:** the share of the video's words you know, and the
+  change since you first watched it.
+- **Save to your Kelma library:** the page's video or audio, from Subtitles.
+- **Assistant:** Kelma's assistant beside the page; it asks before seeing a
+  screenshot of the tab.
 
 ## Your own OpenRouter key (optional)
 
@@ -84,24 +99,20 @@ Settings can keep your own [OpenRouter](https://openrouter.ai) key, encrypted
 Choose a unique password of at least 12 characters. After unlocking, the key
 stays in panel memory until you close the panel, sign out, or lock it. Neither
 the key nor the password goes to Kelma; requests go straight to OpenRouter and
-bill your key.
-
-It powers the inspector's suggested meanings (pick a model under Settings) and
-**AI for this card** in the card editor (translate, make an image or audio).
-With a Kelma account you can choose Kelma's AI instead, under your plan's
-allowance. A failed request never falls back to the other provider.
+bill your key. It powers suggested meanings, romanization and the translation
+line (with the model you choose), and AI in the card editor.
 
 If you forget the password, remove the key and add it again. Use a dedicated
 key with a spending limit: encryption protects the stored copy, not an
 unlocked key on a compromised device.
 
-## Not yet in this build
+## Kelma's website
 
-Kelma Media Helper features still to come: saving the page's media to your
-library (**This page**), the assistant, Kelma in the page in fullscreen, a
-translation line and romanized subtitles on the video, reading pages and PDFs,
-live transcription, the study timer and review breaks, and players inside
-frames.
+kelma.tech finds the extension, as it found the Media Helper: Kelma pages shown
+inside the extension use the account you signed in with here; the assistant can
+download media for your cards and library from sites you approve (never your
+own network, YouTube or streaming services' video, and without your cookies);
+Immersion's YouTube player takes "Use this scene" through it.
 
 ## Develop
 
@@ -119,17 +130,18 @@ add-on ID.
 ## Layout
 
 - `extension/panel.*` — the side panel: sign-in, settings and its shell.
-- `extension/study/` — Study: the orchestrator (`study.js`), the inspector,
-  Kelma's cards (`made-cards.js`) and the card editor.
-- `extension/lib/` — KelmaSync and Kelma API clients, words and learning
-  states, subtitles, study settings, the encrypted key vault, and the link to
-  the page.
-- `extension/subtitle-overlay.js`, `scene-buffer.js`, `media-tap.js` — run in
-  the studied page: the line on the video and the scene buffer.
-- `extension/page-words.js` — reading mode in a page; `pdf.html` — Kelma's
-  PDF view (pdf.js, `extension/vendor/pdfjs`).
-- `extension/kelma-bridge.js`, `lib/kelma-site.js`, `approve.html` — Kelma's
-  website and the extension (session, downloads, Immersion's scenes).
+- `extension/study/` — the orchestrator (`study.js`), the inspector, Kelma's
+  cards, the card editor, the Subtitles sheet, the assistant and review breaks.
+- `extension/lib/` — KelmaSync and Kelma API clients, words and states,
+  subtitles and their formats, romanization, translations, the study timer,
+  live subtitles, page detection, the key vault, and the links to pages.
+- In pages: `subtitle-overlay.js` (the line, the fullscreen inspector, live
+  audio), `scene-buffer.js`, `media-tap.js` (scenes), `page-words.js` (reading
+  mode), `streaming-tracks.js` (streaming services' tracks), `kelma-bridge.js`
+  (Kelma's website).
+- `pdf.html` — Kelma's PDF view; `stt-worker.js` — live subtitles;
+  `approve.html` — approving a site for downloads.
+- `extension/vendor/` — pdf.js and Transformers.js, unmodified (see NOTICE).
 - `tests/` — Node tests.
 
 ## License
