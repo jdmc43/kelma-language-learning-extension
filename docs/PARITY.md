@@ -35,7 +35,7 @@ noted).
 | Players inside frames (embedded players), access to the player's site asked for | Done |
 | Streaming services' subtitle tracks (Netflix, Prime Video, Disney+): TTML, WebVTT and HLS subtitle playlists | Done |
 | Live subtitles (Whisper on the learner's computer: graphics card, else processor), with the expected quality per language | Done |
-| Review breaks (cards between stretches of watching) | To do |
+| Review breaks (kelma.tech's, embedded: the countdown runs with the study timer; the video and timer wait during a break) | Done (needs kelma.tech's /review-breaks page: jdmc43/anki_ai_frontend#479) |
 
 ## Read
 
@@ -48,9 +48,9 @@ noted).
 
 | Feature | State |
 | --- | --- |
-| The page's media (and what its players load) listed; Save to the Kelma library (kelma.tech's import page) | Done (the import page should take the extension's session, as its Study page does) |
+| The page's media (and what its players load) listed; Save to the Kelma library (kelma.tech's import page) | Done (session hand-off: jdmc43/anki_ai_frontend#479) |
 | How much of a video the learner understands (its words they know), with the change since the first time | Done |
-| The Kelma assistant beside the page (Assistant tab), with screenshot consent; Ask the assistant about a word | Done (kelma.tech's assistant page should take the extension's session as its Study page does) |
+| The Kelma assistant beside the page (Assistant tab), with screenshot consent; Ask the assistant about a word | Done (session hand-off: jdmc43/anki_ai_frontend#479) |
 
 ## Kelma's website
 

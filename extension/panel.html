@@ -92,6 +92,9 @@
     <button id="settings-button" type="button" class="icon-button" aria-label="Settings" title="Settings"><svg class="ico"><use href="#i-settings"/></svg></button>
   </header>
 
+  <!-- Review breaks (Kelma accounts): kelma.tech's, a slim strip while on. -->
+  <iframe id="review-breaks" class="review-breaks" title="Review breaks" hidden></iframe>
+
   <main id="main-view" class="study" hidden>
     <section id="study-setup" class="setup" aria-label="What you study" hidden>
       <div class="setup-languages">
@@ -359,6 +362,11 @@
         <span class="label">Model for meanings and romanization</span>
         <input id="openrouter-text-model" type="text" maxlength="200" spellcheck="false" placeholder="e.g. google/gemini-2.5-flash">
       </label>
+    </section>
+    <section id="review-breaks-group" class="group" aria-labelledby="review-breaks-title" hidden>
+      <h2 id="review-breaks-title">Review breaks</h2>
+      <p class="fine">Short reviews of your due cards between stretches of watching, on Kelma Review’s scheduler. The countdown runs while your study timer does.</p>
+      <button id="review-breaks-settings" type="button" class="button secondary small align-start">Set up review breaks</button>
     </section>
     <footer class="about fine">
       Kelma Language Learning Extension is open source (Apache-2.0).

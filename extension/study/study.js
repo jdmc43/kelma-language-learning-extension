@@ -20,6 +20,7 @@ import { kelmaWords, localWords } from '../lib/word-store.js'
 import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
 import { createCardEditor } from './card-editor.js'
+import { createReviewBreaks } from './review-breaks.js'
 import { createInspector } from './inspector.js'
 import { createMadeCards } from './made-cards.js'
 import { createSubtitlesSheet } from './subtitles-sheet.js'
@@ -148,6 +149,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     onNotice: status
   })
   function renderTimer(state = timer.state) {
+    reviewBreaks?.immersion(state.running, state.deck)
     $('study-timer').hidden = !kelma
     $('study-timer').classList.toggle('running', state.running)
     $('timer-text').textContent = state.text
@@ -1476,6 +1478,22 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     status
   })
   $('open-subtitles').addEventListener('click', () => void sheet.open())
+  // A review break: the video and the timer wait, and carry on after.
+  let resumeAfterBreak = null
+  const reviewBreaks = createReviewBreaks({
+    onActive(active) {
+      if (active) {
+        const playing = Boolean(lastPlayer && !lastPlayer.paused && overlay.connected)
+        const resumeTimer = timer.hold()
+        overlay.pause()
+        resumeAfterBreak = () => { resumeTimer(); if (playing) overlay.play() }
+      } else {
+        resumeAfterBreak?.()
+        resumeAfterBreak = null
+      }
+    }
+  })
+  $('review-breaks-settings').addEventListener('click', () => reviewBreaks.openSettings())
   $('ask-assistant').addEventListener('click', () => {
     const view = inspector.snapshot()
     if (!view) return
@@ -1517,6 +1535,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     sheet.cancel()
     madeCards.clear()
     assistant.reset()
+    reviewBreaks.reset()
+    if (kelmaToken) reviewBreaks.load()
     $('tab-assistant').hidden = !kelma
     editor.reset({ kelmaAi: Boolean(kelma) })
     clearTrack()
