@@ -29,16 +29,27 @@
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
   },
-  "permissions": ["storage", "sidePanel", "activeTab", "scripting"],
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "activeTab",
+    "scripting"
+  ],
   "host_permissions": [
     "https://sync2.kelma.tech/*",
     "https://kelma.tech/*",
     "https://www.kelma.tech/*",
     "https://openrouter.ai/*"
   ],
-  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
   },

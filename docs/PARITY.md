@@ -1,0 +1,61 @@
+# Parity with Kelma Media Helper
+
+This extension replaces Kelma Media Helper (same Firefox add-on id and Chrome
+store item). Everything the Media Helper did is listed here with its state.
+Features that use Kelma's API work only with a Kelma account; with another
+KelmaSync server they are absent (or use the learner's own OpenRouter key where
+noted).
+
+## Study a video
+
+| Feature | State |
+| --- | --- |
+| Subtitles over the page's video, words coloured by learning state, drag to move, ‹ › lines | Done |
+| Tap or drag across words: the inspector (meaning, suggestions, state, pronunciation) | Done |
+| Subtitles found by themselves: Kelma library, YouTube captions, the page's own tracks | Done |
+| Upload .srt/.vtt; Kelma makes them from the speech or the picture (YouTube) | Done |
+| Subtitles made or uploaded are saved with the video in the Kelma library | Done |
+| Transcript with the current line, tap a time or a word | Done |
+| Make card with the scene (picture and the line's own audio, never replayed) | Done |
+| Kelma cards reviewed in Cards, then added to the deck; other servers: card editor | Done |
+| Deck and languages per deck (kelma.tech settings), new decks | Done |
+| The learning language filled in from the video | Done |
+| Romanization (under the words / instead / off), on by default | Done |
+| New-lemma dots (kelma.tech setting) | Done |
+| Pause at the end of each line, pause on tap, playback speed | Done |
+| Translation line (a track in the learner's language, else translated ahead) | Done |
+| Subtitle timing (earlier / later, per video) | Done |
+| Study timer: today's time per deck, logged each minute for XP | Done |
+| Streak on the toolbar button | Done |
+| Words in Chinese, Japanese, Thai… (no spaces) tapped one by one | To do |
+| Reading aids: furigana (Japanese), tone colours (Chinese) | To do |
+| Inspector: grammar tips, Arabic dialect forms | To do |
+| Fullscreen: the inspector inside the page | To do |
+| Players inside frames (embedded players) | To do |
+| Streaming services' subtitle tracks (Netflix, Prime Video…) | To do |
+| Live transcription (Whisper on the learner's computer) | To do |
+| Review breaks (cards between stretches of watching) | To do |
+
+## Read
+
+| Feature | State |
+| --- | --- |
+| Words of any web page coloured and tappable (reading mode) | To do |
+| PDFs in Kelma's view, words tappable | To do |
+
+## This page and the assistant
+
+| Feature | State |
+| --- | --- |
+| The page's media (and what its players load) listed; Save to the Kelma library | To do |
+| How much of a YouTube video the learner would understand | To do |
+| The Kelma assistant beside the page, with screenshot consent | To do |
+
+## Kelma's website
+
+| Feature | State |
+| --- | --- |
+| Kelma pages find the extension (version, features) | To do |
+| The assistant's downloads (images, audio, video, HLS) from sites the learner approves | To do |
+| "Use this scene" on Immersion's YouTube player | To do |
+| Kelma pages shown in the extension get the learner's session | To do |

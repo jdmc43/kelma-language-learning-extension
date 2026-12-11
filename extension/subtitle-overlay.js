@@ -26,6 +26,8 @@
     .line.both { line-height: 1.15; }
     .w.r { display: inline-flex; flex-direction: column; align-items: center; vertical-align: bottom; margin: 0.08em 0; }
     .w.r .rt { font-size: 0.56em; font-weight: 500; opacity: 0.92; letter-spacing: 0.01em; }
+    /* The translation line (when the learner turned it on), under the line. */
+    .tr { display: block; margin-top: 0.15em; font-size: 0.72em; font-weight: 500; opacity: 0.85; }
     /* Punctuation stays level with the words above their romanization. */
     .line.both .p { display: inline-flex; flex-direction: column; vertical-align: bottom; margin: 0.08em 0; }
     .line.both .p::after { content: '\\00a0'; font-size: 0.56em; }
@@ -137,6 +139,11 @@
     let prefixEnd = []
     let states = {}
     let lemmas = new Set() // words that would be a new lemma (new-lemma dots, when shown)
+    // Playback options: pause at each line's end, pause on a tap, speed, the
+    // subtitles' timing (seconds later than the video), the translation line.
+    let options = { autoPause: false, pauseOnTap: true, rate: 1, offset: 0, translation: false }
+    let translations = {} // cue index -> its translation
+    let autoPausedAt = -1 // the line auto-pause last stopped at
     let roman = { mode: 'off', map: {} } // romanization: 'off', 'both' (under each word) or 'romanized' (instead)
     let visible = true
     let frame
@@ -217,6 +224,17 @@
       setTitle(word)
     }
 
+    function paintTranslation() {
+      line.querySelector('.tr')?.remove()
+      const text = options.translation && index >= 0 ? String(translations[index] || '').trim() : ''
+      if (!text) return
+      const row = document.createElement('span')
+      row.className = 'tr'
+      row.dir = 'auto'
+      row.textContent = text
+      line.append(row)
+    }
+
     function paintRoman() {
       line.classList.toggle('both', roman.mode === 'both')
       // Right-to-left scripts read in their own order; a romanized line reads left to right.
@@ -261,7 +279,20 @@
       line.replaceChildren(...nodes)
       paintRoman()
       paintStates()
+      paintTranslation()
       send({ type: 'cue', index })
+    }
+
+    function setOptions(next = {}) {
+      const rate = Number(next.rate)
+      options = {
+        autoPause: next.autoPause === true,
+        pauseOnTap: next.pauseOnTap !== false,
+        rate: Number.isFinite(rate) && rate >= 0.25 && rate <= 4 ? rate : 1,
+        offset: Number.isFinite(Number(next.offset)) ? Math.max(-30, Math.min(30, Number(next.offset))) : 0,
+        translation: next.translation === true
+      }
+      if (video && Math.abs(video.playbackRate - options.rate) > 0.001) video.playbackRate = options.rate
     }
 
     function report() {
@@ -276,6 +307,7 @@
       const next = video?.isConnected && !video.paused ? video : pickVideo() || (video?.isConnected ? video : null)
       if (next !== video) {
         video = next
+        if (video && options.rate !== 1) video.playbackRate = options.rate
         // Keep what plays (and what the player downloads) for a card's scene.
         if (video) try { KelmaSceneBuffer?.start(video) } catch {}
       }
@@ -290,8 +322,15 @@
         ensureVideo()
         report()
       }
-      const current = video ? cueAt(cues, prefixEnd, video.currentTime) : -1
-      if (current !== index) render(current)
+      const at = video ? video.currentTime - options.offset : 0
+      // Auto-pause: the video stops as the line ends (once; replaying it stops again).
+      if (options.autoPause && video && !video.paused && cues[index] && autoPausedAt !== index && at >= cues[index].end - 0.08) {
+        autoPausedAt = index
+        video.pause()
+      }
+      if (autoPausedAt >= 0 && cues[autoPausedAt] && at < cues[autoPausedAt].end - 0.3) autoPausedAt = -1
+      const current = video ? cueAt(cues, prefixEnd, at) : -1
+      if (current !== index && !(video?.paused && autoPausedAt === index && current === -1)) render(current)
       place()
       if (!stopped) frame = requestAnimationFrame(follow)
     }
@@ -313,7 +352,7 @@
       if (lo === hi) lastTapped = lo
       mark(-1, -1, 'sel')
       mark(lo, hi, 'on')
-      video?.pause()
+      if (options.pauseOnTap) video?.pause()
       send({ type: 'select', index, text: cues[index].text.slice(Number(start.dataset.start), Number(end.dataset.end)) })
     }
 
@@ -325,7 +364,7 @@
       selecting = { id: event.pointerId, start: event.shiftKey ? (lastTapped ?? i) : i, end: i }
       line.setPointerCapture(event.pointerId)
       mark(Math.min(selecting.start, i), Math.max(selecting.start, i), 'sel')
-      video?.pause()
+      if (options.pauseOnTap) video?.pause()
     })
     line.addEventListener('pointermove', event => {
       if (selecting?.id !== event.pointerId) return
@@ -380,9 +419,11 @@
     grip.addEventListener('dblclick', resetPosition)
     grip.addEventListener('click', event => { if (event.detail === 0) resetPosition() })
 
+    // Times from the panel are the subtitles' own: the video is offset seconds later.
     function seek(time) {
       if (!video || !Number.isFinite(time)) return
-      video.currentTime = Math.max(0, time)
+      autoPausedAt = -1
+      video.currentTime = Math.max(0, time + options.offset)
     }
     function navigate(offset) {
       const target = index + offset
@@ -405,7 +446,7 @@
       else if (video.mediaKeys) result = { skipped: 'protected' }
       else if (video.closest?.('.ad-showing, .ad-interrupting')) result = { skipped: 'ad' }
       else {
-        result = await KelmaSceneBuffer.takeLine(Number(start), Number(end), { tap: tap !== false }).catch(() => null)
+        result = await KelmaSceneBuffer.takeLine(Number(start) + options.offset, Number(end) + options.offset, { tap: tap !== false }).catch(() => null)
         if (!result) result = { image: KelmaSceneBuffer.picture(), missing: 'the line could not be read' }
       }
       send({ type: 'scene', id, result })
@@ -420,6 +461,8 @@
         states = message.states || {}
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
         roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
+        translations = { ...message.translations }
+        setOptions(message.options)
         let end = -Infinity
         prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
         render(-1)
@@ -429,6 +472,13 @@
         states = message.states || {}
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
         paintStates()
+      } else if (message?.type === 'options') {
+        setOptions(message.options)
+        render(index)
+      } else if (message?.type === 'translations') {
+        Object.assign(translations, message.map)
+        paintTranslation()
+        place()
       } else if (message?.type === 'roman') {
         if (typeof message.mode === 'string') roman.mode = message.mode
         if (message.map) Object.assign(roman.map, message.map)
