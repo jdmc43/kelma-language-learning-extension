@@ -44,6 +44,7 @@ export function createStudyTimer({ load, log, onChange = () => {}, onNotice = ()
   let elapsed = 0
   let running = false
   let stopped = false // the learner's stop: no starting by itself
+  let held = false // a review break: nothing starts the timer until it ends
   let ready = false
   let lastActivity = now()
   let lastLoggedMinute = -1
@@ -130,12 +131,13 @@ export function createStudyTimer({ load, log, onChange = () => {}, onNotice = ()
     /** The learner is studying: the timer starts unless they stopped it. */
     activity() {
       lastActivity = now()
-      if (!stopped) start()
+      if (!stopped && !held) start()
     },
 
     /** The play/pause button. */
     toggle() {
       if (stopped) { onNotice('The timer is stopped. Release the stop to use it.'); return }
+      if (held) { onNotice('The timer waits for the review break.'); return }
       if (running) pause()
       else { lastActivity = now(); start() }
     },
@@ -151,8 +153,12 @@ export function createStudyTimer({ load, log, onChange = () => {}, onNotice = ()
     /** Paused for a while (a review break), resumed after if it ran. */
     hold() {
       const was = running
+      held = true
       pause()
-      return () => { if (was && !stopped) { lastActivity = now(); start() } }
+      return () => {
+        held = false
+        if (was && !stopped) { lastActivity = now(); start() }
+      }
     },
 
     /** Logs now (the panel is closing, or the deck is about to change). */
