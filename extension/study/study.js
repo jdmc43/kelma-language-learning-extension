@@ -1,6 +1,6 @@
 import { createKelmaApi } from '../lib/kelma-api.js'
 import { librarySourceKey } from '../lib/kelma-library.js'
-import { LANGUAGES, browserLanguage, detectTextLanguage, languageCode, languageName } from '../lib/languages.js'
+import { LANGUAGES, browserLanguage, detectTextLanguage, dialectsOf, languageCode, languageName } from '../lib/languages.js'
 import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
 import { SiteAccessError, createOverlayBridge, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
@@ -65,6 +65,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let offset = 0
   let translationAhead = { start: -1, end: -1 }
   let translationTrouble = false
+  // Kelma accounts: the dialect spoken in this video (for the deck), and whether
+  // its subtitles are written in it (dialect mode), as kelma.tech keeps them.
+  let videoDialect = { name: '', mode: false, sourceKey: '' }
   let streaksOn = true // Kelma account: new-lemma dots show only while streaks are on
   let lemmaMarks = new Map() // word key -> { lemma, added }, from Kelma, for the new-lemma dots
   let lemmaTimer = 0
@@ -113,6 +116,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderRoman()
     renderLemmas()
     renderPlayback()
+    renderDialect()
     editor.render(busy)
     sheet.render(busy)
   }
@@ -345,7 +349,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
 
   async function loadWords() {
     words = kelma
-      ? kelmaWords(kelma, { from: study.from, to: study.to, videoSettings: study.videoSettings })
+      ? kelmaWords(kelma, {
+        from: study.from, to: study.to, videoSettings: study.videoSettings,
+        extra: () => ({ deck: study.deck, ...(videoDialect.mode && videoDialect.name ? { dialect: videoDialect.name } : {}) })
+      })
       : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest })
     if (study.from) await words.load().catch(err => status(`Couldn’t load your words: ${err.message}`))
     repaintStates()
@@ -384,6 +391,50 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       span.className = `tw${state ? ` s-${state}` : ''}${!state && dotted.has(span.dataset.key) ? ' nl' : ''}`
     }
   }
+
+  // A kelma.tech setting changed here: the latest settings, so a change made on
+  // the site meanwhile is kept, with this one.
+  async function setKelmaSetting(patch) {
+    if (!kelma) return false
+    const latest = await kelma.videoSettings().catch(() => null)
+    const before = study.videoSettings
+    study.videoSettings = { ...(latest || study.videoSettings), ...patch }
+    if (await saveStudy()) return true
+    study.videoSettings = before
+    return false
+  }
+
+  // ---- Dialect (Kelma accounts) ---------------------------------------------------------------------
+  function renderDialect() {
+    const options = dialectsOf(study.from)
+    $('dialect-setting').hidden = !kelma || !options.length || !page
+    if ($('dialect-setting').hidden) return
+    const select = $('video-dialect')
+    if (select.dataset.language !== study.from) {
+      select.replaceChildren(new Option(`Standard ${study.from}`, ''), ...options.map(name => new Option(name, name)))
+      select.dataset.language = study.from
+    }
+    select.value = videoDialect.name
+    $('dialect-mode').checked = videoDialect.mode
+    $('dialect-mode').closest('label').hidden = !videoDialect.name
+    $('dialect-note').textContent = videoDialect.name
+      ? (videoDialect.mode ? `The inspector shows each word’s standard ${study.from} form` : `The inspector shows each word in ${videoDialect.name}`)
+      : 'What’s spoken in this video'
+  }
+  async function setVideoDialect(patch) {
+    if (!kelma || !page) return
+    videoDialect = { ...videoDialect, ...patch, sourceKey: videoDialect.sourceKey || page.sourceKey }
+    if (!videoDialect.name) videoDialect.mode = false
+    renderDialect()
+    inspector.refreshExtras()
+    try {
+      await kelma.setVideoDialect({ sourceKey: videoDialect.sourceKey, deck: study.deck, language: study.from, dialect: videoDialect.name, dialectMode: videoDialect.mode })
+    } catch (err) {
+      status(`Not saved: ${err.message}`)
+    }
+  }
+  $('video-dialect').addEventListener('change', event => void setVideoDialect({ name: event.target.value }))
+  $('dialect-mode').addEventListener('change', event => void setVideoDialect({ mode: event.target.checked }))
 
   // ---- New-lemma dots ------------------------------------------------------------------------------
   // Kelma's synced setting (Word Knowledge Settings on kelma.tech): off unless
@@ -428,11 +479,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   $('lemma-dots').addEventListener('change', async event => {
     const on = event.target.checked
     if (!kelma) return
-    // The latest settings, so a change made on kelma.tech meanwhile is kept.
-    const latest = await kelma.videoSettings().catch(() => null)
-    const before = study.videoSettings
-    study.videoSettings = { ...(latest || study.videoSettings), newLemmaDots: on }
-    if (!await saveStudy()) study.videoSettings = before
+    await setKelmaSetting({ newLemmaDots: on })
     renderLemmas()
     lemmaMarks = new Map()
     if (track) track.lemmas = lemmaMarks
@@ -880,11 +927,16 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   async function findSubtitles(tab, tracks) {
     const code = languageCode(study.from)
     if (kelma && code) {
-      const library = await kelma.library().catch(() => null)
+      const library = await kelma.library(study.deck).catch(() => null)
       const items = Array.isArray(library?.sources) ? library.sources : []
       const item = items.find(source => Array.isArray(source.pages) && source.pages.includes(page.page)) ||
         items.find(source => typeof source.value === 'string' && librarySourceKey(source.value) === page.sourceKey)
-      const saved = await kelma.subtitles(item ? librarySourceKey(item.value) : page.sourceKey, code).catch(() => null)
+      const sourceKey = item ? librarySourceKey(item.value) : page.sourceKey
+      const deckDialect = study.languages[study.deck]?.fromDialect || ''
+      const name = String(library?.sourceDialects?.[sourceKey] ?? deckDialect)
+      videoDialect = { name: dialectsOf(study.from).includes(name) ? name : '', mode: library?.dialectModes?.[sourceKey] === true, sourceKey }
+      renderDialect()
+      const saved = await kelma.subtitles(sourceKey, code).catch(() => null)
       const savedCues = saved?.srt ? parseSubtitles(saved.srt) : []
       if (savedCues.length) return { cues: savedCues, title: `${study.from} · ${ORIGINS[saved.track?.source] || 'saved'}`, lang: code }
       if (page.youtubeId) {
@@ -915,11 +967,12 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const ticket = ++following
     if (tabId !== undefined && page && track) {
       visited.delete(tabId)
-      visited.set(tabId, { sourceKey: page.sourceKey, track })
+      visited.set(tabId, { sourceKey: page.sourceKey, track, dialect: videoDialect })
       if (visited.size > 20) visited.delete(visited.keys().next().value)
     }
     if (force) visited.clear()
     page = next
+    videoDialect = { name: '', mode: false, sourceKey: '' }
     tabId = tab?.id
     // The video's own title: without YouTube's unread count and site name.
     tabTitle = String(tab?.title || '').replace(/^\(\d+\+?\)\s+/, '').replace(/\s+[-–—|]\s+YouTube$/, '')
@@ -932,7 +985,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       return
     }
     const back = visited.get(tab.id)
-    if (back?.sourceKey === next.sourceKey) { await setTrack(back.track, tab); return }
+    if (back?.sourceKey === next.sourceKey) {
+      if (back.dialect) videoDialect = back.dialect
+      await setTrack(back.track, tab)
+      return
+    }
 
     trackStatus('Looking for subtitles…', 'busy')
     // A player in another site's frame: its video and subtitles need access there first.
@@ -980,7 +1037,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     : captured?.skipped === 'ad' ? 'An ad was playing, so the card has no scene.'
       : captured?.missing && !captured.audio && !captured.tapAudio ? 'The line hadn’t played yet, so the card gets a picture and a generated voice.' : ''
 
-  async function makeCard({ text, meaning, context, cueIndex, useScene }) {
+  async function makeCard({ text, meaning, context, cueIndex, useScene, dialectWord = '', grammar = '' }) {
     const cue = useScene ? track?.cues[cueIndex] : null
     if (kelma) {
       if (!study.from || !study.to || !study.deck) {
@@ -999,7 +1056,13 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       const body = {
         text, word: text, deckName: study.deck, translateFrom: study.from, translateTo: study.to,
         suggestedTranslation: meaning, pronunciationContext: context,
-        includeGrammar: study.videoSettings?.grammarTips === true
+        // The explanation shown in the inspector (else Kelma writes one, when grammar tips are on).
+        includeGrammar: study.videoSettings?.grammarTips === true || Boolean(grammar),
+        ...(grammar ? { grammarExplanation: grammar } : {}),
+        ...(videoDialect.name ? {
+          fromDialect: videoDialect.name, dialectMode: videoDialect.mode,
+          ...(dialectWord ? { dialectWord, dialectFor: text } : {})
+        } : {})
       }
       try {
         await madeCards.make(text, body, scene)
@@ -1030,6 +1093,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     },
     onStates: wordsChanged,
     onChange: view => overlay.inspector(view),
+    dialect: () => videoDialect,
+    onGrammarSetting: on => void setKelmaSetting({ grammarTips: on }),
     onMakeCard: makeCard
   })
   const madeCards = createMadeCards({
