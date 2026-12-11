@@ -450,6 +450,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .tw.s-young { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--s-young) 80%, transparent); }
 .tw.s-mature { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--s-mature) 45%, transparent); }
 .tw.s-ignore { opacity: .55; }
+.tw ruby rt { font-size: 0.55em; color: var(--muted); }
+.tone1 { color: #dc2626; } .tone2 { color: #16a34a; } .tone3 { color: #2563eb; } .tone4 { color: #9333ea; } .tone5 { color: var(--muted); }
 .tw.nl { position: relative; }
 .tw.nl::after {
   content: ''; position: absolute; left: 50%; top: 0; width: 5px; height: 5px; border-radius: 50%;

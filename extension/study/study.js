@@ -63,7 +63,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let textModel = '' // the OpenRouter model for meanings and romanization
   // Playback options, kept in this browser: pause at each line's end, pause on a
   // tap, speed, the translation line. The timing (offset) is kept per video.
-  let playback = { autoPause: false, pauseOnTap: true, rate: 1, translation: false }
+  let playback = { autoPause: false, pauseOnTap: true, rate: 1, translation: false, readingAids: false }
+  // Reading aids (Kelma accounts): furigana (Japanese) or tone colours (Chinese), per word.
+  const readings = new Map() // word -> parts, or null (none, or still asked), for readingsKind
+  let readingsKind = ''
+  let readingsTrouble = false
   let offset = 0
   let translationAhead = { start: -1, end: -1 }
   let translationTrouble = false
@@ -503,6 +507,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   }
   function renderPlayback() {
     $('playback').hidden = !track && !page
+    const kind = readingKind()
+    $('reading-aids').hidden = !track || !kind
+    $('reading-aids').textContent = kind === 'tones' ? 'Tone colours' : 'Furigana'
+    $('reading-aids').title = kind === 'tones' ? 'A colour for each tone (1 red, 2 green, 3 blue, 4 purple, neutral grey)' : 'The reading over kanji'
+    $('reading-aids').setAttribute('aria-pressed', String(playback.readingAids))
     for (const id of ['auto-pause', 'translation-line']) $(id).hidden = !track
     $('playback-rate').closest('.pill').hidden = !track
     $('read-page').hidden = !page || !session
@@ -522,6 +531,58 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderPlayback()
   }
   $('auto-pause').addEventListener('click', () => setPlayback({ autoPause: !playback.autoPause }))
+  $('reading-aids').addEventListener('click', () => {
+    readingsTrouble = false
+    setPlayback({ readingAids: !playback.readingAids })
+    paintTranscriptReadings()
+    readAhead(Math.max(0, playing))
+  })
+
+  // Reading aids from Kelma's dictionaries, for the line and the next few.
+  function readingKind() {
+    if (!kelma) return ''
+    const code = languageCode(romanLanguage())
+    return code === 'ja' ? 'furigana' : code === 'zh' ? 'tones' : ''
+  }
+  const HAN = /[\u3400-\u9fff\uf900-\ufaff]/
+  async function readAhead(index) {
+    if (!track || !playback.readingAids || !readingKind() || readingsTrouble) return
+    // (The same characters read differently in Japanese and Chinese.)
+    if (readingsKind !== readingKind()) { readings.clear(); readingsKind = readingKind() }
+    const texts = []
+    for (let i = Math.max(0, index); i < Math.min(track.cues.length, index + 5); i++) {
+      for (const part of textParts(track.cues[i].text, lineLanguage())) {
+        if (part.word && HAN.test(part.text) && !readings.has(part.text) && !texts.includes(part.text)) texts.push(part.text)
+      }
+    }
+    if (!texts.length) return
+    for (const text of texts) readings.set(text, null)
+    try {
+      const map = await kelma.readingAids(romanLanguage(), texts.slice(0, 80))
+      const fresh = {}
+      for (const text of texts) if (Array.isArray(map?.[text]) && map[text].length) { readings.set(text, map[text]); fresh[text] = map[text] }
+      if (Object.keys(fresh).length) { overlay.readings(fresh); paintTranscriptReadings() }
+    } catch {
+      readingsTrouble = true // not again for this video (turning them on again retries)
+      for (const text of texts) readings.delete(text)
+    }
+  }
+  // The transcript's words with their reading aids (or plain again).
+  function paintTranscriptReadings() {
+    if (!track) return
+    for (const span of $('transcript').querySelectorAll('.tw')) {
+      const text = span.dataset.text || span.textContent
+      span.dataset.text = text
+      const parts = playback.readingAids ? readings.get(text) : null
+      if (!parts) { if (span.childElementCount) span.textContent = text; continue }
+      span.replaceChildren(...parts.map(part => {
+        const value = String(part?.t || '')
+        if (part?.r) { const ruby = document.createElement('ruby'); const rt = document.createElement('rt'); rt.textContent = String(part.r); ruby.append(value, rt); return ruby }
+        if (part?.tone >= 1 && part.tone <= 5) { const tone = document.createElement('span'); tone.className = `tone${part.tone}`; tone.textContent = value; return tone }
+        return document.createTextNode(value)
+      }))
+    }
+  }
   $('pause-on-tap').addEventListener('change', event => setPlayback({ pauseOnTap: event.target.checked }))
   $('playback-rate').addEventListener('change', event => setPlayback({ rate: Number(event.target.value) || 1 }))
   $('translation-line').addEventListener('click', () => {
@@ -787,6 +848,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         const word = document.createElement('span')
         word.className = 'tw'
         word.dataset.key = wordKey(part.text)
+        word.dataset.text = part.text
         word.textContent = part.text
         text.append(word)
       }
@@ -805,6 +867,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     repaintStates()
     paintTranscriptRoman({ all: true })
     paintTranscriptTranslations()
+    paintTranscriptReadings()
   }
 
   // Each line in Latin letters under it, once its words are romanized.
@@ -830,7 +893,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('transcript').querySelector('li.current')?.classList.remove('current')
     playing = index
     if (index >= 0) $('transcript').querySelector(`li[data-index="${index}"]`)?.classList.add('current')
-    if (index >= 0) { romanizeAhead(index); translateAhead(index) }
+    if (index >= 0) { romanizeAhead(index); translateAhead(index); void readAhead(index) }
     if (!$('transcript').matches(':hover')) scrollToPlaying()
   }
 
@@ -849,7 +912,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const selected = String(selection?.toString() || '').trim()
     if (selected && item.contains(selection.anchorNode)) { inspect(cleanSelection(selected), index); return }
     const word = event.target.closest('.tw')
-    if (word) inspect(word.textContent, index)
+    if (word) inspect(word.dataset.text || word.textContent, index)
   })
 
   // ---- The line on the video -------------------------------------------------------------------
@@ -893,7 +956,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
       const states = trackStates()
-      await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], options: overlayOptions(), translations: translator.all(), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
+      await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
     } catch (err) {
       if (err instanceof SiteAccessError) {
@@ -961,6 +1024,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     await showOnVideo(tab)
     romanizeTrack()
     void startTranslations()
+    void readAhead(0)
   }
 
   // ---- Finding a video's subtitles ----------------------------------------------------------------
@@ -1311,7 +1375,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       autoPause: saved.autoPause === true,
       pauseOnTap: saved.pauseOnTap !== false,
       rate: RATES.includes(Number(saved.rate)) ? Number(saved.rate) : 1,
-      translation: saved.translation === true
+      translation: saved.translation === true,
+      readingAids: saved.readingAids === true
     }
   }, () => {}).then(refreshSession)
 

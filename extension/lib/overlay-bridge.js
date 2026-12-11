@@ -86,7 +86,7 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     await api.scripting.executeScript({ target, files: ['scene-buffer.js', 'subtitle-overlay.js'] })
   }
 
-  async function show(cues, tab, { lang = '', states = {}, lemmas = [], roman, translations = {}, options = {} } = {}) {
+  async function show(cues, tab, { lang = '', states = {}, lemmas = [], roman, translations = {}, readings = {}, options = {} } = {}) {
     hide()
     const attempt = generation
     if (!tab) [tab] = await api.tabs.query({ active: true, currentWindow: true })
@@ -133,7 +133,7 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
       tabId = undefined
       onDisconnect()
     })
-    current.postMessage({ type: 'track', cues, lang, position, states, lemmas, roman, translations, options })
+    current.postMessage({ type: 'track', cues, lang, position, states, lemmas, roman, translations, readings, options })
     return true
   }
 
@@ -159,6 +159,8 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     options: options => post({ type: 'options', options }),
     // The inspector inside the page in fullscreen (null: none).
     inspector: view => post({ type: 'inspector', view }),
+    // Reading aids for words (text -> parts), as they arrive.
+    readings: map => post({ type: 'readings', map }),
     // Translations of lines (cue index -> text), as they arrive.
     translations: map => post({ type: 'translations', map }),
     // Romanization: a new mode ('off' | 'both' | 'romanized') and/or more words.
