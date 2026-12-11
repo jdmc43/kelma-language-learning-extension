@@ -4,7 +4,7 @@ import { confirmAction } from './lib/panel-dialog.js'
 import { DEFAULT_SERVER, isDefaultServer, normalizeServerUrl } from './lib/server-url.js'
 import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { syncLogin, syncLogout, syncRegister } from './lib/sync-client.js'
-import { wireStudyPanel } from './study-panel.js'
+import { wireStudyPanel } from './study/study.js'
 
 const $ = (id) => document.getElementById(id)
 const views = { signin: $('signin-view'), main: $('main-view'), settings: $('settings-view') }
@@ -54,10 +54,9 @@ async function refresh() {
   const server = stored[KEYS.server] || DEFAULT_SERVER
   const hosted = isDefaultServer(server)
   const user = stored[KEYS.syncUser]
-  $('main-summary').textContent = `${hosted ? 'Kelma' : new URL(server).host} · ${user}`
   $('main-extras').hidden = !hosted || Boolean(stored[KEYS.kelmaToken])
   $('main-extras').textContent = 'Sync is connected. Sign out and back in to reconnect your Kelma library and AI.'
-  $('settings-account').textContent = `${user} · ${server}`
+  $('settings-account').textContent = `${user} · ${hosted ? 'Kelma' : server}`
   show('main')
 }
 
@@ -125,6 +124,7 @@ async function signOut() {
 }
 
 const legacyKey = 'lle.openRouterKey'
+const TEXT_MODEL = 'lle.openRouterTextModel'
 let vault
 let unlockedKey = null // Only in this panel's memory; closing it locks the vault.
 
@@ -198,6 +198,10 @@ function wireUp() {
     })
   })
   $('lock-key').addEventListener('click', lockKey)
+  $('openrouter-text-model').addEventListener('change', () => {
+    const model = $('openrouter-text-model').value.trim()
+    void (model ? storeSet({ [TEXT_MODEL]: model }) : storeRemove(TEXT_MODEL))
+  })
   $('remove-key').addEventListener('click', async () => {
     if (!await confirmAction({ title: 'Remove OpenRouter key?', detail: 'This only removes the copy stored in this browser. It does not revoke the key in OpenRouter.', action: 'Remove key', danger: true })) return
     void changeVault(async () => {
@@ -217,6 +221,7 @@ const study = wireStudyPanel({
   }
 })
 wireUp()
+void storeGet(TEXT_MODEL).then(stored => { $('openrouter-text-model').value = stored[TEXT_MODEL] || '' }, () => {})
 void loadVault().catch(() => {
   $('vault-form').hidden = true
   $('vault-status').textContent = 'Could not load the vault. Reopen the panel to retry.'

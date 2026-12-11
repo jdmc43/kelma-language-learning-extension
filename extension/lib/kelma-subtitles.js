@@ -1,3 +1,7 @@
+import { kelmaRequest } from './kelma-api.js'
+
+export { kelmaRequest }
+
 const ENDPOINT = '/generate-subtitles'
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com', 'youtu.be'])
 
@@ -10,21 +14,6 @@ export function youtubeSource(address) {
       : /^\/(?:shorts|live|embed|v)\/([^/]+)\/?$/.exec(url.pathname)?.[1]
   if (!/^[A-Za-z0-9_-]{11}$/.test(id || '')) return null
   return { sourceKey: `youtube:${id}`, youtubeUrl: `https://www.youtube.com/watch?v=${id}` }
-}
-
-export async function kelmaRequest(path, { token, body, signal }, fetcher = fetch) {
-  const timeout = AbortSignal.timeout(body instanceof FormData ? 180_000 : 30_000)
-  const response = await fetcher(`https://kelma.tech/async/user${path}`, {
-    method: body ? 'POST' : 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
-    headers: { authorization: `Bearer ${token}`, ...(typeof body === 'string' ? { 'content-type': 'application/json' } : {}) },
-    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
-    body
-  })
-  const data = await response.json().catch(() => null)
-  if (response.status === 401) throw new Error('Kelma sign-in expired. Sign out and sign back in.')
-  if (response.status === 402 || response.status === 403) throw new Error('This Kelma feature requires eligible paid or granted access.')
-  if (!response.ok) throw new Error(typeof data?.error === 'string' ? data.error.replaceAll(token, '[redacted]').slice(0, 300) : `Kelma request failed (${response.status}).`)
-  return data
 }
 
 export function pollDelay(signal) {

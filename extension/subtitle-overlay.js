@@ -1,5 +1,8 @@
-// Subtitle presentation and pointer behavior adapted from Kelma Media Helper's player.js.
-// Runs only in the isolated world of a tab the learner explicitly activates.
+// The subtitle line over the page's video, and the panel's link to that video
+// (seeking, pausing, and the scene a card takes). Presentation and pointer
+// behavior follow Kelma Media Helper's player.js. Runs in the isolated world of
+// a tab the learner studies; the media tap (media-tap.js) runs in the page's world.
+/* global KelmaSceneBuffer */
 ;(() => {
   if (globalThis.__lleSubtitleBridge) return
   const api = globalThis.browser ?? globalThis.chrome
@@ -19,7 +22,12 @@
     .box.moving .grip { cursor: grabbing; }
     .w { cursor: pointer; border-radius: 6px; padding: 0 0.08em; }
     .w:hover { background: rgba(255, 255, 255, 0.22); }
-    .w.sel, .w.on { background: rgba(34, 211, 238, 0.45); }
+    .s-new { background: rgba(37, 99, 235, 0.35); box-shadow: inset 0 -3px 0 rgba(96, 165, 250, 0.9); }
+    .s-learning { background: rgba(249, 115, 22, 0.35); box-shadow: inset 0 -3px 0 rgba(251, 146, 60, 0.9); }
+    .s-young { background: rgba(124, 58, 237, 0.32); box-shadow: inset 0 -3px 0 rgba(167, 139, 250, 0.9); }
+    .s-mature { box-shadow: inset 0 -3px 0 rgba(52, 211, 153, 0.75); }
+    .s-ignore { opacity: 0.6; }
+    .w.sel, .w.on { background: rgba(34, 211, 238, 0.45); box-shadow: none; }
     .nav { all: unset; pointer-events: auto; cursor: pointer; width: 1.5em; height: 1.5em; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff;
       display: grid; place-items: center; font-size: 0.8em; opacity: 0; transition: opacity .15s; }
     .nav, .grip { flex: none; }
@@ -27,6 +35,11 @@
     .nav:focus-visible, .grip:focus-visible, .w:focus-visible { opacity: 1; outline: 2px solid #22d3ee; }
     @media (hover: none) { .grip, .nav { opacity: 0.85; } }
     [hidden] { display: none !important; }`
+
+  // The same words and keys as the panel (lib/words.js).
+  const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
+  const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED\u0640]/g
+  const keyOf = word => word.replace(MARKS, '').toLocaleLowerCase()
 
   const area = video => {
     const rect = video.getBoundingClientRect()
@@ -103,11 +116,12 @@
     let index = -1
     let cues = []
     let prefixEnd = []
+    let states = {}
+    let visible = true
     let frame
     let lastVideoCheck = -Infinity
-    let videoFound
+    let lastState = ''
     let stopped = false
-    const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
     const pageKey = () => location.pathname + (location.pathname === '/watch' && /(^|\.)youtube\.com$/.test(location.hostname)
       ? `?v=${new URLSearchParams(location.search).get('v') || ''}` : location.search)
     const originalPage = pageKey()
@@ -120,19 +134,16 @@
       stopped = true
       cancelAnimationFrame(frame)
       host.remove()
+      try { KelmaSceneBuffer?.stop() } catch {}
       try { port.disconnect() } catch {}
-      if (stopCurrent === stop) {
-        stopCurrent = undefined
-        delete globalThis.__lleVideoForOverlay
-      }
+      if (stopCurrent === stop) stopCurrent = undefined
     }
     stopCurrent = stop
-    globalThis.__lleVideoForOverlay = () => video?.isConnected ? video : null
     port.onDisconnect.addListener(stop)
 
     function place() {
       const full = document.fullscreenElement
-      if (!video || index < 0 || full === video || (full && !full.contains(video))) { box.hidden = true; return }
+      if (!visible || !video || index < 0 || full === video || (full && !full.contains(video))) { box.hidden = true; return }
       const rect = pictureRect(video)
       box.hidden = rect.width < 80 || rect.height < 60 || rect.bottom <= 0 || rect.top >= innerHeight
       if (box.hidden) return
@@ -148,26 +159,57 @@
       box.style.top = `${Math.round(Math.max(rect.top, Math.min(top, rect.bottom - height)))}px`
     }
 
+    function paintStates() {
+      for (const node of line.querySelectorAll('.w')) {
+        node.classList.remove('s-new', 's-learning', 's-young', 's-mature', 's-ignore')
+        const state = states[keyOf(node.textContent)]
+        if (state) node.classList.add(`s-${state}`)
+      }
+    }
+
     function render(i) {
       index = i
       lastTapped = null
       selecting = null
+      const text = cues[i]?.text || ''
       const nodes = []
+      let cursor = 0
       let wordIndex = 0
-      for (const { segment, isWordLike, index: offset } of segmenter.segment(cues[i]?.text || '')) {
-        if (!isWordLike) { nodes.push(document.createTextNode(segment)); continue }
+      for (const match of text.matchAll(WORD)) {
+        if (match.index > cursor) nodes.push(document.createTextNode(text.slice(cursor, match.index)))
         const word = document.createElement('span')
         word.className = 'w'
         word.tabIndex = 0
         word.setAttribute('role', 'button')
         word.dataset.i = String(wordIndex++)
-        word.dataset.start = String(offset)
-        word.dataset.end = String(offset + segment.length)
-        word.textContent = segment
+        word.dataset.start = String(match.index)
+        word.dataset.end = String(match.index + match[0].length)
+        word.textContent = match[0]
         nodes.push(word)
+        cursor = match.index + match[0].length
       }
+      if (cursor < text.length) nodes.push(document.createTextNode(text.slice(cursor)))
       line.replaceChildren(...nodes)
+      paintStates()
       send({ type: 'cue', index })
+    }
+
+    function report() {
+      const state = video ? `${video.paused}|${Math.round(video.currentTime)}` : 'none'
+      if (state === lastState) return
+      lastState = state
+      send({ type: 'player', found: Boolean(video), paused: video ? video.paused : true, time: video?.currentTime || 0 })
+    }
+
+    // The page's main video (it can change), followed by the scene buffer.
+    function ensureVideo() {
+      const next = video?.isConnected && !video.paused ? video : pickVideo() || (video?.isConnected ? video : null)
+      if (next !== video) {
+        video = next
+        // Keep what plays (and what the player downloads) for a card's scene.
+        if (video) try { KelmaSceneBuffer?.start(video) } catch {}
+      }
+      return video
     }
 
     function follow(time) {
@@ -175,11 +217,8 @@
       if (time - lastVideoCheck >= 500 || (video && !video.isConnected)) {
         if (pageKey() !== originalPage) { stop(); return }
         lastVideoCheck = time
-        video = pickVideo()
-        if (Boolean(video) !== videoFound) {
-          videoFound = Boolean(video)
-          send({ type: 'player', found: videoFound })
-        }
+        ensureVideo()
+        report()
       }
       const current = video ? cueAt(cues, prefixEnd, video.currentTime) : -1
       if (current !== index) render(current)
@@ -271,11 +310,15 @@
     grip.addEventListener('dblclick', resetPosition)
     grip.addEventListener('click', event => { if (event.detail === 0) resetPosition() })
 
+    function seek(time) {
+      if (!video || !Number.isFinite(time)) return
+      video.currentTime = Math.max(0, time)
+    }
     function navigate(offset) {
       const target = index + offset
       if (!video || !cues[target]) return
       video.pause()
-      video.currentTime = cues[target].start
+      seek(cues[target].start)
       send({ type: 'select', index: target, text: cues[target].text })
     }
     prev.addEventListener('click', () => navigate(-1))
@@ -284,15 +327,48 @@
       box.addEventListener(event, e => e.stopPropagation())
     }
 
+    // A card's scene: the line's sound and picture from what the player has
+    // downloaded or what has played, and a picture of this moment. Nothing replays.
+    async function scene({ id, start, end, tap }) {
+      let result
+      if (!video) result = { error: 'No video on the page.' }
+      else if (video.mediaKeys) result = { skipped: 'protected' }
+      else if (video.closest?.('.ad-showing, .ad-interrupting')) result = { skipped: 'ad' }
+      else {
+        result = await KelmaSceneBuffer.takeLine(Number(start), Number(end), { tap: tap !== false }).catch(() => null)
+        if (!result) result = { image: KelmaSceneBuffer.picture(), missing: 'the line could not be read' }
+      }
+      send({ type: 'scene', id, result })
+    }
+
     port.onMessage.addListener(message => {
-      if (message?.type !== 'track' || !Array.isArray(message.cues)) return
-      cues = message.cues
-      position = message.position
-      let end = -Infinity
-      prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
-      render(-1)
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(follow)
+      // (Animation frames don't run in a hidden tab: commands find the video themselves.)
+      if (['seek', 'pause', 'play', 'scene'].includes(message?.type)) ensureVideo()
+      if (message?.type === 'track' && Array.isArray(message.cues)) {
+        cues = message.cues
+        position = message.position
+        states = message.states || {}
+        let end = -Infinity
+        prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
+        render(-1)
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(follow)
+      } else if (message?.type === 'states') {
+        states = message.states || {}
+        paintStates()
+      } else if (message?.type === 'visible') {
+        visible = message.visible !== false
+        place()
+      } else if (message?.type === 'seek') {
+        seek(Number(message.time))
+        if (message.play) video?.play()?.catch?.(() => {})
+      } else if (message?.type === 'pause') {
+        video?.pause()
+      } else if (message?.type === 'play') {
+        video?.play()?.catch?.(() => {})
+      } else if (message?.type === 'scene' && typeof message.id === 'string') {
+        void scene(message)
+      }
     })
     send({ type: 'ready' })
   })
