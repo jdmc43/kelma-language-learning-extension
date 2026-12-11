@@ -44,8 +44,8 @@ export function createKelmaApi(token, fetcher = fetch) {
       post('/insert_known_word', { text: word, word, status, fromLanguage: from, toLanguage: to, cardId: 'manual', videoSettings }),
     saveMeaning: (word, meaning, { from, status }) =>
       post('/update_known_word', { word, meaning, fromLanguage: from, status: status ?? null, cardId: 'manual' }),
-    translations: async (text, { from, to }) => {
-      const data = await post('/auto-translate', { text, from, to })
+    translations: async (text, { from, to, dialect = '', deck = '' }) => {
+      const data = await post('/auto-translate', { text, from, to, ...(dialect ? { dialect } : {}), ...(deck ? { deck } : {}) })
       return Array.isArray(data?.translations) ? data.translations.filter(item => typeof item === 'string' && item.trim()) : []
     },
     // Romanization, from Kelma's shared cache first: a line's words, or a whole
@@ -77,7 +77,15 @@ export function createKelmaApi(token, fetcher = fetch) {
       const data = await get('/youtube-caption-languages', { video: videoId }).catch(() => null)
       return { spoken: String(data?.spokenLanguage || ''), languages: Array.isArray(data?.languages) ? data.languages : [] }
     },
-    library: () => get('/get-video-library'),
+    // The library, with each video's dialect and dialect mode for the deck.
+    library: deck => get('/get-video-library', deck ? { deck } : undefined),
+    // Inspector extras: a grammar explanation, and a word's dialect (or standard) form.
+    grammarTip: async ({ text, from, to, dialect = '' }) =>
+      String((await post('/grammar-tip', { text, word: text, from, to, dialect }, { timeoutMs: 45_000 }))?.grammar || '').trim(),
+    dialectWord: async ({ text, from, dialect, deck, toStandard = false }) =>
+      String((await post('/dialect-word', { text, word: text, from, dialect, deck, mode: toStandard ? 'to_standard' : 'to_dialect' }))?.dialectWord || '').trim(),
+    setVideoDialect: ({ sourceKey, deck, language, dialect, dialectMode }) =>
+      post('/set-video-dialect-mode', { sourceKey, deckName: deck, language, dialect, dialectMode }),
 
     // New-lemma dots: each word's lemma and whether it is the learner's (only
     // while they show the dots), and whether streaks are on at all.

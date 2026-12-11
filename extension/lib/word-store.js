@@ -19,7 +19,7 @@ function applyState(list, key, state) {
   if (parts.length > 1) parts.forEach(part => list.set(part, { learnStatus: state, lastUpdated: now, cardId: 'manual', formOf: key }))
 }
 
-export function kelmaWords(api, { from, to, videoSettings }) {
+export function kelmaWords(api, { from, to, videoSettings, extra = () => ({}) }) {
   let list = createWordList({}, from)
   return {
     get list() { return list },
@@ -51,7 +51,8 @@ export function kelmaWords(api, { from, to, videoSettings }) {
       list.set(head, { meaning, lastUpdated: new Date().toISOString() })
       await api.saveMeaning(head, meaning, { from, status: list.entry(head)?.learnStatus })
     },
-    suggestions: text => api.translations(text, { from, to })
+    // (extra: the video's dialect and the deck, when there are.)
+    suggestions: text => api.translations(text, { from, to, ...extra() })
   }
 }
 

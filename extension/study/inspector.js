@@ -2,11 +2,14 @@ import { languageCode } from '../lib/languages.js'
 import { STATE_LABELS, cleanSelection, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 
 const $ = id => document.getElementById(id)
+// The explanation is in the learner's own language: it reads in that direction.
+const RIGHT_TO_LEFT = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'dv', 'ckb', 'ug'])
 
 // The word inspector: a word or phrase from the video or the transcript, its
 // meaning and learning state, and Make card.
-export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {} }) {
+export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {} }) {
   let current = null // { text, context, cueIndex }
+  let extras = { dialectWord: '', grammar: '' } // the word's dialect (or standard) form and grammar, for its card
   let sequence = 0
   let audio = null
 
@@ -16,6 +19,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     return {
       text: current.text,
       romanized: $('inspector-romanized').hidden ? '' : $('inspector-romanized').textContent,
+      dialect: $('inspector-dialect').hidden ? '' : `${$('dialect-label').textContent}: ${$('dialect-word').textContent}`,
       meaning: $('inspector-meaning').value.trim(),
       suggestions: [...$('inspector-suggestions').querySelectorAll('button')].map(chip => chip.textContent),
       note: $('inspector-suggestions').querySelector('.hint')?.textContent || '',
@@ -106,6 +110,56 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     changed()
   }
 
+  // ---- Kelma accounts: the word's dialect form (or, in dialect mode, its
+  // standard form) and a grammar explanation (when the learner wants them).
+  async function loadDialect(ticket) {
+    const api = kelma()
+    const { name, mode } = dialect()
+    const row = $('inspector-dialect')
+    row.hidden = true
+    extras.dialectWord = ''
+    if (!api || !name || !current) return
+    const { from, deck } = study()
+    const text = current.text
+    try {
+      const value = await api.dialectWord({ text, from, dialect: name, deck, toStandard: mode })
+      if (ticket !== sequence || !value) return
+      extras.dialectWord = value
+      $('dialect-label').textContent = mode ? `Standard ${from}` : name
+      $('dialect-word').textContent = value
+      row.classList.toggle('differs', wordKey(value) !== wordKey(text))
+      row.hidden = false
+      changed()
+    } catch { /* none this time */ }
+  }
+
+  let grammarTicket = -1 // the word whose explanation is loading or shown
+  async function loadGrammar(ticket) {
+    const api = kelma()
+    const box = $('grammar')
+    box.hidden = !api
+    if (!api || !current || !box.open || grammarTicket === ticket) return
+    grammarTicket = ticket
+    const { from, to } = study()
+    const { name, mode } = dialect()
+    $('grammar-text').dir = RIGHT_TO_LEFT.has(languageCode(to)) ? 'rtl' : 'ltr'
+    $('grammar-text').textContent = 'Explaining…'
+    try {
+      const tip = await api.grammarTip({ text: current.text, from, to, dialect: mode ? name : '' })
+      if (ticket !== sequence) return
+      extras.grammar = tip
+      $('grammar-text').textContent = tip || 'No explanation for this one.'
+    } catch (err) {
+      if (ticket === sequence) $('grammar-text').textContent = err.message || 'The explanation isn’t available right now.'
+    }
+  }
+  $('grammar').addEventListener('toggle', () => {
+    // Open or closed is the learner's kelma.tech setting (Grammar tips): it stays so for the next words.
+    const open = $('grammar').open
+    if (open !== (study().videoSettings?.grammarTips === true)) onGrammarSetting(open)
+    if (open) void loadGrammar(sequence)
+  })
+
   async function saveMeaning() {
     if (!current) return
     const value = $('inspector-meaning').value.trim()
@@ -165,6 +219,12 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
 
     renderRoman()
     if (!romanOf(word)) wantRoman(word)
+    extras = { dialectWord: '', grammar: '' }
+    $('grammar-text').textContent = ''
+    $('grammar').hidden = !kelma()
+    $('grammar').open = Boolean(kelma()) && study().videoSettings?.grammarTips === true
+    void loadDialect(ticket)
+    void loadGrammar(ticket)
 
     const api = kelma()
     const { from, to, videoSettings } = study()
@@ -228,7 +288,8 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       ...current,
       text: cleanSelection($('inspector-word').value) || current.text,
       meaning: $('inspector-meaning').value.trim() || $('inspector-suggestions').querySelector('button')?.textContent || '',
-      useScene: !$('scene-option').hidden && $('use-scene').checked
+      useScene: !$('scene-option').hidden && $('use-scene').checked,
+      ...extras
     })
   })
 
@@ -246,6 +307,8 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     act,
     snapshot,
     refreshRoman: renderRoman,
+    // The video's dialect changed: the word's dialect form follows.
+    refreshExtras() { if (current) void loadDialect(sequence) },
     refresh() { if (current) { renderStates(); $('inspector-meaning').value = words().list.entry(words().list.headOf(current.text))?.meaning || '' } },
     clear() {
       sequence++

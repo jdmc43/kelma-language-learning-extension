@@ -328,6 +328,10 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .word-text:hover { border-color: var(--line) !important; }
 .word-text:focus { border-color: var(--accent) !important; }
 .romanized { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.dialect-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 15px; font-weight: 600; }
+.dialect-row.differs #dialect-word { color: var(--s-learning); }
+.tag { padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.grammar-text { padding: 0 0 12px; color: var(--ink-2); font-size: 13.5px; line-height: 1.55; white-space: pre-line; }
 .meaning { position: relative; }
 .meaning input { padding-right: 70px !important; }
 .saved { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: 12px; font-weight: 650; pointer-events: none; transition: opacity .3s; }
@@ -503,7 +507,8 @@ dialog::backdrop { background: rgb(9 16 13 / 45%); }
 }
 .timing strong { display: block; font-size: 13.5px; font-weight: 650; }
 .timing .fine { display: block; margin-top: 2px; }
-.timing .link { grid-column: 1 / -1; justify-self: start; }
+.timing .link, .timing .check { grid-column: 1 / -1; justify-self: start; }
+.compact-select { width: auto; min-height: 34px; padding: 4px 28px 4px 10px; font-size: 13px; }
 .lemma-dot { width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; background: var(--lemma); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lemma) 18%, transparent); }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 3px; padding: 3px; border-radius: var(--radius); background: var(--fill); }
 .segmented label {

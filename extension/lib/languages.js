@@ -11,6 +11,16 @@ export const LANGUAGES = Object.freeze([
   ['Danish', 'da'], ['Norwegian', 'no'], ['Latin', 'la'], ['Classical Greek', 'el']
 ].map(([name, code]) => Object.freeze({ name, code })))
 
+// The dialects Kelma knows for a language (as kelma.tech's utils/dialect.js).
+export const DIALECTS = Object.freeze({
+  Arabic: ['Egyptian', 'Levantine', 'Gulf', 'Iraqi', 'Maghrebi', 'Tunisian', 'Moroccan', 'Sudanese'],
+  German: ['Swiss German', 'Austrian German', 'Bavarian', 'Swabian', 'Low German'],
+  Persian: ['Dari', 'Tajik'],
+  Spanish: ['Rioplatense', 'Mexican', 'Caribbean', 'Andean'],
+  Portuguese: ['Brazilian', 'European']
+})
+export const dialectsOf = language => DIALECTS[String(language || '').trim()] || []
+
 const ALIASES = { classical: 'el', darija: 'ar', moroccan: 'ar', egyptian: 'ar', levantine: 'ar', gulf: 'ar', iw: 'he', nb: 'no', nn: 'no', fil: 'tl' }
 
 /** "German" → "de"; "de-AT" → "de"; "" when unknown. */
