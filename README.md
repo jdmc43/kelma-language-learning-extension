@@ -1,39 +1,91 @@
 # Kelma Language Learning Extension
 
 A browser extension (Chrome, Edge, Brave, Firefox) for learning a language from
-the videos you watch: subtitles you can tap, word meanings, and cards — synced
-to your own [KelmaSync](https://github.com/jdmc43/kelma_sync_2) server, so they
-show up in [Kelma Review](https://github.com/jdmc43/kelma-review) and Anki.
+the videos you watch: subtitles you can tap, word meanings and learning states,
+and cards — synced to your own [KelmaSync](https://github.com/jdmc43/kelma_sync_2)
+server, so they show up in [Kelma Review](https://github.com/jdmc43/kelma-review)
+and Anki.
 
 This is the successor of the Kelma Media Helper, rebuilt as a standalone,
-self-hosted-friendly extension. This is a development build of the subtitle-card
-workflow, not yet a replacement for the store release.
+self-hosted-friendly extension. It is a development build; the store release is
+still the Media Helper.
 
-## Sign in and sync
+## Sign in
 
-- **Kelma (default):** your kelma.tech email and password, checked by Kelma's
-  KelmaSync server (`sync2.kelma.tech`). This also unlocks the Kelma extras
-  (hosted library, the assistant) when they land in the panel.
+- **Kelma (default):** your kelma.tech email and password. Sync goes to Kelma's
+  KelmaSync server (`sync2.kelma.tech`), and your Kelma account adds Kelma's
+  extras: your word list and settings shared with kelma.tech and the apps, AI
+  meanings and cards, YouTube captions, subtitle generation, and your library.
 - **Another KelmaSync server:** any self-hosted server — register right in the
-  panel. The Kelma extras are unavailable there (they're Kelma-hosted
-  services); subtitle cards sync directly to the selected server.
+  panel. Everything runs on that server and in your browser; Kelma's services
+  are never contacted. Meanings can come from your own OpenRouter key.
 
 The extension stores your sync token on this device only.
 
+## Study a video
+
+Open Kelma from the toolbar on a tab with a video. The panel follows the tab
+you're on and remembers each tab's subtitles.
+
+1. **What you study.** The bar at the top holds the deck for new cards and the
+   languages (I study → Translate to). With a Kelma account these are your
+   kelma.tech settings for that deck.
+2. **Subtitles load by themselves** in the language you study: the ones saved
+   for the video in your Kelma library, YouTube's captions (Kelma account), or
+   the page's own subtitle track. **Subtitles** offers the others: the page's
+   tracks in other languages, uploading an `.srt`/`.vtt` file, and with a Kelma
+   account generating them from the speech or the picture (YouTube or a local
+   file). Uploading or generating with a Kelma account saves the video and the
+   subtitles to your library.
+3. **On the video** the line follows playback, each word coloured by its
+   learning state. Drag **⠿** to move it (double-click to reset), **‹ ›** jump
+   between lines. Tap a word — or drag across words for a phrase — to pause and
+   look it up. If the site hasn't allowed Kelma yet, the panel asks once.
+4. **Inspector:** the word, its pronunciation and romanization (Kelma account),
+   your meaning (saved to your word list), suggested meanings, and its state:
+   New, Learning, Young, Mature or Ignore.
+5. **Make card**
+   - *Kelma account:* Kelma writes the card (meaning, sentences, audio, a
+     picture) and, with **Use this scene**, adds the video's picture and the
+     line's real audio — the word's own audio is cut from it. Review it in
+     **Cards** and choose **Add to deck**; it syncs to your deck and the word
+     turns New.
+   - *Another server:* the card editor opens with the line, the word and the
+     scene (picture and the line's audio). Edit it, optionally use AI on your
+     own key, and save it to your server.
+6. **Transcript:** every line, the current one highlighted. Tap a time to go
+   there, a word (or a selection) to look it up.
+
+The scene is taken in the background from what the page's player has
+downloaded, or what has played while the panel was open — the video is never
+replayed or moved. Protected (DRM) video and ads are skipped; the card is made
+without a scene.
+
 ## Your own OpenRouter key (optional)
 
-The extension can store your own [OpenRouter](https://openrouter.ai) key. The
-extension stores only an encrypted copy
+Settings can keep your own [OpenRouter](https://openrouter.ai) key, encrypted
 (AES-256-GCM with a key derived from your password using PBKDF2-SHA-256).
-Choose a unique password of at least 12 characters; no phrase is required.
-After unlocking, the key stays in panel memory until you close the panel, sign
-out, or select **Lock now**. Neither the key nor the password goes to Kelma.
+Choose a unique password of at least 12 characters. After unlocking, the key
+stays in panel memory until you close the panel, sign out, or lock it. Neither
+the key nor the password goes to Kelma; requests go straight to OpenRouter and
+bill your key.
 
-If you forget the password, remove the vault and add the key again. The earlier
-prototype's plaintext entry is removed when you open the updated panel; rotate
-that key if it may already have been copied. Use a dedicated OpenRouter key
-with a spending limit. Encryption protects stored data, not an unlocked key
-on a compromised device.
+It powers the inspector's suggested meanings (pick a model under Settings) and
+**AI for this card** in the card editor (translate, make an image or audio).
+With a Kelma account you can choose Kelma's AI instead, under your plan's
+allowance. A failed request never falls back to the other provider.
+
+If you forget the password, remove the key and add it again. Use a dedicated
+key with a spending limit: encryption protects the stored copy, not an
+unlocked key on a compromised device.
+
+## Not yet in this build
+
+Kelma Media Helper features still to come: saving the page's media to your
+library (**This page**), the assistant, Kelma in the page in fullscreen, a
+translation line and romanized subtitles on the video, reading pages and PDFs,
+live transcription, the study timer and review breaks, and players inside
+frames.
 
 ## Develop
 
@@ -43,60 +95,22 @@ npm run build
 ```
 
 Load `dist/chrome` as an unpacked extension (`chrome://extensions`, developer
-mode), or use `about:debugging` → This Firefox → Load Temporary Add-on and pick
-`dist/firefox/manifest.json`. Use a separate Firefox profile if you already
-have Media Helper installed; the development build uses the same add-on ID.
-
-### Try the subtitle-card workflow
-
-1. Sign in to KelmaSync. For a custom server, use your test account and allow
-   access when prompted.
-2. Open a regular HTML5 video in a tab and click the Kelma toolbar button.
-3. Select **Add subtitles**, choose an `.srt` or `.vtt` file, then select **Load
-   subtitles**. On the default Kelma server, eligible accounts can also choose
-   **Generate** to make subtitles from speech or the
-   picture of the active YouTube video or a local media file (up to 64 MB).
-   Keep the panel open to load the result. When signed in with a Kelma account,
-   both Upload and Generate save the video and track to your Kelma library.
-   Web videos are saved as links; select the original media first for a local
-   video (cloud upload, storage limits apply). On third-party sync servers,
-   uploaded subtitles stay in the extension and Kelma generation is unavailable.
-4. Captions follow playback on the video. Drag **⠿** to move them; double-click
-   it to reset. Use **‹** and **›** to jump between cues, or tap a word or drag
-   across a phrase to pause and put the selection in the card editor.
-   **Capture scene** tries to attach a screenshot and up to 12 seconds of audio.
-   This preview targets top-level HTML5 players, not embedded frames. Capture
-   is best effort and does not support protected media.
-5. Edit the front and back, choose a deck, and select **Save card**. Pull sync
-   in Kelma Review to find it. A failed upload leaves one local pending card, which you
-   can retry without changing its ID. No AI key is required.
-
-### Optional AI for a card
-
-Open **AI for this card** in the editor and choose a task and provider.
-Translate the card front, or attach an image or spoken clip alongside captured media.
-
-- **Kelma account:** on the default server, sign in using your kelma.tech
-  credentials. The panel connects to Kelma AI separately from sync. Generation
-  uses your existing Kelma AI assignments and account limits. If that sign-in
-  expires, sign out and sign back in.
-- **Personal OpenRouter key:** works with either sync server. Save and unlock
-  the encrypted key in Settings. Pick this provider and enter the model ID for
-  the task. Choose a chat model for text, an image-output chat model for images,
-  or an `/audio/speech` model and voice that support MP3 for speech. Providers
-  bill that key directly; unsupported models or exhausted credits don't switch
-  the editor to Kelma AI.
-
-The front text and the generation parameters go to the selected provider only
-when you click a generation button. Sync receives the completed card and any
-attachments, never the AI credential. The OpenRouter key is separate from any
-key you set on kelma.tech.
+mode), or in Firefox use `about:debugging` → This Firefox → Load Temporary
+Add-on and pick `dist/firefox/manifest.json`. Use a separate Firefox profile if
+you already have Media Helper installed; the development build uses the same
+add-on ID.
 
 ## Layout
 
-- `extension/` — the extension (MV3): `panel.*` (side panel), `background.js`,
-  `lib/` (server URL rules, storage, KelmaSync client, Kelma account sign-in)
-- `tests/` — Node tests for the pure logic
+- `extension/panel.*` — the side panel: sign-in, settings and its shell.
+- `extension/study/` — Study: the orchestrator (`study.js`), the inspector,
+  Kelma's cards (`made-cards.js`) and the card editor.
+- `extension/lib/` — KelmaSync and Kelma API clients, words and learning
+  states, subtitles, study settings, the encrypted key vault, and the link to
+  the page.
+- `extension/subtitle-overlay.js`, `scene-buffer.js`, `media-tap.js` — run in
+  the studied page: the line on the video and the scene buffer.
+- `tests/` — Node tests.
 
 ## License
 

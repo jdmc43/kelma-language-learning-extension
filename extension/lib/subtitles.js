@@ -30,6 +30,23 @@ export function parseSubtitles(source) {
   return cues.sort((a, b) => a.start - b.start)
 }
 
+/** Cues read from a page's text tracks, cleaned and sorted. */
+export function normalizeCues(cues) {
+  return (Array.isArray(cues) ? cues : [])
+    .map(cue => ({ start: Number(cue?.start), end: Number(cue?.end), text: plainText(String(cue?.text || '')) }))
+    .filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start && cue.text)
+    .sort((a, b) => a.start - b.start)
+}
+
+/** "1:05" or "1:02:05". */
+export function clock(seconds) {
+  const total = Math.max(0, Math.floor(seconds))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor(total / 60) % 60
+  const rest = String(total % 60).padStart(2, '0')
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`
+}
+
 export function cuesToSrt(cues) {
   const timestamp = seconds => {
     const ms = Math.round(seconds * 1000)

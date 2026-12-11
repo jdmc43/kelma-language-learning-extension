@@ -44,117 +44,157 @@
     </section>
 
     <section id="main-view" hidden>
-      <header class="intro">
-        <h1>Study a video</h1>
-        <p id="main-summary" class="connection"></p>
-        <p id="main-extras" class="notice" role="status" hidden></p>
-      </header>
-
-      <section class="subtitle-section" aria-labelledby="subtitles-heading">
-        <div class="section-heading">
-          <h2 id="subtitles-heading">Subtitles</h2>
-          <button id="toggle-overlay" type="button" class="quiet" disabled hidden>Show on video</button>
-        </div>
-        <p id="overlay-status" class="help" role="status">Open Kelma from the toolbar on your video tab, then add subtitles.</p>
-        <button id="open-subtitles" type="button" class="primary">Add subtitles</button>
-        <div id="subtitle-tools" class="stack" hidden>
-          <label class="field">Subtitle line
-            <select id="subtitle-cue" disabled></select>
+      <div class="study-bar">
+        <button id="study-setup-toggle" type="button" class="study-summary" aria-expanded="false" aria-controls="study-setup">
+          <span id="summary-deck" class="summary-deck">Choose a deck</span>
+          <span id="summary-languages" class="summary-languages"></span>
+          <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 7.2a.75.75 0 0 1 1.1 0L10 10.9l3.7-3.7a.75.75 0 1 1 1.1 1.1l-4.3 4.2a.75.75 0 0 1-1 0L5.2 8.3a.75.75 0 0 1 0-1.1Z"/></svg>
+        </button>
+        <div id="study-setup" class="study-setup stack" hidden>
+          <label class="field">Deck for new cards
+            <input id="study-deck" type="text" list="deck-options" maxlength="160" autocomplete="off" spellcheck="false">
+            <datalist id="deck-options"></datalist>
           </label>
-          <div class="actions" aria-label="Subtitle controls">
-            <button id="seek-cue" type="button" class="secondary" disabled>Jump to line</button>
-            <button id="use-playing-line" type="button" class="quiet" hidden>Use current line</button>
+          <div class="fields-pair">
+            <label class="field">I study
+              <select id="study-from"><option value="" disabled>Choose</option></select>
+            </label>
+            <label class="field">Translate to
+              <select id="study-to"><option value="" disabled>Choose</option></select>
+            </label>
           </div>
+          <p class="help" id="study-setup-help"></p>
         </div>
+        <p id="main-extras" class="notice" role="status" hidden></p>
+      </div>
+
+      <section class="track" aria-labelledby="track-title">
+        <div class="track-text">
+          <h2 id="track-title">No subtitles yet</h2>
+          <p id="overlay-status" class="help" role="status">Open Kelma on the tab with your video.</p>
+        </div>
+        <div class="track-actions">
+          <button id="toggle-overlay" type="button" class="quiet" hidden>Hide</button>
+          <button id="open-subtitles" type="button" class="secondary">Subtitles</button>
+        </div>
+        <button id="site-access" type="button" class="primary track-access" hidden>Allow Kelma on this site</button>
       </section>
 
-      <button id="write-card" type="button" class="quiet" hidden>Write a card without subtitles</button>
-      <section id="card-editor" class="section-rule" aria-labelledby="card-heading" hidden>
-        <div class="section-heading">
-          <h2 id="card-heading">New card</h2>
-          <span class="help">KelmaSync</span>
+      <nav class="tabs" role="tablist" aria-label="Study">
+        <button id="tab-inspector" type="button" role="tab" aria-selected="true" aria-controls="panel-inspector">Inspector</button>
+        <button id="tab-cards" type="button" role="tab" aria-selected="false" aria-controls="panel-cards" tabindex="-1">Cards <span id="cards-badge" class="badge" hidden></span></button>
+        <button id="tab-transcript" type="button" role="tab" aria-selected="false" aria-controls="panel-transcript" tabindex="-1">Transcript</button>
+      </nav>
+
+      <section id="panel-inspector" class="tab-panel" role="tabpanel" aria-labelledby="tab-inspector">
+        <div id="inspector-empty" class="empty">
+          <p>Tap a word on the video or in the transcript to look it up.</p>
+          <p class="help">Drag across words to select a phrase.</p>
         </div>
-        <form id="study-form" class="stack">
-          <label class="field">Front
-            <textarea id="study-front" rows="2" maxlength="4000" placeholder="A word, phrase, or subtitle line" dir="auto" required></textarea>
-          </label>
-          <label class="field"><span>Back <span class="muted">(optional)</span></span>
-            <textarea id="study-back" rows="2" maxlength="4000" placeholder="Translation or a note" dir="auto"></textarea>
-          </label>
-
-          <div class="card-tools">
-            <div class="section-heading">
-              <h3>Attachments</h3>
-              <button id="capture-cue" type="button" class="quiet" disabled hidden>Capture scene</button>
-            </div>
-            <p id="media-summary" class="help" role="status">No media attached.</p>
-            <div class="actions">
-              <button id="remove-capture" type="button" class="quiet" hidden>Remove scene</button>
-              <button id="remove-generated" type="button" class="quiet" hidden>Remove AI media</button>
-            </div>
+        <article id="inspector" class="inspector stack" hidden>
+          <div class="word-row">
+            <input id="inspector-word" class="word-input" type="text" maxlength="200" dir="auto" aria-label="Word or phrase" spellcheck="false">
+            <button id="inspector-speak" type="button" class="icon-button" aria-label="Play pronunciation" title="Play pronunciation" hidden>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10.6 3.3a.75.75 0 0 1 .4.7v12a.75.75 0 0 1-1.2.6L5.7 13.4H3.5A1.5 1.5 0 0 1 2 11.9V8.1a1.5 1.5 0 0 1 1.5-1.5h2.2l4.1-3.2a.75.75 0 0 1 .8-.1Zm3.3 2.6a.75.75 0 0 1 1 0 6 6 0 0 1 0 8.2.75.75 0 1 1-1.1-1 4.5 4.5 0 0 0 0-6.2.75.75 0 0 1 .1-1Z"/></svg>
+            </button>
           </div>
-        </form>
+          <p id="inspector-romanized" class="romanized" dir="ltr" hidden></p>
+          <label class="field">Meaning
+            <input id="inspector-meaning" type="text" maxlength="500" dir="auto" placeholder="Add a meaning">
+          </label>
+          <p id="inspector-meaning-status" class="help" role="status"></p>
+          <div id="inspector-suggestions" class="chips" aria-label="Suggested meanings"></div>
+          <div class="states" role="group" aria-label="Learning state">
+            <button type="button" data-state="new">New</button>
+            <button type="button" data-state="learning">Learning</button>
+            <button type="button" data-state="young">Young</button>
+            <button type="button" data-state="mature">Mature</button>
+            <button type="button" data-state="ignore">Ignore</button>
+            <button type="button" data-state="" aria-label="Clear learning state" title="Clear">×</button>
+          </div>
+          <blockquote id="inspector-line" class="line-quote" dir="auto" hidden></blockquote>
+          <div class="make-card">
+            <label id="scene-option" class="check" hidden><input id="use-scene" type="checkbox" checked><span>Use this scene <span class="muted">(picture and the line’s audio)</span></span></label>
+            <button id="make-card" type="button" class="primary">Make card</button>
+          </div>
+          <p id="inspector-status" class="feedback" role="status"></p>
+          <p id="inspector-error" class="error" role="alert" hidden></p>
+        </article>
+      </section>
 
-        <div class="stack editor-footer">
-          <details id="study-ai" class="disclosure" hidden>
-            <summary>AI for this card</summary>
-            <fieldset id="study-ai-controls" class="stack disclosure-body" aria-label="AI settings">
-              <div class="fields-pair">
-                <label class="field">Task
-                  <select id="study-ai-task">
-                    <option value="translation">Translate</option>
-                    <option value="image">Make an image</option>
-                    <option value="speech">Make audio</option>
-                  </select>
-                </label>
-                <label class="field">Provider
-                  <select id="study-provider">
-                    <option value="kelma" hidden disabled>Kelma</option>
-                    <option value="openrouter">OpenRouter</option>
-                  </select>
-                </label>
+      <section id="panel-cards" class="tab-panel" role="tabpanel" aria-labelledby="tab-cards" hidden>
+        <div id="generated-cards" class="cards"></div>
+        <p id="cards-empty" class="empty">Cards you make from the inspector appear here for review.</p>
+        <details id="write-card" class="disclosure">
+          <summary>Write a card yourself</summary>
+          <div class="disclosure-body stack">
+            <form id="study-form" class="stack">
+              <label class="field">Front
+                <textarea id="study-front" rows="2" maxlength="4000" placeholder="A word, phrase, or subtitle line" dir="auto" required></textarea>
+              </label>
+              <label class="field"><span>Back <span class="muted">(optional)</span></span>
+                <textarea id="study-back" rows="2" maxlength="4000" placeholder="Translation or a note" dir="auto"></textarea>
+              </label>
+              <div class="card-tools">
+                <h3>Attachments</h3>
+                <p id="media-summary" class="help" role="status">No media attached.</p>
+                <div class="actions">
+                  <button id="remove-capture" type="button" class="quiet" hidden>Remove scene</button>
+                  <button id="remove-generated" type="button" class="quiet" hidden>Remove AI media</button>
+                </div>
               </div>
-              <p class="help" id="study-provider-status"></p>
-              <button id="ai-key-settings" type="button" class="quiet align-start" hidden>Open key settings</button>
-              <div id="ai-languages" class="fields-pair">
-                <label class="field">Source language
-                  <input id="study-from" type="text" maxlength="40" placeholder="e.g. Japanese">
-                </label>
-                <label id="ai-target-language" class="field">Translate to
-                  <input id="study-to" type="text" maxlength="40" value="English">
-                </label>
-              </div>
-              <div id="ai-model-settings" class="stack" hidden>
-                <label class="field">OpenRouter model ID
-                  <input id="study-model" type="text" maxlength="200" spellcheck="false" placeholder="provider/model">
-                </label>
-                <label id="ai-voice" class="field" hidden>Voice ID
-                  <input id="study-voice" type="text" maxlength="64" spellcheck="false">
-                </label>
-                <a href="https://openrouter.ai/models" class="help align-start" target="_blank" rel="noopener noreferrer">Browse OpenRouter models</a>
-              </div>
-              <button id="study-generate" type="button" class="secondary">Translate to back</button>
-              <p class="help">Only the card front and these settings go to the selected provider.</p>
-            </fieldset>
-          </details>
-
-          <div class="save-row">
-            <label class="field">Save to deck
-              <input id="study-deck" form="study-form" type="text" maxlength="160" value="Kelma Subtitles" required>
-            </label>
+            </form>
+            <details id="study-ai" class="disclosure" hidden>
+              <summary>AI for this card</summary>
+              <fieldset id="study-ai-controls" class="stack disclosure-body" aria-label="AI settings">
+                <div class="fields-pair">
+                  <label class="field">Task
+                    <select id="study-ai-task">
+                      <option value="translation">Translate</option>
+                      <option value="image">Make an image</option>
+                      <option value="speech">Make audio</option>
+                    </select>
+                  </label>
+                  <label class="field">Provider
+                    <select id="study-provider">
+                      <option value="kelma" hidden disabled>Kelma</option>
+                      <option value="openrouter">OpenRouter</option>
+                    </select>
+                  </label>
+                </div>
+                <p class="help" id="study-provider-status"></p>
+                <button id="ai-key-settings" type="button" class="quiet align-start" hidden>Open key settings</button>
+                <div id="ai-model-settings" class="stack" hidden>
+                  <label class="field">OpenRouter model ID
+                    <input id="study-model" type="text" maxlength="200" spellcheck="false" placeholder="provider/model">
+                  </label>
+                  <label id="ai-voice" class="field" hidden>Voice ID
+                    <input id="study-voice" type="text" maxlength="64" spellcheck="false">
+                  </label>
+                  <a href="https://openrouter.ai/models" class="help align-start" target="_blank" rel="noopener noreferrer">Browse OpenRouter models</a>
+                </div>
+                <button id="study-generate" type="button" class="secondary">Translate to back</button>
+                <p class="help">Only the card front and these settings go to the selected provider.</p>
+              </fieldset>
+            </details>
             <button id="save-card" form="study-form" type="submit" class="primary">Save card</button>
           </div>
+        </details>
+        <div id="pending-card" class="notice" hidden>
+          <h3>Card waiting to sync</h3>
+          <p id="pending-summary" class="help"></p>
+          <div class="actions">
+            <button id="retry-card" type="button" class="secondary">Retry sync</button>
+            <button id="discard-card" type="button" class="quiet danger">Discard</button>
+          </div>
         </div>
       </section>
 
-      <div id="pending-card" class="notice" hidden>
-        <h3>Card waiting to sync</h3>
-        <p id="pending-summary" class="help"></p>
-        <div class="actions">
-          <button id="retry-card" type="button" class="secondary">Retry sync</button>
-          <button id="discard-card" type="button" class="quiet danger">Discard</button>
-        </div>
-      </div>
+      <section id="panel-transcript" class="tab-panel" role="tabpanel" aria-labelledby="tab-transcript" hidden>
+        <p id="transcript-empty" class="empty">Add subtitles to see the transcript.</p>
+        <ol id="transcript" class="transcript" dir="auto"></ol>
+      </section>
+
       <p id="study-status" class="feedback" role="status"></p>
       <p id="study-error" class="error" role="alert" hidden></p>
     </section>
@@ -189,16 +229,24 @@
           <button id="lock-key" type="button" class="secondary" hidden>Lock key</button>
           <button id="remove-key" type="button" class="quiet danger" hidden>Remove key</button>
         </div>
+        <label class="field">Model for word meanings <span class="muted">(optional)</span>
+          <input id="openrouter-text-model" type="text" maxlength="200" spellcheck="false" placeholder="provider/model">
+        </label>
+        <p class="help">The inspector suggests meanings with this model when your key is unlocked and you don’t use Kelma’s AI.</p>
       </section>
     </section>
   </main>
 
   <dialog id="subtitles-dialog" aria-labelledby="subtitles-title">
     <header class="dialog-header">
-      <h2 id="subtitles-title">Add subtitles</h2>
+      <h2 id="subtitles-title">Subtitles</h2>
       <form method="dialog"><button class="quiet" autofocus>Close</button></form>
     </header>
     <div class="dialog-body stack">
+      <div id="subtitle-found" class="stack" hidden>
+        <h3>For this video</h3>
+        <div id="subtitle-found-list" class="choice-list"></div>
+      </div>
       <fieldset id="subtitle-modes" class="segmented" aria-label="Subtitle source" hidden>
         <label><input type="radio" name="subtitle-mode" value="upload" checked> Upload file</label>
         <label><input type="radio" name="subtitle-mode" value="generate"> Generate</label>
@@ -263,6 +311,28 @@
       </form>
     </div>
   </dialog>
+
+  <template id="card-template">
+    <article class="made-card">
+      <div class="made-card-media"><img alt="" loading="lazy" hidden></div>
+      <div class="made-card-body stack">
+        <div class="fields-pair">
+          <label class="field">Learning
+            <input class="card-learning" type="text" maxlength="200" dir="auto">
+          </label>
+          <label class="field">Meaning
+            <input class="card-base" type="text" maxlength="200" dir="auto">
+          </label>
+        </div>
+        <ul class="card-sentences"></ul>
+        <p class="card-note help" hidden></p>
+        <div class="actions end">
+          <button type="button" class="quiet danger card-discard">Discard</button>
+          <button type="button" class="primary card-add">Add to deck</button>
+        </div>
+      </div>
+    </article>
+  </template>
 
   <script type="module" src="panel.js"></script>
 </body>

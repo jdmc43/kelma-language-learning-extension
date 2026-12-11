@@ -1,0 +1,49 @@
+import { youtubeSource } from './kelma-subtitles.js'
+
+// Where a page's video is kept in a Kelma library: a YouTube video by its id,
+// any other page by its address (the same keys as kelma.tech).
+export function pageSource(url) {
+  const youtube = youtubeSource(url)
+  if (youtube) return { sourceKey: youtube.sourceKey, value: youtube.youtubeUrl, youtubeId: youtube.sourceKey.slice(8), page: youtube.youtubeUrl }
+  try {
+    const page = new URL(url)
+    if (!/^https?:$/.test(page.protocol)) return null
+    page.hash = ''
+    return { sourceKey: `file:${page.href}`, value: page.href, youtubeId: '', page: page.href }
+  } catch { return null }
+}
+
+// Run in the page (scripting.executeScript, isolated world): the subtitle tracks
+// its videos carry, as text or as cues. Self-contained.
+export async function readPageSubtitles() {
+  const found = []
+  const seen = new Set()
+  for (const video of document.querySelectorAll('video')) {
+    for (const element of video.querySelectorAll('track[src]')) {
+      if (element.kind && !['subtitles', 'captions'].includes(element.kind)) continue
+      if (seen.has(element.src)) continue
+      seen.add(element.src)
+      try {
+        const response = await fetch(element.src, { credentials: 'include' })
+        const text = response.ok ? await response.text() : ''
+        if (text && text.length < 2_000_000) found.push({ lang: element.srclang || '', label: element.label || '', text })
+      } catch {}
+      if (found.length >= 8) return found
+    }
+    for (const track of video.textTracks || []) {
+      if (!['subtitles', 'captions'].includes(track.kind) || !track.cues?.length) continue
+      if (found.some(item => item.label === track.label && item.lang === track.language)) continue
+      found.push({
+        lang: track.language || '', label: track.label || '',
+        cues: [...track.cues].slice(0, 10_000).map(cue => ({ start: cue.startTime, end: cue.endTime, text: String(cue.text || '') }))
+      })
+    }
+  }
+  return found
+}
+
+/** The page track in the language studied (by code), else null. */
+export function pickPageTrack(tracks, code) {
+  if (!code) return null
+  return tracks.find(track => String(track.lang || '').toLowerCase().split('-')[0] === code) || null
+}

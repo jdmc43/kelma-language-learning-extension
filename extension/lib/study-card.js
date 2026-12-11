@@ -21,7 +21,7 @@ export function createStudyCard({ deck, front, back, scene = {}, generated = {},
     media.push({ filename, data_base64: scene.image })
     answer.push(`<img src="${filename}">`)
   }
-  if (scene.audio && ['webm', 'ogg'].includes(scene.audioExt)) {
+  if (scene.audio && ['webm', 'ogg', 'wav'].includes(scene.audioExt)) {
     const filename = `kelma-${guid}.${scene.audioExt}`
     media.push({ filename, data_base64: scene.audio })
     answer.push(`[sound:${filename}]`)
