@@ -6,6 +6,7 @@ import { SiteAccessError, createOverlayBridge, requestSiteAccess, videoFrame } f
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { pageSource, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
+import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeSet } from '../lib/store.js'
@@ -387,6 +388,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   const dottedWords = states => (dotsShown() && lemmaMarks.size ? newLemmaKeys(lemmaMarks, key => states[key]) : new Set())
 
   function repaintStates() {
+    repaintReader()
     const states = trackStates()
     const dotted = dottedWords(states)
     overlay.states(states, [...dotted])
@@ -500,7 +502,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     return Number.isFinite(value) ? value : 0
   }
   function renderPlayback() {
-    $('playback').hidden = !track
+    $('playback').hidden = !track && !page
+    for (const id of ['auto-pause', 'translation-line']) $(id).hidden = !track
+    $('playback-rate').closest('.pill').hidden = !track
+    $('read-page').hidden = !page || !session
+    $('read-page').setAttribute('aria-pressed', String(reader.on && reader.tabId === tabId))
     $('auto-pause').setAttribute('aria-pressed', String(playback.autoPause))
     $('translation-line').setAttribute('aria-pressed', String(playback.translation))
     $('playback-rate').value = String(playback.rate)
@@ -601,6 +607,69 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       line.hidden = !text
     }
   }
+
+  // ---- Reading mode: the words of the page itself ------------------------------------------------
+  const pageKeys = new Set()
+  let pageStates = {} // what the page was last told
+  let readerLemmas = new Map()
+  function readerStates(keys) {
+    const states = {}
+    for (const key of keys) { const state = words.list.stateOf(key); if (state) states[key] = state }
+    if (dotsShown() && readerLemmas.size) {
+      const wanted = new Set(keys)
+      for (const key of newLemmaKeys(readerLemmas, key => words.list.stateOf(key))) if (wanted.has(key) && !states[key]) states[key] = 'newlemma'
+    }
+    return states
+  }
+  // The page's states again (a word changed): what's new, and what has none now.
+  function repaintReader() {
+    if (!reader.on) return
+    const next = readerStates([...pageKeys])
+    const cleared = Object.keys(pageStates).filter(key => !next[key])
+    pageStates = next
+    reader.states(next, cleared)
+  }
+  const reader = createPageReader({
+    onWord({ text, context }) {
+      studying()
+      selectTab('inspector')
+      void inspector.open({ text, context, cueIndex: -1 })
+    },
+    async onWords(keys) {
+      for (const key of keys) pageKeys.add(key)
+      const states = readerStates(keys)
+      Object.assign(pageStates, states)
+      if (Object.keys(states).length) reader.states(states)
+      if (dotsShown() && study.from) {
+        const marks = await kelma.lemmas(study.from, keys.slice(0, 6000)).catch(() => ({}))
+        for (const [key, mark] of Object.entries(marks || {})) readerLemmas.set(key, mark)
+        repaintReader()
+      }
+    },
+    onActivity: studying,
+    onStop: () => render()
+  })
+  async function startReading() {
+    const tab = tabId ? await api.tabs.get(tabId).catch(() => null) : await activeTab()
+    if (!tab?.id) return
+    pageKeys.clear()
+    pageStates = {}
+    readerLemmas = new Map()
+    try {
+      await reader.start(tab, { lang: unspacedLanguage(languageCode(study.from)) })
+      status('Tap a word on the page to look it up')
+    } catch {
+      const origin = (() => { try { return new URL(tab.url).origin } catch { return '' } })()
+      if (!origin) return
+      // Asked straight from the click, as browsers require.
+      if (await requestSiteAccess([origin])) await reader.start(tab, { lang: unspacedLanguage(languageCode(study.from)) }).catch(() => {})
+    }
+    render()
+  }
+  $('read-page').addEventListener('click', () => {
+    if (reader.on && reader.tabId === tabId) { reader.stop(); render(); return }
+    void startReading()
+  })
 
   // ---- Romanization ------------------------------------------------------------------------------
   // How words in another script sound in Latin letters: from Kelma with a Kelma
@@ -976,6 +1045,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       if (visited.size > 20) visited.delete(visited.keys().next().value)
     }
     if (force) visited.clear()
+    if (reader.on && (reader.tabId !== tab?.id || next?.sourceKey !== page?.sourceKey)) reader.stop()
     page = next
     videoDialect = { name: '', mode: false, sourceKey: '' }
     tabId = tab?.id
@@ -1020,6 +1090,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderSuggestion()
     if (found) await setTrack(found, tab)
     else if (!study.from) { trackStatus('Choose the language you’re learning to find subtitles', 'attention'); setupOpen(true) }
+    else if (!frame?.video && !page.youtubeId) { $('track-title').textContent = 'No video here'; trackStatus('Read this page to tap its words', 'idle') }
     else trackStatus(`No ${study.from} subtitles yet · add some with Subtitles`, 'idle')
   }
 

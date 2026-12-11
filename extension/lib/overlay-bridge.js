@@ -48,9 +48,9 @@ export async function videoFrame(tabId) {
     .sort((a, b) => Number(b.result.video.playing) - Number(a.result.video.playing) || b.result.video.area - a.result.video.area)
   const top = results.find(result => result.frameId === 0)?.result
   if (withVideo.length && (withVideo[0].frameId === 0 || !top?.video || withVideo[0].result.video.playing || withVideo[0].result.video.area > top.video.area)) {
-    return { frameId: withVideo[0].frameId }
+    return { frameId: withVideo[0].frameId, video: true }
   }
-  if (top?.video) return { frameId: 0 }
+  if (top?.video) return { frameId: 0, video: true }
   // No video Kelma can see: a player in another site's frame needs access to that site.
   const blocked = []
   for (const frame of (top?.frames || []).sort((a, b) => b.area - a.area)) {
