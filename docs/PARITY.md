@@ -48,8 +48,8 @@ noted).
 
 | Feature | State |
 | --- | --- |
-| The page's media (and what its players load) listed; Save to the Kelma library | To do |
-| How much of a YouTube video the learner would understand | To do |
+| The page's media (and what its players load) listed; Save to the Kelma library (kelma.tech's import page) | Done (the import page should take the extension's session, as its Study page does) |
+| How much of a video the learner understands (its words they know), with the change since the first time | Done |
 | The Kelma assistant beside the page (Assistant tab), with screenshot consent; Ask the assistant about a word | Done (kelma.tech's assistant page should take the extension's session as its Study page does) |
 
 ## Kelma's website

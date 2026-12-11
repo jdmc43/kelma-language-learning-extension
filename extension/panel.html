@@ -465,9 +465,24 @@
         </label>
       </section>
 
+      <section id="library-save" class="option-group" hidden>
+        <h3>Save to your Kelma library</h3>
+        <div id="library-list" class="options"></div>
+        <p id="library-note" class="fine" hidden></p>
+      </section>
+
       <p id="make-unavailable" class="fine" hidden></p>
       <p id="subtitles-dialog-error" class="message error" role="alert" hidden></p>
     </div>
+  </dialog>
+
+  <!-- Saving to the library: kelma.tech's import page, with the media chosen here. -->
+  <dialog id="import-dialog" class="sheet import" aria-labelledby="import-title">
+    <header class="sheet-head">
+      <div><h2 id="import-title">Save to your library</h2><p id="import-page" class="fine"></p></div>
+      <form method="dialog"><button class="icon-button" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button></form>
+    </header>
+    <iframe id="import-frame" title="Save to your Kelma library"></iframe>
   </dialog>
 
   <dialog id="confirm-dialog" class="alert" aria-labelledby="confirm-title" aria-describedby="confirm-detail">

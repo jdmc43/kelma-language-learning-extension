@@ -75,6 +75,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   // its subtitles are written in it (dialect mode), as kelma.tech keeps them.
   let videoDialect = { name: '', mode: false, sourceKey: '' }
   let lastPlayer = null // the video's time, as the line last reported it
+  // How much of the video the learner understands: the share of its words
+  // (counted each time) they know (young, mature, ignored), as kelma.tech's meter.
+  let comprehension = { pct: null, first: null }
+  let comprehensionTimer = 0
   let streaksOn = true // Kelma account: new-lemma dots show only while streaks are on
   let lemmaMarks = new Map() // word key -> { lemma, added }, from Kelma, for the new-lemma dots
   let lemmaTimer = 0
@@ -407,9 +411,44 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     return out
   }
 
+  const KNOWN = new Set(['young', 'mature', 'ignore'])
+  function measure(states) {
+    if (!track) return null
+    let total = 0
+    let known = 0
+    for (const keys of track.cueKeys) {
+      for (const key of keys) {
+        if (!/\p{L}/u.test(key)) continue
+        total++
+        if (KNOWN.has(states[key])) known++
+      }
+    }
+    return total ? Math.round((known / total) * 100) : null
+  }
+  const comprehensionText = () => (comprehension.pct === null ? '' : ` · you know ${comprehension.pct}% of the words${
+    comprehension.first !== null && comprehension.pct > comprehension.first ? ` (+${comprehension.pct - comprehension.first})` : ''}`)
+  // Kelma accounts: kept per video, so the change since the first time shows.
+  function recordComprehension() {
+    clearTimeout(comprehensionTimer)
+    const key = videoDialect.sourceKey || page?.sourceKey
+    if (!kelma || !key || comprehension.pct === null) return
+    comprehensionTimer = setTimeout(() => {
+      void kelma.recordComprehension(key, comprehension.pct, study.from).then(result => {
+        if (Number.isFinite(result?.record?.first)) comprehension.first = result.record.first
+        if (overlay.connected) live()
+      }, () => {})
+    }, 4000)
+  }
+
   function repaintStates() {
     repaintReader()
     const states = trackStates()
+    const pct = measure(states)
+    if (pct !== comprehension.pct) {
+      comprehension.pct = pct
+      if (overlay.connected) live()
+      recordComprehension()
+    }
     const dotted = dottedWords(states)
     const phrases = trackPhrases()
     overlay.states(states, [...dotted], phrases)
@@ -949,7 +988,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   })
 
   // ---- The line on the video -------------------------------------------------------------------
-  const live = () => trackStatus(`On the video · ${lines()}`, 'live')
+  const live = () => trackStatus(`On the video · ${lines()}${comprehensionText()}`, 'live')
   const overlay = createOverlayBridge({
     onMessage(message) {
       if (message.type === 'cue') setPlaying(Number.isInteger(message.index) && track?.cues[message.index] ? message.index : -1)
@@ -1045,6 +1084,14 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     romanTrouble = false
     lemmaMarks = lemmas instanceof Map ? lemmas : new Map()
     track.lemmas = lemmaMarks
+    comprehension = { pct: null, first: null }
+    const sourceKey = videoDialect.sourceKey || page?.sourceKey
+    if (kelma && sourceKey) {
+      void kelma.videoComprehension(sourceKey).then(record => {
+        if (Number.isFinite(record?.first)) comprehension.first = record.first
+        if (overlay.connected) live()
+      }, () => {})
+    }
     translator.reset(cues)
     translationAhead = { start: -1, end: -1 }
     translationTrouble = false

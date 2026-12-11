@@ -483,6 +483,11 @@ dialog::backdrop { background: rgb(9 16 13 / 45%); }
 .sheet-head h2 { font-size: 17px; }
 .sheet-head p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-head form { margin: -4px -6px 0 0; }
+.import { height: 90dvh; display: none; flex-direction: column; overflow: hidden; }
+.import[open] { display: flex; }
+.import iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+.option:disabled { cursor: default; opacity: .6; }
+.option:disabled:hover { border-color: var(--line); background: var(--surface); }
 .sheet-body { display: grid; gap: 22px; padding: 6px var(--gutter) 22px; }
 .option-group { display: grid; gap: 10px; }
 .switch-row {
