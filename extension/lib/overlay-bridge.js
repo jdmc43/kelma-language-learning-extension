@@ -49,7 +49,7 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     await api.scripting.executeScript({ target, files: ['scene-buffer.js', 'subtitle-overlay.js'] })
   }
 
-  async function show(cues, tab, { states = {}, roman } = {}) {
+  async function show(cues, tab, { states = {}, lemmas = [], roman } = {}) {
     hide()
     const attempt = generation
     if (!tab) [tab] = await api.tabs.query({ active: true, currentWindow: true })
@@ -88,7 +88,7 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
       tabId = undefined
       onDisconnect()
     })
-    current.postMessage({ type: 'track', cues, position, states, roman })
+    current.postMessage({ type: 'track', cues, position, states, lemmas, roman })
     return true
   }
 
@@ -108,7 +108,8 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     show,
     hide,
     scene,
-    states: states => post({ type: 'states', states }),
+    // The words' learning states, and the words that would be a new lemma.
+    states: (states, lemmas = []) => post({ type: 'states', states, lemmas }),
     // Romanization: a new mode ('off' | 'both' | 'romanized') and/or more words.
     roman: ({ mode, map }) => post({ type: 'roman', mode, map }),
     visible: visible => post({ type: 'visible', visible }),
