@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Kelma Language Learning Extension",
   "version": "2.0.0",
-  "description": "Study any video with Kelma: subtitles you can tap, word meanings, and cards that sync to your KelmaSync server.",
+  "description": "Learn languages from videos and pages: tap words in subtitles, see meanings and romanization, make cards that sync to Kelma Review.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
