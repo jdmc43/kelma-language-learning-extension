@@ -112,6 +112,8 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     states: (states, lemmas = []) => post({ type: 'states', states, lemmas }),
     // Playback options (auto-pause, pause on tap, speed, timing, translation line).
     options: options => post({ type: 'options', options }),
+    // The inspector inside the page in fullscreen (null: none).
+    inspector: view => post({ type: 'inspector', view }),
     // Translations of lines (cue index -> text), as they arrive.
     translations: map => post({ type: 'translations', map }),
     // Romanization: a new mode ('off' | 'both' | 'romanized') and/or more words.

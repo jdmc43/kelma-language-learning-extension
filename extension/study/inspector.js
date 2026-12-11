@@ -5,14 +5,37 @@ const $ = id => document.getElementById(id)
 
 // The word inspector: a word or phrase from the video or the transcript, its
 // meaning and learning state, and Make card.
-export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard }) {
+export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {} }) {
   let current = null // { text, context, cueIndex }
   let sequence = 0
   let audio = null
 
+  // What the inspector shows, for the one inside the page in fullscreen.
+  function snapshot() {
+    if (!current) return null
+    return {
+      text: current.text,
+      romanized: $('inspector-romanized').hidden ? '' : $('inspector-romanized').textContent,
+      meaning: $('inspector-meaning').value.trim(),
+      suggestions: [...$('inspector-suggestions').querySelectorAll('button')].map(chip => chip.textContent),
+      note: $('inspector-suggestions').querySelector('.hint')?.textContent || '',
+      state: words().list.stateOf(current.text) || '',
+      speak: !$('inspector-speak').hidden,
+      status: $('inspector-status').textContent,
+      error: $('inspector-error').hidden ? '' : $('inspector-error').textContent
+    }
+  }
+  let changeQueued = false
+  const changed = () => {
+    if (changeQueued) return
+    changeQueued = true
+    queueMicrotask(() => { changeQueued = false; onChange(snapshot()) })
+  }
+
   const error = message => {
     $('inspector-error').textContent = message
     $('inspector-error').hidden = !message
+    changed()
   }
 
   function renderStates() {
@@ -23,6 +46,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       button.title = STATE_LABELS[button.dataset.state]
     }
     $('state-clear').hidden = !state
+    changed()
   }
 
   function renderLine() {
@@ -71,6 +95,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       span.textContent = note
       chips.append(span)
     }
+    changed()
   }
 
   // How the word sounds in Latin letters (words in another script).
@@ -78,6 +103,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     const value = current ? romanOf(current.text) : ''
     $('inspector-romanized').textContent = value
     $('inspector-romanized').hidden = !value
+    changed()
   }
 
   async function saveMeaning() {
@@ -92,6 +118,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       label.textContent = value ? 'Saved' : 'Removed'
       setTimeout(() => { if (label.textContent !== 'Saving…') label.textContent = '' }, 2200)
       for (const chip of $('inspector-suggestions').querySelectorAll('button')) chip.setAttribute('aria-pressed', String(chip.textContent === value))
+      changed()
     } catch (err) {
       label.textContent = ''
       error(err.message || 'Could not save the meaning.')
@@ -205,8 +232,19 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     })
   })
 
+  // The inspector inside the page (fullscreen) acts through these.
+  function act(action, value) {
+    if (!current) return
+    if (action === 'state') void setState(value || null)
+    else if (action === 'meaning' && typeof value === 'string') { $('inspector-meaning').value = value.slice(0, 500); void saveMeaning() }
+    else if (action === 'speak') void speak()
+    else if (action === 'make-card') $('make-card').click()
+  }
+
   return {
     open,
+    act,
+    snapshot,
     refreshRoman: renderRoman,
     refresh() { if (current) { renderStates(); $('inspector-meaning').value = words().list.entry(words().list.headOf(current.text))?.meaning || '' } },
     clear() {
@@ -215,8 +253,9 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       audio?.pause()
       $('inspector').hidden = true
       $('inspector-empty').hidden = false
+      changed()
     },
-    status: text => { $('inspector-status').textContent = text },
+    status: text => { $('inspector-status').textContent = text; changed() },
     error
   }
 }
