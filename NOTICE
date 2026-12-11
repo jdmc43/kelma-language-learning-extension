@@ -5,6 +5,9 @@ This product includes third-party software and fonts:
 
 - pdf.js (Mozilla), Apache License 2.0 — extension/vendor/pdfjs (see its
   LICENSE and VERSION.md).
+- Transformers.js (Hugging Face), Apache License 2.0, with ONNX Runtime Web
+  (Microsoft), MIT License — extension/vendor/transformers (see its LICENSE and
+  VERSION.md). Whisper model weights are downloaded on first use.
 - Plus Jakarta Sans (Tokotype), SIL Open Font License 1.1 — extension/fonts
   (see OFL.txt).
 - Heroicons (Tailwind Labs), MIT License — the icons in extension/panel.html.

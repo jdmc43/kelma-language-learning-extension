@@ -185,6 +185,8 @@
     let translations = {} // cue index -> its translation
     let readings = {} // word -> reading aid parts ({ t, r } furigana, { t, tone })
     let autoPausedAt = -1 // the line auto-pause last stopped at
+    let partial = null // live subtitles: the line still being heard { start, text }
+    let shownPartial = '' // …shown now (it can't be tapped until it's finished)
     let roman = { mode: 'off', map: {} } // romanization: 'off', 'both' (under each word) or 'romanized' (instead)
     let visible = true
     let frame
@@ -198,9 +200,130 @@
     const send = message => {
       try { port.postMessage(message) } catch { stop() }
     }
+    // ---- Live subtitles: the video's audio, to the panel's speech model ----
+    // 16 kHz mono, with the video's time; nothing leaves the learner's computer.
+    // Only while asked and while the video plays.
+    const AUDIO_RATE = 16000
+    let listening = null
+    let wantListening = false
+    function toBase64(samples) {
+      const pcm = new Int16Array(samples.length)
+      for (let i = 0; i < samples.length; i++) pcm[i] = Math.max(-1, Math.min(1, samples[i])) * 0x7fff
+      const bytes = new Uint8Array(pcm.buffer)
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      return btoa(binary)
+    }
+    function startListening() {
+      stopListening()
+      wantListening = true
+      if (!ensureVideo()) return // it comes later: follow() starts listening then
+      const element = video
+      let stream
+      const firefox = typeof element.captureStream !== 'function' && typeof element.mozCaptureStream === 'function'
+      try {
+        stream = firefox ? element.mozCaptureStream() : element.captureStream()
+      } catch {
+        send({ type: 'listen-error', code: 'blocked', message: 'This video’s audio comes from another site, so the browser won’t let Kelma hear it.' })
+        return
+      }
+      const context = new AudioContext()
+      const ratio = context.sampleRate / AUDIO_RATE
+      let pending = new Float32Array(0)
+      let out = []
+      let outCount = 0
+      let quietSince = 0
+      let warned = false
+      const processor = context.createScriptProcessor(4096, 1, 1)
+      processor.channelCountMode = 'explicit'
+      processor.channelCount = 1
+      const mute = context.createGain()
+      mute.gain.value = 0
+      let source = null
+      let sourceTrack = null
+      // The stream's audio track changes when playback starts (and with the
+      // player's own tracks): the line always listens to the current one.
+      const connectAudio = () => {
+        const track = stream.getAudioTracks().find(item => item.readyState === 'live')
+        if (!track || track === sourceTrack) return
+        try { source?.disconnect() } catch {}
+        sourceTrack = track
+        source = context.createMediaStreamSource(new MediaStream([track]))
+        source.connect(processor)
+        // Firefox moves the captured audio out of the element: it plays from here.
+        if (firefox) source.connect(context.destination)
+      }
+      processor.onaudioprocess = event => {
+        if (element.paused || element.seeking) return
+        const input = event.inputBuffer.getChannelData(0)
+        const joined = new Float32Array(pending.length + input.length)
+        joined.set(pending)
+        joined.set(input, pending.length)
+        const count = Math.floor(joined.length / ratio)
+        const samples = new Float32Array(count)
+        let peak = 0
+        for (let i = 0; i < count; i++) {
+          const from = Math.floor(i * ratio)
+          const to = Math.max(from + 1, Math.floor((i + 1) * ratio))
+          let sum = 0
+          for (let at = from; at < to; at++) sum += joined[at]
+          samples[i] = sum / (to - from)
+          peak = Math.max(peak, Math.abs(samples[i]))
+        }
+        pending = joined.slice(Math.floor(count * ratio))
+        // Only zeros while the video plays: the browser is holding the audio back.
+        if (peak === 0 && !element.muted) {
+          quietSince ||= Date.now()
+          if (!warned && Date.now() - quietSince > 5000) {
+            warned = true
+            send({ type: 'listen-error', code: 'silent', message: 'Kelma hears only silence from this video. Its audio may come from another site, which the browser keeps private.' })
+          }
+        } else quietSince = 0
+        out.push(samples)
+        outCount += samples.length
+        if (outCount >= AUDIO_RATE / 4) {
+          const chunk = new Float32Array(outCount)
+          let offset = 0
+          for (const part of out) { chunk.set(part, offset); offset += part.length }
+          out = []
+          outCount = 0
+          send({ type: 'audio', end: element.currentTime - options.offset, data: toBase64(chunk) })
+        }
+      }
+      processor.connect(mute)
+      mute.connect(context.destination)
+      connectAudio()
+      // Players add the audio track a moment later (MSE).
+      stream.addEventListener?.('addtrack', connectAudio)
+      const onSeeked = () => { pending = new Float32Array(0); out = []; outCount = 0; send({ type: 'audio-reset', time: element.currentTime - options.offset }) }
+      const onPlay = () => { if (context.state === 'suspended') void context.resume() }
+      element.addEventListener('seeked', onSeeked)
+      element.addEventListener('play', onPlay)
+      if (context.state === 'suspended') void context.resume()
+      listening = {
+        element,
+        stop: () => {
+          element.removeEventListener('seeked', onSeeked)
+          element.removeEventListener('play', onPlay)
+          stream.removeEventListener?.('addtrack', connectAudio)
+          try { source?.disconnect(); processor.disconnect(); mute.disconnect() } catch {}
+          void context.close().catch(() => {})
+          // Firefox: the element plays its own audio again once nothing captures it.
+          for (const track of stream.getTracks()) track.stop()
+        }
+      }
+      send({ type: 'listening', rate: AUDIO_RATE })
+    }
+    function stopListening({ keepWanted = false } = {}) {
+      listening?.stop()
+      listening = null
+      if (!keepWanted) wantListening = false
+    }
+
     function stop() {
       if (stopped) return
       stopped = true
+      stopListening()
       cancelAnimationFrame(frame)
       document.removeEventListener('fullscreenchange', onFullscreen)
       host.remove()
@@ -213,7 +336,7 @@
 
     function place() {
       const full = document.fullscreenElement
-      if (!visible || !video || index < 0 || full === video || (full && !full.contains(video))) { box.hidden = true; return }
+      if (!visible || !video || (index < 0 && !shownPartial) || full === video || (full && !full.contains(video))) { box.hidden = true; return }
       const rect = pictureRect(video)
       box.hidden = rect.width < 80 || rect.height < 60 || rect.bottom <= 0 || rect.top >= innerHeight
       if (box.hidden) return
@@ -400,11 +523,12 @@
       for (const word of line.querySelectorAll('.w')) decorate(word)
     }
 
-    function render(i) {
+    function render(i, heard = '') {
       index = i
+      shownPartial = i < 0 ? heard : ''
       lastTapped = null
       selecting = null
-      const text = cues[i]?.text || ''
+      const text = cues[i]?.text || shownPartial
       const nodes = []
       let cursor = 0
       let wordIndex = 0
@@ -489,6 +613,8 @@
         if (pageKey() !== originalPage) { stop(); return }
         lastVideoCheck = time
         ensureVideo()
+        // Another video took over (or the first one appeared): listen to it.
+        if (wantListening && video && listening?.element !== video) startListening()
         report()
       }
       const at = video ? video.currentTime - options.offset : 0
@@ -499,7 +625,9 @@
       }
       if (autoPausedAt >= 0 && cues[autoPausedAt] && at < cues[autoPausedAt].end - 0.3) autoPausedAt = -1
       const current = video ? cueAt(cues, prefixEnd, at) : -1
-      if (current !== index && !(video?.paused && autoPausedAt === index && current === -1)) render(current)
+      // Live subtitles: between finished lines, the one still being heard.
+      const heard = current === -1 && partial && at >= partial.start - 0.3 ? partial.text : ''
+      if ((current !== index && !(video?.paused && autoPausedAt === index && current === -1)) || heard !== shownPartial) render(current, heard)
       place()
       if (!stopped) frame = requestAnimationFrame(follow)
     }
@@ -648,6 +776,18 @@
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
         phrases = message.phrases || {}
         paintStates()
+      } else if (message?.type === 'listen') {
+        if (message.on) startListening()
+        else stopListening()
+      } else if (message?.type === 'append' && Array.isArray(message.cues)) {
+        // Live subtitles: finished lines.
+        cues = [...cues, ...message.cues].sort((a, b) => a.start - b.start)
+        let end = -Infinity
+        prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
+        partial = null
+        render(-1)
+      } else if (message?.type === 'partial') {
+        partial = message.cue && Number.isFinite(message.cue.start) ? message.cue : null
       } else if (message?.type === 'inspector') {
         inspected = message.view || null
         renderPop()

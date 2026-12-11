@@ -43,6 +43,10 @@ export function createLineTranslator({ source, onUpdate }) {
       asked.clear()
       pausedUntil = 0
     },
+    /** More lines at the end (live subtitles): what's known stays. */
+    extend(cues = []) {
+      texts = cues.map(cue => String(cue.text || '').replace(/\s+/g, ' ').trim())
+    },
     get: index => known.get(index) || '',
     all: () => Object.fromEntries(known),
     /** Translations from a matched track (all at once). */

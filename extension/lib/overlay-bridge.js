@@ -168,6 +168,10 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     states: (states, lemmas = [], phrases = {}) => post({ type: 'states', states, lemmas, phrases }),
     // Playback options (auto-pause, pause on tap, speed, timing, translation line).
     options: options => post({ type: 'options', options }),
+    // Live subtitles: hear the video (or stop), finished lines, the line being heard.
+    listen: on => post({ type: 'listen', on }),
+    append: cues => post({ type: 'append', cues }),
+    partial: cue => post({ type: 'partial', cue }),
     // The inspector inside the page in fullscreen (null: none).
     inspector: view => post({ type: 'inspector', view }),
     // Reading aids for words (text -> parts), as they arrive.
