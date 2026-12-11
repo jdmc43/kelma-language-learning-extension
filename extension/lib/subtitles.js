@@ -89,10 +89,83 @@ export function parseTtml(text) {
   return cues.sort((a, b) => a.start - b.start)
 }
 
-/** 'vtt' | 'srt' | 'ttml' | null for text that looks like a subtitle file. */
+/**
+ * ASS / SSA (anime fansubs): the [Events] Dialogue lines, without their styling
+ * ({\i1}, {\pos(…)}), \N as a line break; drawings are dropped.
+ */
+export function parseAss(text) {
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/)
+  const assTime = value => {
+    const m = /^(\d+):(\d{2}):(\d{2})[.:](\d{1,3})$/.exec(String(value || '').trim())
+    return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + Number(`0.${m[4]}`) : NaN
+  }
+  let fields = ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text']
+  let inEvents = false
+  const cues = []
+  const seen = new Set()
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (/^\[.*\]$/.test(line)) { inEvents = /^\[events\]$/i.test(line); continue }
+    if (!inEvents) continue
+    if (/^format\s*:/i.test(line)) { fields = line.slice(line.indexOf(':') + 1).split(',').map(field => field.trim().toLowerCase()); continue }
+    if (!/^dialogue\s*:/i.test(line)) continue
+    const values = line.slice(line.indexOf(':') + 1).split(',')
+    const textAt = fields.indexOf('text')
+    const parts = [...values.slice(0, textAt), values.slice(textAt).join(',')]
+    const value = name => String(parts[fields.indexOf(name)] ?? '').trim()
+    if (/\{[^}]*\\p[1-9]/.test(value('text'))) continue // a drawing, not words
+    const start = assTime(value('start'))
+    const end = assTime(value('end'))
+    const body = value('text').replace(/\{[^}]*\}/g, '').replace(/\\[Nn]/g, '\n').replace(/\\h/g, ' ')
+      .split('\n').map(part => part.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
+    const key = `${start}|${end}|${body}`
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || !body || seen.has(key)) continue
+    seen.add(key)
+    cues.push({ start, end, text: body })
+  }
+  return cues.sort((a, b) => a.start - b.start)
+}
+
+/** SBV (YouTube's older caption files): "0:00:01.000,0:00:03.000" then the text. */
+export function parseSbv(text) {
+  const time = value => {
+    const m = /^(\d+):(\d{2}):(\d{2})\.(\d{3})$/.exec(value.trim())
+    return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000 : NaN
+  }
+  const cues = []
+  for (const block of String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
+    const [timing, ...rest] = block.trim().split('\n')
+    const [a, b] = String(timing || '').split(',')
+    const start = time(a || '')
+    const end = time(b || '')
+    const body = plainText(rest.join('\n'))
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start && body) cues.push({ start, end, text: body })
+  }
+  return cues.sort((x, y) => x.start - y.start)
+}
+
+/**
+ * The lines without the notes for the hard of hearing: [music], (laughs), ♪.
+ * Lines left empty go.
+ */
+export function stripSoundNotes(cues) {
+  const out = []
+  for (const cue of cues || []) {
+    const text = String(cue.text || '')
+      .replace(/\[[^\]\n]*\]|\([^)\n]*\)|（[^）\n]*）|［[^］\n]*］/g, ' ')
+      .replace(/[♪♫♩♬]+/g, ' ')
+      .split('\n').map(part => part.replace(/\s+/g, ' ').replace(/^\s*[-–—]\s*$/, '').trim()).filter(Boolean).join('\n')
+    if (text) out.push({ ...cue, text })
+  }
+  return out
+}
+
+/** 'vtt' | 'srt' | 'ttml' | 'ass' | 'sbv' | null for text that looks like a subtitle file. */
 export function subtitleFormat(text) {
   const head = String(text || '').replace(/^\uFEFF/, '').trimStart().slice(0, 400)
   if (/^WEBVTT\b/.test(head)) return 'vtt'
+  if (/^\[script info\]/i.test(head) || /^dialogue\s*:/im.test(String(text).slice(0, 20_000))) return 'ass'
+  if (/^\d+:\d{2}:\d{2}\.\d{3},\d+:\d{2}:\d{2}\.\d{3}\s*\n/.test(head)) return 'sbv'
   if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<tt\b/.test(head) || (/^<\?xml/.test(head) && /<tt\b/.test(String(text).slice(0, 4000)))) return 'ttml'
   if (/^\d+\s*\r?\n\s*(?:\d+:)?\d{1,2}:\d{2}[,.]\d{1,3}\s*-->/.test(head)) return 'srt'
   return null
@@ -101,7 +174,10 @@ export function subtitleFormat(text) {
 /** The cues of a subtitle file in any of the formats ([] when it isn't one). */
 export function parseAnySubtitles(text) {
   const format = subtitleFormat(text)
-  return format === 'ttml' ? parseTtml(text) : format ? parseSubtitles(String(text)) : []
+  if (format === 'ttml') return parseTtml(text)
+  if (format === 'ass') return parseAss(text)
+  if (format === 'sbv') return parseSbv(text)
+  return format ? parseSubtitles(String(text)) : []
 }
 
 /** The pieces of an HLS subtitle playlist (Disney+), as addresses; null when it isn't one. */

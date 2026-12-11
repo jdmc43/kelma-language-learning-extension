@@ -31,3 +31,45 @@ test('an HLS subtitle playlist (Disney+): its pieces, joined without repeats', (
   const a = { start: 5, end: 7, text: 'Hallo' }
   assert.deepEqual(joinCues([[{ start: 8, end: 9, text: 'Tschüss' }, a], [{ ...a }]]), [a, { start: 8, end: 9, text: 'Tschüss' }])
 })
+
+test('ASS / SSA: dialogue lines without styling, drawings dropped; SBV', async () => {
+  const { parseAnySubtitles, subtitleFormat } = await import('../extension/lib/subtitles.js')
+  const ass = `[Script Info]
+Title: Folge 1
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize
+Style: Default,Arial,20
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\i1}Das Haus{\\i0} ist groß,\\Nsehr groß.
+Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\i1}Das Haus{\\i0} ist groß,\\Nsehr groß.
+Dialogue: 0,0:00:04.00,0:00:05.00,Sign,,0,0,0,,{\\p1}m 0 0 l 100 0 100 100{\\p0}
+Comment: 0,0:00:06.00,0:00:07.00,Default,,0,0,0,,not shown
+Dialogue: 0,0:00:08.00,0:00:09.25,Default,,0,0,0,,Ende\\hgut`
+  assert.equal(subtitleFormat(ass), 'ass')
+  assert.deepEqual(parseAnySubtitles(ass), [
+    { start: 1.5, end: 3, text: 'Das Haus ist groß,\nsehr groß.' },
+    { start: 8, end: 9.25, text: 'Ende gut' }
+  ])
+  const sbv = '0:00:01.000,0:00:02.500\nHallo\n\n0:00:03.000,0:00:04.000\nWelt'
+  assert.equal(subtitleFormat(sbv), 'sbv')
+  assert.deepEqual(parseAnySubtitles(sbv).map(cue => cue.text), ['Hallo', 'Welt'])
+})
+
+test('notes for the hard of hearing go, and lines left empty with them', async () => {
+  const { stripSoundNotes } = await import('../extension/lib/subtitles.js')
+  assert.deepEqual(stripSoundNotes([
+    { start: 0, end: 1, text: '[Musik]' },
+    { start: 1, end: 2, text: '(lacht) Das ist gut.' },
+    { start: 2, end: 3, text: '♪ La la la ♪' },
+    { start: 3, end: 4, text: '- [Tür knallt]\n- Wer ist da?' },
+    { start: 4, end: 5, text: '（男）行こう' }
+  ]), [
+    { start: 1, end: 2, text: 'Das ist gut.' },
+    { start: 2, end: 3, text: 'La la la' },
+    { start: 3, end: 4, text: '- Wer ist da?' },
+    { start: 4, end: 5, text: '行こう' }
+  ])
+})

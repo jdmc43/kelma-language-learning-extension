@@ -3,7 +3,7 @@ import { generateKelmaSubtitles } from '../lib/kelma-subtitles.js'
 import { requestSiteAccess } from '../lib/overlay-bridge.js'
 import { scanPage, summarize } from '../lib/detect.js'
 import { languageCode, languageName } from '../lib/languages.js'
-import { cuesToSrt, parseSubtitles } from '../lib/subtitles.js'
+import { cuesToSrt, parseAnySubtitles, parseSubtitles } from '../lib/subtitles.js'
 
 const api = globalThis.browser ?? globalThis.chrome
 
@@ -47,15 +47,16 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
   function render(busy) {
     const { kelma, page, study } = state()
     const canMake = Boolean(kelma && page?.youtubeId)
+    $('play-file-note').hidden = Boolean(page?.local)
     $('subtitle-make').hidden = !canMake
     $('dialect-field').hidden = languageCode(study.from) !== 'ar' || sheet().querySelector('input[name="subtitle-method"]:checked').value !== 'speech'
     $('generate-subtitles').hidden = Boolean(job)
     $('generate-subtitles').disabled = busy
     $('generate-progress').hidden = !job
-    $('make-unavailable').hidden = !(kelma && page && !page.youtubeId)
+    $('make-unavailable').hidden = !(kelma && page && !page.youtubeId && !page.local)
     $('make-unavailable').textContent = 'Kelma can make subtitles for YouTube videos.'
     $('subtitle-file').disabled = busy
-    $('upload-note').textContent = kelma ? 'or drop it here · saved with this video in your library' : 'or drop it here'
+    $('upload-note').textContent = `SRT, VTT, ASS, TTML · or drop it here or on the video${kelma && !page?.local ? ' · saved with this video in your library' : ''}`
     for (const button of $('subtitle-found-list').querySelectorAll('button')) button.disabled = busy
   }
 
@@ -73,7 +74,7 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     list.replaceChildren()
     $('subtitle-found').hidden = true
     const { kelma, page, study } = state()
-    if (!tab || !page) return
+    if (!tab || !page || page.local) return
     const choices = []
     const code = languageCode(study.from)
     if (kelma && page.youtubeId && code) {
@@ -126,8 +127,8 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     const box = $('library-list')
     box.replaceChildren()
     $('library-save').hidden = true
-    const { kelma } = state()
-    if (!kelma || !tab?.id) return
+    const { kelma, page } = state()
+    if (!kelma || !tab?.id || page?.local) return
     const results = await api.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: scanPage }).catch(() => [])
     const found = summarize(results.map(result => result?.result).filter(Boolean), { tabUrl: tab.url, tabTitle: tab.title })
     const items = found.candidates.slice(0, 6)
@@ -178,22 +179,22 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
 
   // Kelma accounts: the video goes into the library with its subtitles.
   async function saveWithVideo(cues, signal) {
-    const { kelma, kelmaToken, tab } = state()
-    if (!kelma) return
+    const { kelma, kelmaToken, tab, page } = state()
+    if (!kelma || page?.local) return
     const source = libraryLink(tab)
     await saveLibrarySubtitles({ token: kelmaToken, source, srtText: cuesToSrt(cues), signal })
   }
 
   async function upload(file) {
     if (!file) return
-    if (!/\.(srt|vtt)$/i.test(file.name)) throw new Error('Choose an .srt or .vtt subtitle file.')
-    if (file.size > 2 * 1024 * 1024) throw new Error('That file is over 2 MB. Is it a subtitle file?')
-    const cues = parseSubtitles(await file.text()).slice(0, 10_000)
+    if (!/\.(srt|vtt|ass|ssa|ttml|dfxp|xml|sbv)$/i.test(file.name)) throw new Error('Choose a subtitle file (SRT, VTT, ASS, TTML).')
+    if (file.size > 4 * 1024 * 1024) throw new Error('That file is over 4 MB. Is it a subtitle file?')
+    const cues = parseAnySubtitles(await file.text()).slice(0, 10_000)
     if (!cues.length) throw new Error('No subtitle lines were found in that file.')
     const { tab } = state()
     await saveWithVideo(cues)
-    await setTrack({ cues, title: `${file.name.replace(/\.(srt|vtt)$/i, '')} · uploaded` }, tab)
-    status(state().kelma ? 'Saved with the video in your Kelma library.' : 'Subtitles loaded for this tab.')
+    await setTrack({ cues, title: `${file.name.replace(/\.[a-z]+$/i, '')} · uploaded` }, tab)
+    status(state().kelma && !state().page?.local ? 'Saved with the video in your Kelma library.' : 'Subtitles loaded for this tab.')
   }
 
   async function make() {
@@ -254,6 +255,7 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
   return {
     open,
     render,
+    upload,
     close: () => { if (sheet().open) sheet().close() },
     cancel: () => job?.abort()
   }

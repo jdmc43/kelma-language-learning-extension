@@ -3,9 +3,9 @@ import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, dialectsOf, languageCode, languageName } from '../lib/languages.js'
 import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
 import { createLiveEngine, liveQuality, whisperLanguage } from '../lib/live-subtitles.js'
-import { SiteAccessError, createOverlayBridge, hasSiteAccess, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
+import { SiteAccessError, createOverlayBridge, hasSiteAccess, isPlayerPage, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
-import { pageSource, pdfAddress, pickPageTrack, readPageSubtitles, readStreamingTracks, readYouTubeLanguages } from '../lib/page-subtitles.js'
+import { pageSource, pdfAddress, pickPageTrack, playerSource, readPageSubtitles, readStreamingTracks, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
 import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
@@ -15,7 +15,7 @@ import { syncDecks } from '../lib/sync-client.js'
 import { romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
 import { createStudyTimer } from '../lib/study-timer.js'
-import { clock, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, subtitlePlaylistPieces } from '../lib/subtitles.js'
+import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
 import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
@@ -33,7 +33,6 @@ const TEXT_MODEL = 'lle.openRouterTextModel'
 const ORIGINS = { youtube: 'YouTube captions', speech: 'from the speech', picture: 'from the picture', page: 'from the page', file: 'uploaded', edited: 'your edits', saved: 'saved' }
 const TABS = ['inspector', 'cards', 'transcript', 'assistant']
 const PLAYBACK = 'lle.playback'
-const RATES = [0.5, 0.75, 0.9, 1, 1.25, 1.5]
 const OFFSET_STEP = 0.25
 
 async function account() {
@@ -67,7 +66,13 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let textModel = '' // the OpenRouter model for meanings and romanization
   // Playback options, kept in this browser: pause at each line's end, pause on a
   // tap, speed, the translation line. The timing (offset) is kept per video.
-  let playback = { autoPause: false, pauseOnTap: true, rate: 1, translation: false, readingAids: false }
+  // Playback and look on the video (kept in this browser), asbplayer's modes too.
+  const PLAYBACK_DEFAULTS = {
+    autoPause: false, pauseAt: 'end', pauseOnTap: true, rate: 1, translation: false, readingAids: false,
+    condensed: false, fastForward: false, repeat: 0, lastRepeat: 1, show: 'always', blur: false, size: 1, background: 0.74, place: 'bottom', shortcuts: true,
+    hoverPause: false, hideNotes: false
+  }
+  let playback = { ...PLAYBACK_DEFAULTS }
   // Reading aids (Kelma accounts): furigana (Japanese) or tone colours (Chinese), per word.
   const readings = new Map() // word -> parts, or null (none, or still asked), for readingsKind
   let readingsKind = ''
@@ -481,7 +486,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   function recordComprehension() {
     clearTimeout(comprehensionTimer)
     const key = videoDialect.sourceKey || page?.sourceKey
-    if (!kelma || !key || comprehension.pct === null) return
+    if (!kelma || !key || page?.local || comprehension.pct === null) return
     comprehensionTimer = setTimeout(() => {
       void kelma.recordComprehension(key, comprehension.pct, study.from).then(result => {
         if (Number.isFinite(result?.record?.first)) comprehension.first = result.record.first
@@ -527,7 +532,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   // ---- Dialect (Kelma accounts) ---------------------------------------------------------------------
   function renderDialect() {
     const options = dialectsOf(study.from)
-    $('dialect-setting').hidden = !kelma || !options.length || !page
+    $('dialect-setting').hidden = !kelma || !options.length || !page || Boolean(page.local)
     if ($('dialect-setting').hidden) return
     const select = $('video-dialect')
     if (select.dataset.language !== study.from) {
@@ -625,12 +630,33 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('reading-aids').setAttribute('aria-pressed', String(playback.readingAids))
     for (const id of ['auto-pause', 'translation-line']) $(id).hidden = !track
     $('playback-rate').closest('.pill').hidden = !track
-    $('read-page').hidden = !page || !session
+    $('read-page').hidden = !page || !session || Boolean(page.local)
     $('read-page').setAttribute('aria-pressed', String(reader.on && reader.tabId === tabId))
     $('auto-pause').setAttribute('aria-pressed', String(playback.autoPause))
     $('translation-line').setAttribute('aria-pressed', String(playback.translation))
-    $('playback-rate').value = String(playback.rate)
+    // Any speed (shortcuts go in tenths): the list has it.
+    const rates = $('playback-rate')
+    if (![...rates.options].some(option => Number(option.value) === playback.rate)) {
+      const option = new Option(`${playback.rate}×`, String(playback.rate))
+      const after = [...rates.options].find(item => Number(item.value) > playback.rate)
+      rates.insertBefore(option, after || null)
+    }
+    rates.value = String([...rates.options].find(option => Number(option.value) === playback.rate)?.value ?? playback.rate)
     $('pause-on-tap').checked = playback.pauseOnTap
+    const checkRadio = (name, value) => { for (const input of document.querySelectorAll(`input[name="${name}"]`)) input.checked = input.value === String(value) }
+    checkRadio('pause-at', playback.autoPause ? playback.pauseAt : 'off')
+    checkRadio('repeat', playback.repeat === 'always' ? 'always' : playback.repeat || 0)
+    checkRadio('size', playback.size)
+    checkRadio('background', playback.background)
+    checkRadio('place', playback.place)
+    checkRadio('show', playback.show)
+    $('condensed').checked = playback.condensed
+    $('fast-forward').checked = playback.fastForward
+    $('blur').checked = playback.blur
+    $('shortcuts').checked = playback.shortcuts
+    $('hover-pause').checked = playback.hoverPause
+    $('hide-notes').checked = playback.hideNotes
+    $('video-options').hidden = !track
     $('offset-value').textContent = offset === 0 ? 'In sync with the video'
       : `${Math.abs(offset).toFixed(2).replace(/0$/, '')} s ${offset > 0 ? 'later' : 'earlier'} than the video`
     $('offset-reset').hidden = offset === 0
@@ -642,6 +668,38 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderPlayback()
   }
   $('auto-pause').addEventListener('click', () => setPlayback({ autoPause: !playback.autoPause }))
+  $('video-options').addEventListener('click', () => { renderPlayback(); $('video-dialog').showModal() })
+  const onRadio = (name, apply) => {
+    for (const input of document.querySelectorAll(`input[name="${name}"]`)) input.addEventListener('change', () => { if (input.checked) apply(input.value) })
+  }
+  onRadio('pause-at', value => setPlayback(value === 'off' ? { autoPause: false } : { autoPause: true, pauseAt: value }))
+  onRadio('repeat', value => setPlayback({ repeat: value === 'always' ? 'always' : Number(value), ...(value !== '0' ? { lastRepeat: value === 'always' ? 'always' : Number(value) } : {}) }))
+  onRadio('size', value => setPlayback({ size: Number(value) }))
+  onRadio('background', value => setPlayback({ background: Number(value) }))
+  onRadio('place', value => setPlayback({ place: value }))
+  onRadio('show', value => setPlayback({ show: value }))
+  // Notes for the hard of hearing: the track again, with or without them.
+  $('hide-notes').addEventListener('change', event => {
+    setPlayback({ hideNotes: event.target.checked })
+    if (!track?.source || track.live || !tabId) return
+    void api.tabs.get(tabId).then(tab => setTrack(track.source, tab), () => {})
+  })
+  for (const [id, key] of [['condensed', 'condensed'], ['fast-forward', 'fastForward'], ['blur', 'blur'], ['shortcuts', 'shortcuts'], ['hover-pause', 'hoverPause']]) {
+    $(id).addEventListener('change', event => setPlayback({ [key]: event.target.checked }))
+  }
+
+  // From the keyboard on the video (as asbplayer's): modes, speed, timing.
+  function onShortcut({ action, value }) {
+    if (action === 'auto-pause') setPlayback({ autoPause: !playback.autoPause })
+    else if (action === 'condensed') setPlayback({ condensed: !playback.condensed })
+    else if (action === 'fast-forward') setPlayback({ fastForward: !playback.fastForward })
+    else if (action === 'repeat') setPlayback({ repeat: playback.repeat ? 0 : playback.lastRepeat || 1 })
+    if (!Number.isFinite(Number(value))) return
+    const round = (number, step) => Math.round(number / step) * step
+    if (action === 'rate-by') setPlayback({ rate: Math.max(0.25, Math.min(4, +round(playback.rate + Number(value), 0.05).toFixed(2))) })
+    else if (action === 'offset-by') shiftTiming(Math.max(-30, Math.min(30, +round(offset + Number(value), 0.05).toFixed(2))))
+    else if (action === 'offset') shiftTiming(Math.max(-30, Math.min(30, Number(value))))
+  }
   $('reading-aids').addEventListener('click', () => {
     readingsTrouble = false
     setPlayback({ readingAids: !playback.readingAids })
@@ -838,6 +896,13 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     render()
   }
+  // A subtitle file dropped on the video (subtitle-overlay.js): loaded as an upload.
+  api.runtime.onMessage.addListener((message, sender) => {
+    if (message?.type !== 'lle-dropped-subtitles' || sender.tab?.id !== tabId || typeof message.text !== 'string') return
+    const file = new File([message.text], String(message.name || 'subtitles.srt'))
+    void run(() => sheet.upload(file))
+  })
+
   // Kelma's PDF view is ready in the tab followed: reading starts there.
   api.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== 'lle-reader-ready' || sender.tab?.id !== tabId) return
@@ -887,7 +952,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     return `Listening${value.device === 'wasm' ? ' (on the processor: slower)' : ''}${behind}`
   }
   function renderLive() {
-    $('subtitle-live').hidden = !page || Boolean(page.viewer)
+    $('subtitle-live').hidden = !page || Boolean(page.viewer || page.local)
     $('live-expected').textContent = liveQuality(study.from, videoDialect.name).text
     $('live-toggle').textContent = liveState.on ? 'Stop live subtitles' : 'Start live subtitles'
     $('live-status').textContent = liveLabel()
@@ -927,7 +992,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   // account, else from the learner's own OpenRouter key; none without either.
   function romanSource() {
     if (kelma) {
-      const sourceKey = page?.sourceKey || ''
+      const sourceKey = page?.local ? '' : page?.sourceKey || ''
       return {
         words: (list, from) => kelma.romanizeWords(list, from, sourceKey),
         all: (list, from) => kelma.romanizeAll(list, from, sourceKey)
@@ -1012,10 +1077,23 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   $('roman-settings').addEventListener('click', () => { sheet.close(); openKeySettings() })
 
   // ---- Transcript ----------------------------------------------------------------------------
+  $('transcript-copy').addEventListener('click', () => {
+    if (!track) return
+    void navigator.clipboard.writeText(track.cues.map(cue => cue.text).join('\n')).then(() => status('Transcript copied'), () => status('The transcript couldn’t be copied'))
+  })
+  $('transcript-download').addEventListener('click', () => {
+    if (!track) return
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([cuesToSrt(track.cues)], { type: 'application/x-subrip' }))
+    link.download = `${String(tabTitle || 'subtitles').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'subtitles'}.srt`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+  })
   function renderTranscript() {
     const list = $('transcript')
     list.replaceChildren()
     $('transcript-empty').hidden = Boolean(track)
+    $('transcript-tools').hidden = !track
     if (!track) return
     const fragment = document.createDocumentFragment()
     track.cues.forEach((cue, index) => {
@@ -1045,7 +1123,24 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       translation.className = 'translation'
       translation.dir = 'auto'
       translation.hidden = true
-      item.append(time, text, roman, translation)
+      const actions = document.createElement('span')
+      actions.className = 'line-actions'
+      for (const [action, icon, label] of [['mine', 'plus', 'Make a card from this line'], ['copy', 'copy', 'Copy the line']]) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'icon-button small'
+        button.dataset.action = action
+        button.title = label
+        button.setAttribute('aria-label', label)
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        svg.setAttribute('class', 'ico')
+        const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+        use.setAttribute('href', `#i-${icon}`)
+        svg.append(use)
+        button.append(svg)
+        actions.append(button)
+      }
+      item.append(time, text, actions, roman, translation)
       fragment.append(item)
     })
     list.append(fragment)
@@ -1093,6 +1188,12 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!item || !track) return
     const index = Number(item.dataset.index)
     if (event.target.closest('.time')) { overlay.seek(track.cues[index].start); return }
+    const action = event.target.closest('[data-action]')?.dataset.action
+    if (action === 'mine') { void mineLine(index); return }
+    if (action === 'copy') {
+      void navigator.clipboard.writeText(track.cues[index].text).then(() => status('Line copied'), () => status('The line couldn’t be copied'))
+      return
+    }
     const selection = getSelection()
     const selected = String(selection?.toString() || '').trim()
     if (selected && item.contains(selection.anchorNode)) { inspect(cleanSelection(selected), index); return }
@@ -1121,6 +1222,12 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         studying()
         selectTab('inspector')
         void inspector.open({ text: message.text, context: track.cues[message.index].text, cueIndex: message.index })
+      } else if (message.type === 'shortcut' && typeof message.action === 'string') {
+        studying()
+        onShortcut(message)
+      } else if (message.type === 'mine' && Number.isInteger(message.index)) {
+        studying()
+        void mineLine(message.index)
       } else if (['audio', 'audio-reset', 'listening', 'listen-error'].includes(message.type)) {
         liveEngine.fromPage(message)
       } else if (message.type === 'inspector-do' && typeof message.action === 'string') {
@@ -1204,18 +1311,21 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     render()
   }
 
-  async function setTrack({ cues, title, lang = '', lemmas, live: isLive = false }, tab) {
+  async function setTrack(source, tab) {
+    const { title, lang = '', lemmas, live: isLive = false } = source
     if (!isLive) stopLive()
+    const filtered = playback.hideNotes && !isLive ? stripSoundNotes(source.cues) : source.cues
+    const cues = filtered.length ? filtered : source.cues
     // Each line's word keys: the line's states and romanization.
     const cueKeys = cues.map(cue => textParts(cue.text, lang || languageCode(study.from)).filter(part => part.word).map(part => wordKey(part.text)))
-    track = { cues, title, lang, cueKeys, live: isLive }
+    track = { cues, title, lang, cueKeys, live: isLive, source: { ...source, lemmas: undefined } }
     playing = -1
     romanTrouble = false
     lemmaMarks = lemmas instanceof Map ? lemmas : new Map()
     track.lemmas = lemmaMarks
     comprehension = { pct: null, first: null }
     const sourceKey = videoDialect.sourceKey || page?.sourceKey
-    if (kelma && sourceKey) {
+    if (kelma && sourceKey && !page?.local) {
       void kelma.videoComprehension(sourceKey).then(record => {
         if (Number.isFinite(record?.first)) comprehension.first = record.first
         if (overlay.connected) live()
@@ -1335,6 +1445,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     return { cues, title: `${languageName(lang) || own.label || 'Subtitles'} · ${service ? `from ${service}` : 'from the page'}`, lang }
   }
 
+  // Kelma's player: a video file from this computer, in a new tab the panel follows.
+  const openPlayer = () => void api.tabs.create({ url: api.runtime.getURL('player.html') })
+  $('open-player').addEventListener('click', openPlayer)
+  $('open-player-sheet').addEventListener('click', () => { sheet.close(); openPlayer() })
+
   // Kelma's PDF view shows this PDF.
   const pdfViewer = api.runtime.getURL('pdf.html')
   const viewedPdf = url => (String(url || '').startsWith(pdfViewer) ? new URL(url).searchParams.get('file') || '' : '')
@@ -1342,8 +1457,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   async function followTab(tab, { force = false } = {}) {
     // Kelma's own pages (the panel opened as a tab) aren't studied; its PDF view is read.
     const pdf = viewedPdf(tab?.url)
-    if (tab?.url?.startsWith(api.runtime.getURL('')) && !pdf) return
-    const next = pdf ? { ...pageSource(pdf), viewer: true } : pageSource(tab?.url)
+    const player = isPlayerPage(tab?.url)
+    if (tab?.url?.startsWith(api.runtime.getURL('')) && !pdf && !player) return
+    const next = pdf ? { ...pageSource(pdf), viewer: true } : player ? playerSource(tab.url) : pageSource(tab?.url)
     if (!force && next && next.sourceKey === page?.sourceKey && tab.id === tabId) {
       // The same page reloaded: put the line back on its video.
       if (track && !overlay.connected && tab.status === 'complete') await showOnVideo(tab)
@@ -1367,6 +1483,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     clearTrack()
     if (!session) return
     $('open-pdf').hidden = true
+    $('open-player').hidden = Boolean(page)
     if (!page) {
       trackStatus(tab && !tab.url ? 'Click Kelma in the toolbar to study this tab' : 'Open a page with a video to study it')
       return
@@ -1392,6 +1509,23 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       await setTrack(back.track, tab)
       return
     }
+    // Kelma's player: the subtitles chosen there, if any (a file has no others).
+    if (page.local) {
+      if (page.empty) {
+        $('track-title').textContent = 'Kelma player'
+        trackStatus('Open a video file in the player to study it', 'idle')
+        return
+      }
+      $('track-title').textContent = page.name
+      const chosen = await api.runtime.sendMessage({ type: 'lle-player-subtitles', tabId: tab.id }).catch(() => null)
+      if (ticket !== following) return
+      const cues = typeof chosen?.text === 'string' ? parseAnySubtitles(chosen.text).slice(0, 10_000) : []
+      if (!cues.length) { trackStatus('Drop its subtitle file on the video, or choose it in Subtitles', 'idle'); return }
+      const lang = await detectTextLanguage(cues.slice(0, 80).map(cue => cue.text).join(' ')).catch(() => '')
+      if (!study.from && lang) await adoptLanguage(lang, 'its subtitles')
+      await setTrack({ cues, title: `${String(chosen.name || 'Subtitles').replace(/\.[a-z]+$/i, '')} · your file`, lang }, tab)
+      return
+    }
 
     trackStatus('Looking for subtitles…', 'busy')
     // A player in another site's frame: its video and subtitles need access there first.
@@ -1405,6 +1539,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       trackStatus(`The video plays in a player from ${hosts[0]} · allow Kelma there to study it`, 'attention')
       return
     }
+    if (frame?.video) void overlay.prepare(tab, frame.frameId)
     const tracks = await readTracks(tab)
     const spoken = await videoLanguage(tab, tracks).catch(() => '')
     if (ticket !== following) return
@@ -1417,7 +1552,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderSuggestion()
     if (found) await setTrack(found, tab)
     else if (!study.from) { trackStatus('Choose the language you’re learning to find subtitles', 'attention'); setupOpen(true) }
-    else if (!frame?.video && !page.youtubeId) { $('track-title').textContent = 'No video here'; trackStatus('Read this page to tap its words', 'idle') }
+    else if (!frame?.video && !page.youtubeId) {
+      $('track-title').textContent = 'No video here'
+      trackStatus('Read this page to tap its words', 'idle')
+      $('open-player').hidden = false
+    }
     else trackStatus(`No ${study.from} subtitles yet · add some with Subtitles`, 'idle')
   }
 
@@ -1477,10 +1616,23 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       return
     }
     const captured = cue ? await overlay.scene(cue.start, cue.end, { tap: false }) : null
-    editor.fill({ front: context || text, back: meaning ? `${text} — ${meaning}` : text, captured })
+    // A line's card: the line in front, its translation on the back.
+    const wholeLine = text === context
+    editor.fill({ front: context || text, back: wholeLine ? meaning : (meaning ? `${text} — ${meaning}` : text), captured })
     selectTab('cards')
     status(sceneNotice(captured))
     $('study-front').focus()
+  }
+
+  // A card from a whole line (asbplayer's sentence mining): from the line on the
+  // video, a shortcut, or the transcript. With the scene, as a word's card.
+  async function mineLine(index) {
+    const cue = track?.cues[index]
+    if (!cue) return
+    const text = cue.text.replace(/\s+/g, ' ').trim()
+    // Kelma makes it while the video goes on: Cards shows it being made.
+    if (kelma && study.from && study.to && study.deck) selectTab('cards')
+    await makeCard({ text, meaning: translator.get(index) || '', context: text, cueIndex: index, useScene: overlay.connected })
   }
 
   const editor = createCardEditor({ account, getStudy: () => study, getOpenRouterKey, openKeySettings, run, status })
@@ -1673,9 +1825,22 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     playback = {
       autoPause: saved.autoPause === true,
       pauseOnTap: saved.pauseOnTap !== false,
-      rate: RATES.includes(Number(saved.rate)) ? Number(saved.rate) : 1,
+      rate: Number(saved.rate) >= 0.25 && Number(saved.rate) <= 4 ? Math.round(Number(saved.rate) * 100) / 100 : 1,
       translation: saved.translation === true,
-      readingAids: saved.readingAids === true
+      readingAids: saved.readingAids === true,
+      pauseAt: ['start', 'end', 'both'].includes(saved.pauseAt) ? saved.pauseAt : 'end',
+      condensed: saved.condensed === true,
+      fastForward: saved.fastForward === true,
+      repeat: saved.repeat === 'always' ? 'always' : Math.max(0, Math.min(9, Number(saved.repeat) || 0)),
+      lastRepeat: saved.lastRepeat === 'always' ? 'always' : Math.max(1, Math.min(9, Number(saved.lastRepeat) || 1)),
+      show: saved.show === 'paused' ? 'paused' : 'always',
+      blur: saved.blur === true,
+      size: [0.85, 1, 1.2, 1.45].includes(Number(saved.size)) ? Number(saved.size) : 1,
+      background: [0, 0.45, 0.74].includes(Number(saved.background)) ? Number(saved.background) : 0.74,
+      place: saved.place === 'top' ? 'top' : 'bottom',
+      shortcuts: saved.shortcuts !== false,
+      hoverPause: saved.hoverPause === true,
+      hideNotes: saved.hideNotes === true
     }
   }, () => {}).then(refreshSession)
 

@@ -138,3 +138,12 @@ test('the learner’s phrases are found in a line, longest first', async () => {
   const japanese = createWordList({ 天気予報: { learnStatus: 'mature' } }, 'Japanese')
   assert.deepEqual(phraseRuns(['明日', 'の', '天気', '予報'], joined => (japanese.entry(joined) ? japanese.stateOf(joined) : null), { joinWith: '' }), [[2, 3, 'mature']])
 })
+
+test('a file in Kelma’s player is kept by its name and size, on this computer only', async () => {
+  const { playerSource } = await import('../extension/lib/page-subtitles.js')
+  const base = 'chrome-extension://abc/player.html'
+  assert.deepEqual(playerSource(`${base}#name=Folge+1.mkv&size=1234`), {
+    sourceKey: 'local:Folge 1.mkv:1234', value: 'Folge 1.mkv', youtubeId: '', page: '', local: true, name: 'Folge 1.mkv'
+  })
+  assert.equal(playerSource(base).empty, true)
+})
