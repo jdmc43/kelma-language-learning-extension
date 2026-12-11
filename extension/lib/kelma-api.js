@@ -95,6 +95,10 @@ export function createKelmaApi(token, fetcher = fetch) {
     // The translation line: up to 12 subtitle lines at a time (Kelma caches them).
     translateLines: async (lines, { from, to, deck }) =>
       (await post('/translate-lines', { lines, from, to, deckName: deck }))?.translations || [],
+    // How much of a video the learner understands, kept per video (first, latest, best).
+    videoComprehension: async sourceKey => (await get('/progress/video', { sourceKey }))?.record || null,
+    recordComprehension: (sourceKey, pct, language) =>
+      post('/progress/video', { sourceKey, pct, language, utcOffsetMinutes: -new Date().getTimezoneOffset() }),
     // The study timer: today's time per deck (each logged minute earns XP), and
     // the learner's progress (streak, today's XP and goal).
     studyTimes: async deckName => (await get('/get_study_times', { deckName }))?.studyTimes || [],

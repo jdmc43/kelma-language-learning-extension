@@ -1,9 +1,11 @@
 import { ensureLibrarySource, libraryLink, saveLibrarySubtitles } from '../lib/kelma-library.js'
 import { generateKelmaSubtitles } from '../lib/kelma-subtitles.js'
 import { requestSiteAccess } from '../lib/overlay-bridge.js'
+import { scanPage, summarize } from '../lib/detect.js'
 import { languageCode, languageName } from '../lib/languages.js'
 import { cuesToSrt, parseSubtitles } from '../lib/subtitles.js'
 
+const api = globalThis.browser ?? globalThis.chrome
 const $ = id => document.getElementById(id)
 const sheet = () => $('subtitles-dialog')
 
@@ -92,13 +94,69 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     $('subtitle-found').hidden = !choices.length
   }
 
+  // ---- Save to the Kelma library: the page's media (Kelma accounts) ----
+  const KELMA = 'https://kelma.tech'
+  const WHY = { protected: 'Protected by the site (DRM): it can’t be saved', live: 'A live stream: it can’t be saved', dash: 'A DASH stream: Kelma can’t save these yet', platform: 'From a platform that doesn’t allow saving' }
+  const duration = seconds => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return ''
+    const total = Math.round(seconds)
+    return total >= 3600 ? `${Math.floor(total / 3600)}:${String(Math.floor(total / 60) % 60).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}` : `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+  }
+  async function listMedia(tab) {
+    const box = $('library-list')
+    box.replaceChildren()
+    $('library-save').hidden = true
+    const { kelma } = state()
+    if (!kelma || !tab?.id) return
+    const results = await api.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: scanPage }).catch(() => [])
+    const found = summarize(results.map(result => result?.result).filter(Boolean), { tabUrl: tab.url, tabTitle: tab.title })
+    const items = found.candidates.slice(0, 6)
+    for (const item of items) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'option'
+      button.disabled = Boolean(item.blocked)
+      const icon = item.kind === 'audio' ? 'mic' : item.kind === 'youtube' ? 'play' : 'film'
+      button.innerHTML = `<svg class="ico"><use href="#i-${icon}"/></svg><span><strong></strong><span class="fine"></span></span><span class="go" aria-hidden="true">${item.blocked ? '' : '›'}</span>`
+      button.querySelector('strong').textContent = item.kind === 'youtube' ? item.label : (item.label || found.page.title || item.host)
+      const kind = { youtube: 'YouTube video, saved as a link', hls: 'Video stream', video: 'Video', audio: 'Audio' }[item.kind] || 'Media'
+      button.querySelector('.fine').textContent = item.blocked ? WHY[item.blocked] || 'It can’t be saved' : [kind, duration(item.duration), item.kind === 'youtube' ? '' : item.host].filter(Boolean).join(' · ')
+      button.addEventListener('click', () => void save(item, found))
+      box.append(button)
+    }
+    const note = found.blockedFrames.length && !items.length
+      ? 'The video plays in another site’s player: allow Kelma there (Subtitles asks) to see it.'
+      : found.hints.includes('segments_only') ? 'Start the video (or reload the page) so Kelma sees what it plays.' : ''
+    $('library-note').textContent = note
+    $('library-note').hidden = !note
+    $('library-save').hidden = !items.length && !note
+  }
+
+  // The media goes to kelma.tech's import page as a job it takes once.
+  async function save(item, found) {
+    const id = crypto.randomUUID()
+    const job = {
+      id, createdAt: Date.now(), action: 'library', kind: item.kind, url: item.url,
+      referrer: item.referrer || found.page.url, pageUrl: found.page.url,
+      title: (item.kind === 'youtube' ? item.label : found.page.title) || item.label || item.host,
+      duration: Number.isFinite(item.duration) ? item.duration : null, height: item.height || 0,
+      pageLang: found.page.lang || '', subtitles: item.kind === 'youtube' ? [] : found.subtitles.slice(0, 20)
+    }
+    await api.storage.session.set({ [`job:${id}`]: job })
+    sheet().close()
+    $('import-page').textContent = job.title
+    $('import-frame').src = `${KELMA}/import?embed=1#job=${id}`
+    $('import-dialog').showModal()
+  }
+  $('import-dialog').addEventListener('close', () => { $('import-frame').removeAttribute('src') })
+
   async function open() {
     const { page, tab, title } = state()
     $('subtitles-page').textContent = title || page?.page || ''
     $('subtitles-dialog-error').hidden = true
     if (!sheet().open) sheet().showModal()
     render(false)
-    await listFound(tab)
+    await Promise.all([listFound(tab), listMedia(tab)])
     render(false)
   }
 
