@@ -22,6 +22,13 @@
     .box.moving .grip { cursor: grabbing; }
     .w { cursor: pointer; border-radius: 6px; padding: 0 0.08em; }
     .w:hover { background: rgba(255, 255, 255, 0.22); }
+    /* Romanization under each word ('both'): the line wraps word by word. */
+    .line.both { line-height: 1.15; }
+    .w.r { display: inline-flex; flex-direction: column; align-items: center; vertical-align: bottom; margin: 0.08em 0; }
+    .w.r .rt { font-size: 0.56em; font-weight: 500; opacity: 0.92; letter-spacing: 0.01em; }
+    /* Punctuation stays level with the words above their romanization. */
+    .line.both .p { display: inline-flex; flex-direction: column; vertical-align: bottom; margin: 0.08em 0; }
+    .line.both .p::after { content: '\\00a0'; font-size: 0.56em; }
     .s-new { background: rgba(37, 99, 235, 0.35); box-shadow: inset 0 -3px 0 rgba(96, 165, 250, 0.9); }
     .s-learning { background: rgba(249, 115, 22, 0.35); box-shadow: inset 0 -3px 0 rgba(251, 146, 60, 0.9); }
     .s-young { background: rgba(124, 58, 237, 0.32); box-shadow: inset 0 -3px 0 rgba(167, 139, 250, 0.9); }
@@ -40,6 +47,13 @@
   const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
   const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED\u0640]/g
   const keyOf = word => word.replace(MARKS, '').toLocaleLowerCase()
+  // The romanization with the word's capitals (as lib/romanization.js).
+  const matchCase = (text, roman) => {
+    if (!roman || text === text.toLowerCase()) return roman
+    if ([...text].length > 1 && text === text.toUpperCase()) return roman.toUpperCase()
+    const first = [...text][0]
+    return first !== first.toLowerCase() ? roman[0].toUpperCase() + roman.slice(1) : roman
+  }
 
   const area = video => {
     const rect = video.getBoundingClientRect()
@@ -117,6 +131,7 @@
     let cues = []
     let prefixEnd = []
     let states = {}
+    let roman = { mode: 'off', map: {} } // romanization: 'off', 'both' (under each word) or 'romanized' (instead)
     let visible = true
     let frame
     let lastVideoCheck = -Infinity
@@ -162,9 +177,35 @@
     function paintStates() {
       for (const node of line.querySelectorAll('.w')) {
         node.classList.remove('s-new', 's-learning', 's-young', 's-mature', 's-ignore')
-        const state = states[keyOf(node.textContent)]
+        const state = states[node.dataset.key]
         if (state) node.classList.add(`s-${state}`)
       }
+    }
+
+    // A word as the learner reads it: its script, its romanization under it, or
+    // the romanization instead (the script then shows on hover).
+    function decorate(word) {
+      const text = word.dataset.text
+      const latin = roman.mode === 'off' ? '' : matchCase(text, roman.map[word.dataset.key] || '')
+      word.classList.toggle('r', roman.mode === 'both')
+      word.title = roman.mode === 'romanized' && latin ? text : ''
+      if (roman.mode === 'both') {
+        const original = document.createElement('span')
+        original.textContent = text
+        const under = document.createElement('span')
+        under.className = 'rt'
+        under.textContent = latin || '\u00a0' // keeps the line's height while it loads
+        word.replaceChildren(original, under)
+      } else {
+        word.textContent = roman.mode === 'romanized' && latin ? latin : text
+      }
+    }
+
+    function paintRoman() {
+      line.classList.toggle('both', roman.mode === 'both')
+      // Right-to-left scripts read in their own order; a romanized line reads left to right.
+      line.dir = roman.mode === 'romanized' ? 'ltr' : 'auto'
+      for (const word of line.querySelectorAll('.w')) decorate(word)
     }
 
     function render(i) {
@@ -175,8 +216,19 @@
       const nodes = []
       let cursor = 0
       let wordIndex = 0
+      // Spaces stay text; other characters between words become spans.
+      const between = value => {
+        for (const piece of value.split(/(\s+)/)) {
+          if (!piece) continue
+          if (/^\s+$/.test(piece)) { nodes.push(document.createTextNode(piece)); continue }
+          const mark = document.createElement('span')
+          mark.className = 'p'
+          mark.textContent = piece
+          nodes.push(mark)
+        }
+      }
       for (const match of text.matchAll(WORD)) {
-        if (match.index > cursor) nodes.push(document.createTextNode(text.slice(cursor, match.index)))
+        if (match.index > cursor) between(text.slice(cursor, match.index))
         const word = document.createElement('span')
         word.className = 'w'
         word.tabIndex = 0
@@ -184,12 +236,14 @@
         word.dataset.i = String(wordIndex++)
         word.dataset.start = String(match.index)
         word.dataset.end = String(match.index + match[0].length)
-        word.textContent = match[0]
+        word.dataset.text = match[0]
+        word.dataset.key = keyOf(match[0])
         nodes.push(word)
         cursor = match.index + match[0].length
       }
-      if (cursor < text.length) nodes.push(document.createTextNode(text.slice(cursor)))
+      if (cursor < text.length) between(text.slice(cursor))
       line.replaceChildren(...nodes)
+      paintRoman()
       paintStates()
       send({ type: 'cue', index })
     }
@@ -348,6 +402,7 @@
         cues = message.cues
         position = message.position
         states = message.states || {}
+        roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
         let end = -Infinity
         prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
         render(-1)
@@ -356,6 +411,11 @@
       } else if (message?.type === 'states') {
         states = message.states || {}
         paintStates()
+      } else if (message?.type === 'roman') {
+        if (typeof message.mode === 'string') roman.mode = message.mode
+        if (message.map) Object.assign(roman.map, message.map)
+        paintRoman()
+        place()
       } else if (message?.type === 'visible') {
         visible = message.visible !== false
         place()

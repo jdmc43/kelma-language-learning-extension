@@ -43,7 +43,14 @@ you're on and remembers each tab's subtitles.
    learning state. Drag **⠿** to move it (double-click to reset), **‹ ›** jump
    between lines. Tap a word — or drag across words for a phrase — to pause and
    look it up. If the site hasn't allowed Kelma yet, the panel asks once.
-4. **Inspector:** the word, its pronunciation and romanization (Kelma account),
+   **Romanization** is on for languages written in another script (Japanese,
+   Chinese, Korean, Arabic, Russian, Hindi, Thai…): how each word sounds in
+   Latin letters, under it. The 文A button beside the subtitles turns it off
+   and on; **Subtitles** offers *Under words*, *Instead* (the script on hover)
+   or *Off*. It comes from Kelma with a Kelma account (Kelma's shared cache
+   first, a whole video at once), else from your own OpenRouter key and model,
+   a few lines ahead of playback. Romanizations are remembered in the browser.
+4. **Inspector:** the word, its pronunciation (Kelma account), its romanization,
    your meaning (saved to your word list), suggested meanings, and its state:
    New, Learning, Young, Mature or Ignore.
 5. **Make card**
@@ -55,8 +62,9 @@ you're on and remembers each tab's subtitles.
    - *Another server:* the card editor opens with the line, the word and the
      scene (picture and the line's audio). Edit it, optionally use AI on your
      own key, and save it to your server.
-6. **Transcript:** every line, the current one highlighted. Tap a time to go
-   there, a word (or a selection) to look it up.
+6. **Transcript:** every line, the current one highlighted, with its
+   romanization under it. Tap a time to go there, a word (or a selection) to
+   look it up.
 
 The scene is taken in the background from what the page's player has
 downloaded, or what has played while the panel was open — the video is never
