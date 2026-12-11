@@ -60,6 +60,31 @@ api.storage.onChanged.addListener((changes, area) => {
   if (changes[KELMA_TOKEN].newValue) void refreshBadge({ force: true })
   else void api.storage.local.remove([BADGE_KEY, FETCHED_AT]).catch(() => {}).then(() => showBadge(badgeFor(null)))
 })
+// ---- Streaming services' subtitle tracks ----
+// streaming-tracks.js in their pages from the start, in the page's own world,
+// only on the services the learner gave Kelma access to (no new permission): it
+// notes each episode's subtitle tracks for the panel. Prime Video also plays on
+// Amazon's own sites.
+const STREAMING_SITES = [
+  'https://www.netflix.com/*', 'https://www.disneyplus.com/*', 'https://www.primevideo.com/*',
+  ...['com', 'co.uk', 'de', 'fr', 'es', 'it', 'ca', 'co.jp', 'com.au', 'com.mx', 'com.br', 'in', 'nl'].map(tld => `https://www.amazon.${tld}/*`)
+]
+const STREAMING_SCRIPT = 'lle-streaming-tracks'
+async function syncStreamingTracks() {
+  if (!api.scripting?.registerContentScripts) return
+  const allowed = []
+  for (const site of STREAMING_SITES) if (await api.permissions.contains({ origins: [site] }).catch(() => false)) allowed.push(site)
+  await api.scripting.unregisterContentScripts({ ids: [STREAMING_SCRIPT] }).catch(() => {})
+  if (allowed.length) {
+    await api.scripting.registerContentScripts([{
+      id: STREAMING_SCRIPT, matches: allowed, js: ['streaming-tracks.js'], runAt: 'document_start', world: 'MAIN', allFrames: false, persistAcrossSessions: true
+    }]).catch(() => {})
+  }
+}
+void syncStreamingTracks()
+api.permissions.onAdded?.addListener(() => void syncStreamingTracks())
+api.permissions.onRemoved?.addListener(() => void syncStreamingTracks())
+
 api.runtime.onStartup?.addListener(() => void refreshBadge())
 api.tabs.onActivated?.addListener(() => void refreshBadge())
 void refreshBadge()
