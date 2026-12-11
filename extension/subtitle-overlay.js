@@ -26,6 +26,9 @@
     .line.both { line-height: 1.15; }
     .w.r { display: inline-flex; flex-direction: column; align-items: center; vertical-align: bottom; margin: 0.08em 0; }
     .w.r .rt { font-size: 0.56em; font-weight: 500; opacity: 0.92; letter-spacing: 0.01em; }
+    /* Reading aids: furigana over kanji, a colour per Mandarin tone. */
+    ruby rt { font-size: 0.5em; font-weight: 500; opacity: 0.9; }
+    .t1 { color: #f87171; } .t2 { color: #4ade80; } .t3 { color: #60a5fa; } .t4 { color: #c084fc; } .t5 { color: #d1d5db; }
     /* The translation line (when the learner turned it on), under the line. */
     .tr { display: block; margin-top: 0.15em; font-size: 0.72em; font-weight: 500; opacity: 0.85; }
     /* Punctuation stays level with the words above their romanization. */
@@ -177,8 +180,9 @@
     let popOpen = false
     // Playback options: pause at each line's end, pause on a tap, speed, the
     // subtitles' timing (seconds later than the video), the translation line.
-    let options = { autoPause: false, pauseOnTap: true, rate: 1, offset: 0, translation: false }
+    let options = { autoPause: false, pauseOnTap: true, rate: 1, offset: 0, translation: false, readingAids: false }
     let translations = {} // cue index -> its translation
+    let readings = {} // word -> reading aid parts ({ t, r } furigana, { t, tone })
     let autoPausedAt = -1 // the line auto-pause last stopped at
     let roman = { mode: 'off', map: {} } // romanization: 'off', 'both' (under each word) or 'romanized' (instead)
     let visible = true
@@ -326,26 +330,50 @@
     // On hover: the script of a romanized word, and what the purple dot means.
     function setTitle(word) {
       const parts = []
-      if (roman.mode === 'romanized' && word.textContent !== word.dataset.text) parts.push(word.dataset.text)
+      if (roman.mode === 'romanized' && roman.map[word.dataset.key]) parts.push(word.dataset.text)
       if (word.classList.contains('nl')) parts.push(NEW_LEMMA_TITLE)
       word.title = parts.join(' · ')
     }
 
     // A word as the learner reads it: its script, its romanization under it, or
     // the romanization instead (the script then shows on hover).
+    // The word itself, with its reading aid when there is one.
+    function scriptOf(text) {
+      const parts = options.readingAids ? readings[text] : null
+      if (!Array.isArray(parts) || !parts.length) return [document.createTextNode(text)]
+      return parts.map(part => {
+        const value = String(part?.t || '')
+        if (part?.r) {
+          const ruby = document.createElement('ruby')
+          const rt = document.createElement('rt')
+          rt.textContent = String(part.r)
+          ruby.append(value, rt)
+          return ruby
+        }
+        if (part?.tone >= 1 && part.tone <= 5) {
+          const span = document.createElement('span')
+          span.className = `t${part.tone}`
+          span.textContent = value
+          return span
+        }
+        return document.createTextNode(value)
+      })
+    }
+
     function decorate(word) {
       const text = word.dataset.text
       const latin = roman.mode === 'off' ? '' : matchCase(text, roman.map[word.dataset.key] || '')
       word.classList.toggle('r', roman.mode === 'both')
       if (roman.mode === 'both') {
         const original = document.createElement('span')
-        original.textContent = text
+        original.append(...scriptOf(text))
         const under = document.createElement('span')
         under.className = 'rt'
         under.textContent = latin || '\u00a0' // keeps the line's height while it loads
         word.replaceChildren(original, under)
       } else {
-        word.textContent = roman.mode === 'romanized' && latin ? latin : text
+        if (roman.mode === 'romanized' && latin) word.textContent = latin
+        else word.replaceChildren(...scriptOf(text))
       }
       setTitle(word)
     }
@@ -426,7 +454,8 @@
         pauseOnTap: next.pauseOnTap !== false,
         rate: Number.isFinite(rate) && rate >= 0.25 && rate <= 4 ? rate : 1,
         offset: Number.isFinite(Number(next.offset)) ? Math.max(-30, Math.min(30, Number(next.offset))) : 0,
-        translation: next.translation === true
+        translation: next.translation === true,
+        readingAids: next.readingAids === true
       }
       if (video && Math.abs(video.playbackRate - options.rate) > 0.001) video.playbackRate = options.rate
     }
@@ -600,6 +629,7 @@
         try { segmenter = message.lang && Intl.Segmenter ? new Intl.Segmenter(message.lang, { granularity: 'word' }) : null } catch { segmenter = null }
         roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
         translations = { ...message.translations }
+        readings = { ...message.readings }
         setOptions(message.options)
         let end = -Infinity
         prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
@@ -616,6 +646,10 @@
       } else if (message?.type === 'options') {
         setOptions(message.options)
         render(index)
+      } else if (message?.type === 'readings') {
+        Object.assign(readings, message.map)
+        paintRoman()
+        place()
       } else if (message?.type === 'translations') {
         Object.assign(translations, message.map)
         paintTranslation()

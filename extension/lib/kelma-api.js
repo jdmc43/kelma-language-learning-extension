@@ -89,6 +89,9 @@ export function createKelmaApi(token, fetcher = fetch) {
 
     // New-lemma dots: each word's lemma and whether it is the learner's (only
     // while they show the dots), and whether streaks are on at all.
+    // Reading aids (Kelma's dictionaries, no AI): furigana over kanji, a colour
+    // per Mandarin tone; per word, up to 80 at a time.
+    readingAids: async (language, texts) => (await post('/reading-aids', { language, texts }))?.map || {},
     // The translation line: up to 12 subtitle lines at a time (Kelma caches them).
     translateLines: async (lines, { from, to, deck }) =>
       (await post('/translate-lines', { lines, from, to, deckName: deck }))?.translations || [],
