@@ -15,7 +15,8 @@ for (const browser of ['chrome', 'firefox']) {
     delete config.side_panel
     delete config.background.service_worker
     config.permissions = config.permissions.filter(permission => permission !== 'sidePanel')
-    config.browser_specific_settings.gecko.data_collection_permissions = { required: ['authenticationInfo', 'websiteContent'] }
+    // Sign-in, the page's subtitles and words, and the pages studied (library lookups with a Kelma account).
+    config.browser_specific_settings.gecko.data_collection_permissions = { required: ['authenticationInfo', 'websiteContent', 'browsingActivity'] }
   }
   await writeFile(new URL('manifest.json', target), `${JSON.stringify(config, null, 2)}\n`)
 }
