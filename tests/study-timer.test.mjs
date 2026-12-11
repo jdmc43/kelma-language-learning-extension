@@ -63,6 +63,8 @@ test('the stop keeps the timer from starting by itself', async () => {
   assert.equal(timer.state.running, true)
   const resume = timer.hold()
   assert.equal(timer.state.running, false)
+  timer.activity()
+  assert.equal(timer.state.running, false, 'activity during a review break doesn’t start it')
   resume()
   assert.equal(timer.state.running, true)
 })
