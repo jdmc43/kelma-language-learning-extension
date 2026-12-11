@@ -21,6 +21,8 @@ import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from
 import { createAssistant } from './assistant.js'
 import { createCardEditor } from './card-editor.js'
 import { createReviewBreaks } from './review-breaks.js'
+import { createProgressView } from './progress-view.js'
+import { recapParts, sessionRecap } from '../lib/progress.js'
 import { createInspector } from './inspector.js'
 import { createMadeCards } from './made-cards.js'
 import { createSubtitlesSheet } from './subtitles-sheet.js'
@@ -148,8 +150,23 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     onChange: renderTimer,
     onNotice: status
   })
+  let studySession = null // { at, before }: the study stretch the timer is counting
   function renderTimer(state = timer.state) {
     reviewBreaks?.immersion(state.running, state.deck)
+    // A stretch of study ends: its recap (kelma.tech's), when it was worth one.
+    if (state.running && !studySession) studySession = { at: Date.now(), before: progressView.progress }
+    else if (!state.running && studySession) {
+      const { at, before } = studySession
+      studySession = null
+      if (kelma && before && Date.now() - at >= 5 * 60_000) {
+        void kelma.progress().then(after => {
+          const parts = recapParts(sessionRecap(before, after, (Date.now() - at) / 1000))
+          if (parts.length) status(`This session: ${parts.join(' · ')}`)
+          applyProgress(after)
+        }, () => {})
+      }
+    }
+    $('today').hidden = !kelma
     $('study-timer').hidden = !kelma
     $('study-timer').classList.toggle('running', state.running)
     $('timer-text').textContent = state.text
@@ -161,11 +178,39 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('timer-stop').setAttribute('aria-pressed', String(state.stopped))
     $('timer-stop').title = state.stopped ? 'Stopped — click to release' : 'Stop it from starting by itself'
   }
-  // The streak on the toolbar button follows (background.js).
-  async function shareProgress() {
-    const progress = await kelma?.progress().catch(() => null)
-    if (progress) void api.runtime.sendMessage({ type: 'lle-progress', progress }).catch(() => {})
+  // ---- Progress (Kelma accounts): the flames, today's goal, the streak on the toolbar button ----
+  // Celebrations one after another (several can come at once).
+  const celebrations = []
+  let celebrating = false
+  function nextCelebration() {
+    const text = celebrations.shift()
+    celebrating = Boolean(text)
+    if (!text) return
+    status(text)
+    setTimeout(nextCelebration, 4600)
   }
+  const progressView = createProgressView({
+    storage: { get: storeGet, set: storeSet },
+    onCelebrate(text) {
+      celebrations.push(text)
+      if (!celebrating) nextCelebration()
+    }
+  })
+  function applyProgress(progress) {
+    if (!progress) return
+    progressView.set(progress, study.from)
+    const badge = progressView.badge()
+    if (badge) void api.runtime.sendMessage({ type: 'lle-progress', progress: badge }).catch(() => {})
+    if (session) void progressView.celebrate(session.owner)
+  }
+  async function shareProgress() {
+    applyProgress(await kelma?.progress().catch(() => null))
+  }
+  // Something that earns XP happened (a card, a word): progress follows shortly.
+  let progressTimer = 0
+  const progressSoon = () => { clearTimeout(progressTimer); if (kelma) progressTimer = setTimeout(() => void shareProgress(), 3000) }
+  setInterval(() => { if (kelma && document.visibilityState === 'visible') void shareProgress() }, 5 * 60_000)
+  $('progress-button').addEventListener('click', () => progressView.open())
   const studying = () => { if (kelma) timer.activity() }
   $('timer-toggle').addEventListener('click', () => timer.toggle())
   $('timer-stop').addEventListener('click', () => timer.toggleStop())
@@ -181,6 +226,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       $(`panel-${tab}`).hidden = !on
     }
     if (name === 'transcript') scrollToPlaying()
+    if (name === 'cards' && kelma) void madeCards.show()
     if (name === 'assistant') assistant.open()
   }
   for (const tab of TABS) $(`tab-${tab}`).addEventListener('click', () => selectTab(tab))
@@ -310,7 +356,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     renderStudy()
     void romanizer.setLanguage(romanLanguage())
-    if (kelma) void timer.setDeck(study.deck)
+    if (kelma) { void timer.setDeck(study.deck); applyProgress(progressView.progress) }
     render()
     await saveStudy()
     if (study.from !== before) {
@@ -537,6 +583,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   // A word's state changed or a card was added: the dots follow at once, and
   // Kelma's lemmas a moment later.
   function wordsChanged() {
+    progressSoon()
     repaintStates()
     if (dotsShown()) scheduleLemmas(true, 1200)
   }
@@ -1459,13 +1506,48 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     onCount(count, message) {
       $('cards-badge').textContent = String(count)
       $('cards-badge').hidden = !count
-      $('cards-empty').hidden = count > 0
+      const ready = !kelma || document.querySelector('input[name="card-queue"]:checked')?.value === 'ready'
+      if (ready) {
+        $('cards-empty').hidden = count > 0
+        $('cards-empty-text').textContent = kelma
+          ? 'No cards waiting. Make one from the Word tab, or type a word above.'
+          : 'Make a card from the Word tab, or write one below. It syncs to your server.'
+      }
       if (message) status(message)
     },
     onAdded() {
       void words.load().catch(() => {}).then(() => { wordsChanged(); inspector.refresh() })
     }
   })
+
+  // ---- The Card Maker: a word typed, and the queues (Kelma accounts) ----
+  async function makeTypedCard(text) {
+    const error = $('card-prompt-error')
+    error.hidden = true
+    if (!study.from || !study.to || !study.deck) {
+      setupOpen(true)
+      error.textContent = 'Choose a deck and its languages at the top first.'
+      error.hidden = false
+      return
+    }
+    $('card-prompt-text').value = ''
+    const queueReady = document.querySelector('input[name="card-queue"][value="ready"]')
+    if (!queueReady.checked) { queueReady.checked = true; void madeCards.show('ready') }
+    const body = {
+      text, word: text, deckName: study.deck, translateFrom: study.from, translateTo: study.to,
+      includeGrammar: study.videoSettings?.grammarTips === true,
+      ...(videoDialect.name ? { fromDialect: videoDialect.name, dialectMode: videoDialect.mode } : {})
+    }
+    await madeCards.make(text, body, null).catch(() => {}) // (the card says what went wrong)
+  }
+  $('card-prompt').addEventListener('submit', event => {
+    event.preventDefault()
+    const text = $('card-prompt-text').value.replace(/\s+/g, ' ').trim()
+    if (text) void makeTypedCard(text)
+  })
+  for (const input of document.querySelectorAll('input[name="card-queue"]')) {
+    input.addEventListener('change', () => { if (input.checked) void madeCards.show(input.value) })
+  }
   const sheet = createSubtitlesSheet({
     state: () => ({ kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, tab: tabId ? { id: tabId, url: page?.page, title: tabTitle } : null }),
     readTracks,
@@ -1526,6 +1608,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     // The last of the time counts for the account it was studied with.
     void timer.flush()
     timer.dispose()
+    studySession = null
+    progressView.set(null)
     session = token ? { owner: JSON.stringify([stored[KEYS.server], String(stored[KEYS.syncUser] || '').toLowerCase()]), server: stored[KEYS.server], token, kelmaToken } : null
     kelma = kelmaToken ? createKelmaApi(kelmaToken) : null
     page = null
@@ -1543,8 +1627,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     selectTab('inspector')
     setupOpen(false)
     $('cards-empty-text').textContent = kelma
-      ? 'Make a card from the Word tab. Check it here, then add it to your deck.'
+      ? 'No cards waiting. Make one from the Word tab, or type a word above.'
       : 'Make a card from the Word tab, or write one below. It syncs to your server.'
+    // The Card Maker's typed word and queues (Kelma accounts); cards waiting from
+    // kelma.tech or the apps count at once.
+    $('card-prompt').hidden = !kelma
+    $('card-queue').hidden = !kelma
+    $('card-prompt-error').hidden = true
+    document.querySelector('input[name="card-queue"][value="ready"]').checked = true
+    if (kelma) void madeCards.show('ready')
     renderTimer()
     if (!session) return
     lemmaMarks = new Map()

@@ -112,6 +112,10 @@ export function createKelmaApi(token, fetcher = fetch) {
     streaksOn: async () => (await get('/progress', { utcOffsetMinutes: String(-new Date().getTimezoneOffset()) }))?.enabled !== false,
     createDeck: deckName => post('/create_sync_deck', { deckName }),
 
+    // The Card Maker's queues: cards being made, ready to add, and added.
+    processingCards: async () => (await get('/get_processing_cards'))?.cards || [],
+    readyCards: async () => (await get('/get_ready_cards'))?.cards || [],
+    insertedCards: async () => (await get('/get_inserted_cards'))?.cards || [],
     // Writing the card, its audio and finding its picture take a while.
     postCard: (card, signal) => post('/post_card', card, { signal, timeoutMs: 180_000 }),
     updateCardWords: (cardId, learningWord, baseWord) => post('/update_ready_card_words', { cardId, learningWord, baseWord }),

@@ -1,17 +1,23 @@
-// Kelma's Card Maker in the panel (Kelma accounts): the inspector's Make card
-// writes a card on kelma.tech (meaning, sentences, audio, a picture, and the
-// scene from the video); the learner reviews it here and adds it to the deck.
+// Kelma's Card Maker in the panel (Kelma accounts): Make card (in the inspector,
+// or a typed word) writes a card on kelma.tech (meaning, sentences, audio, a
+// picture, and the scene from the video); the learner reviews it here and adds
+// it to the deck. As on kelma.tech, the queues: Ready (every card waiting to be
+// added, wherever it was made), Being made, and Added.
 
 const $ = id => document.getElementById(id)
 
 export function createMadeCards({ kelma, study, onCount, onAdded }) {
   const list = $('generated-cards')
-  let open = 0
+  const rows = $('card-rows')
   let player = null
+  let queue = 'ready'
+  let loading = 0
 
-  const count = delta => {
-    open = Math.max(0, open + delta)
-    onCount(open)
+  // The cards waiting (and being written here): the Cards tab's count.
+  const open = () => list.querySelectorAll('.made-card:not(.failed)').length
+  const count = () => {
+    $('ready-count').textContent = open() ? String(open()) : ''
+    onCount(open())
   }
 
   function play(url, button) {
@@ -87,7 +93,8 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
     card.querySelector('.card-add').textContent = `Add to ${study().deck || data.deck_name || 'deck'}`
     const buttons = card.querySelectorAll('button.card-add, button.card-discard')
     const busy = on => buttons.forEach(button => { button.disabled = on })
-    const done = () => { card.remove(); count(-1) }
+    card.dataset.id = String(data.id || '')
+    const done = () => { card.remove(); count() }
 
     card.querySelector('.card-discard').addEventListener('click', async () => {
       busy(true)
@@ -114,7 +121,7 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
           void api.linkCardWord(word, cardId, { from, to, deck, videoSettings }).then(() => onAdded(word), () => {})
         }
         done()
-        onCount(open, synced ? `“${word}” is in ${deck}.` : `“${word}” is saved to ${deck} and will sync soon.`)
+        onCount(open(), synced ? `“${word}” is in ${deck}.` : `“${word}” is saved to ${deck} and will sync soon.`)
       } catch (err) {
         note.textContent = err.message || 'Could not add the card.'
         busy(false)
@@ -123,12 +130,79 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
     element.replaceWith(fragment)
   }
 
+  const ago = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+  function when(date) {
+    const time = Date.parse(date || '')
+    if (!Number.isFinite(time)) return ''
+    const minutes = Math.round((time - Date.now()) / 60_000)
+    if (Math.abs(minutes) < 60) return ago.format(minutes, 'minute')
+    if (Math.abs(minutes) < 60 * 24) return ago.format(Math.round(minutes / 60), 'hour')
+    return ago.format(Math.round(minutes / (60 * 24)), 'day')
+  }
+  function row(card, { making = false } = {}) {
+    const item = document.createElement('li')
+    const word = document.createElement('strong')
+    word.dir = 'auto'
+    word.textContent = String(card.non_english_word || card.text || card.word || 'A card')
+    const time = document.createElement('span')
+    time.className = 'when'
+    time.textContent = when(card.uploaded_at || card.date)
+    const detail = document.createElement('span')
+    detail.className = 'fine'
+    detail.dir = 'auto'
+    detail.textContent = [making ? 'Being written' : card.english_word, card.deck_name || card.deckName].filter(Boolean).join(' · ')
+    item.append(word, time, detail)
+    return item
+  }
+
+  // Ready: every card waiting, newest first; the ones shown already stay.
+  async function loadReady() {
+    const api = kelma()
+    if (!api) return
+    const ticket = ++loading
+    const cards = await api.readyCards().catch(() => null)
+    if (!cards || ticket !== loading) return
+    const shown = new Set([...list.querySelectorAll('.made-card[data-id]')].map(card => card.dataset.id))
+    for (const card of cards.sort((a, b) => Date.parse(b?.date || 0) - Date.parse(a?.date || 0))) {
+      if (!card?.id || shown.has(String(card.id))) continue
+      const placeholder = document.createElement('div')
+      list.append(placeholder)
+      renderCard(placeholder, card)
+    }
+    count()
+  }
+
+  async function loadRows(kind) {
+    const api = kelma()
+    if (!api) return
+    const ticket = ++loading
+    rows.replaceChildren()
+    const cards = await (kind === 'making' ? api.processingCards() : api.insertedCards()).catch(() => null)
+    if (ticket !== loading) return
+    const sorted = (cards || []).sort((a, b) => Date.parse(b?.uploaded_at || b?.date || 0) - Date.parse(a?.uploaded_at || a?.date || 0)).slice(0, 50)
+    rows.replaceChildren(...sorted.map(card => row(card, { making: kind === 'making' })))
+    $('cards-empty').hidden = sorted.length > 0
+    $('cards-empty-text').textContent = kind === 'making' ? 'No cards are being written right now.' : 'Cards you add to your decks show here.'
+  }
+
   return {
+    /** Ready, Being made or Added (from kelma.tech). */
+    async show(next = queue) {
+      queue = next
+      list.hidden = queue !== 'ready'
+      rows.hidden = queue === 'ready'
+      if (queue === 'ready') {
+        await loadReady()
+        $('cards-empty').hidden = open() > 0
+      } else {
+        await loadRows(queue)
+      }
+    },
     /** body: what /post_card takes; scene: a promise of the scene, or null. */
     async make(word, body, scene) {
       const placeholder = pendingCard(word)
       list.prepend(placeholder)
-      count(1)
+      count()
       try {
         const captured = scene ? await scene : null
         const response = await kelma().postCard({ ...body, ...(captured ? { scene: captured } : {}) })
@@ -146,8 +220,9 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
         dismiss.type = 'button'
         dismiss.className = 'link small align-start'
         dismiss.textContent = 'Dismiss'
-        dismiss.addEventListener('click', () => { placeholder.remove(); count(-1) })
+        dismiss.addEventListener('click', () => { placeholder.remove(); count() })
         placeholder.append(message, dismiss)
+        count()
         throw err
       }
     },
@@ -160,9 +235,10 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
     },
     clear() {
       player?.pause()
+      loading++
       list.replaceChildren()
-      open = 0
-      count(0)
+      rows.replaceChildren()
+      count()
     }
   }
 }

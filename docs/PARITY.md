@@ -17,7 +17,7 @@ noted).
 | Subtitles made or uploaded are saved with the video in the Kelma library | Done |
 | Transcript with the current line, tap a time or a word | Done |
 | Make card with the scene (picture and the line's own audio, never replayed) | Done |
-| Kelma cards reviewed in Cards, then added to the deck; other servers: card editor | Done |
+| Card Maker: Make card from a word or a typed one; the queues Ready (cards waiting from anywhere), Being made, Added; other servers: card editor | Done |
 | Deck and languages per deck (kelma.tech settings), new decks | Done |
 | The learning language filled in from the video | Done |
 | Romanization (under the words / instead / off), on by default | Done |
@@ -26,7 +26,7 @@ noted).
 | Translation line (a track in the learner's language, else translated ahead) | Done |
 | Subtitle timing (earlier / later, per video) | Done |
 | Study timer: today's time per deck, logged each minute for XP | Done |
-| Streak on the toolbar button | Done |
+| Progress: the studied language's three flames (immersion, reviews, new lemmas), today's goal, level, XP and quests, celebrations, session recaps; the immersion flame on the toolbar button | Done |
 | Words in Chinese, Japanese, Thai… (no spaces) tapped one by one (beyond the Media Helper, which tapped whole clauses) | Done |
 | Reading aids: furigana (Japanese), tone colours (Chinese), on the video and in the transcript | Done |
 | The learner's phrases (several words) coloured as one, and tapped as one | Done |
