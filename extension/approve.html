@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Allow downloads · Kelma</title>
+  <link rel="stylesheet" href="panel.css">
+  <style>
+    main { display: grid; gap: 12px; max-width: 420px; padding: 26px 26px 22px; }
+    main > img { border-radius: 14px; }
+    h1 { font-size: 20px; margin-top: 6px; }
+    #origin { overflow-wrap: anywhere; }
+    .choices { display: grid; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="icons/icon-128.png" alt="" width="52" height="52">
+    <h1>Let Kelma download from <span id="host">this site</span>?</h1>
+    <p>The Kelma assistant asked for media (a picture, audio or video) from <strong id="origin"></strong>, for your cards or your library.</p>
+    <p class="fine">Downloads never carry your cookies or logins, and nothing is saved until you add it in Kelma. You can take access back in your browser’s extension settings.</p>
+    <div class="choices">
+      <button id="allow-site" type="button" class="button primary block">Allow <span id="host-button">this site</span></button>
+      <button id="allow-all" type="button" class="button secondary block">Allow all sites</button>
+      <button id="deny" type="button" class="button quiet block">Don’t allow</button>
+    </div>
+    <p id="status" class="fine" role="status"></p>
+  </main>
+  <script src="approve.js"></script>
+</body>
+</html>

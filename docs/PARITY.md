@@ -55,7 +55,7 @@ noted).
 
 | Feature | State |
 | --- | --- |
-| Kelma pages find the extension (version, features) | To do |
-| The assistant's downloads (images, audio, video, HLS) from sites the learner approves | To do |
-| "Use this scene" on Immersion's YouTube player | To do |
-| Kelma pages shown in the extension get the learner's session | To do |
+| Kelma pages find the extension (version, features) | Done |
+| The assistant's downloads (images, audio, video, HLS) from sites the learner approves | Done |
+| "Use this scene" on Immersion's YouTube player | Done |
+| Kelma pages shown in the extension get the learner's session (the account signed in here) | Done |

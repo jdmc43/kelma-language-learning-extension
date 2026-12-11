@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kelma Language Learning Extension",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "description": "Study any video with Kelma: subtitles you can tap, word meanings, and cards that sync to your KelmaSync server.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -34,16 +34,32 @@
     ],
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://kelma.tech/*",
+        "https://www.kelma.tech/*",
+        "https://rolling.kelma.tech/*"
+      ],
+      "js": [
+        "kelma-bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
   "permissions": [
     "storage",
     "sidePanel",
     "activeTab",
-    "scripting"
+    "scripting",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "https://sync2.kelma.tech/*",
     "https://kelma.tech/*",
     "https://www.kelma.tech/*",
+    "https://rolling.kelma.tech/*",
     "https://openrouter.ai/*"
   ],
   "optional_host_permissions": [
