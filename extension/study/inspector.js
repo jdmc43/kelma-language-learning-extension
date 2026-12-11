@@ -1,12 +1,10 @@
 import { STATE_LABELS, cleanSelection, textParts, wordKey } from '../lib/words.js'
 
 const $ = id => document.getElementById(id)
-// Languages not written in Latin letters: the inspector romanizes their words.
-const NON_LATIN = /^(arabic|chinese|japanese|korean|russian|ukrainian|greek|classical|hebrew|hindi|bengali|thai|urdu|persian|tamil|telugu|marathi|cantonese)/i
 
 // The word inspector: a word or phrase from the video or the transcript, its
 // meaning and learning state, and Make card.
-export function createInspector({ words, study, kelma, sceneAvailable, onStates, onMakeCard }) {
+export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard }) {
   let current = null // { text, context, cueIndex }
   let sequence = 0
   let audio = null
@@ -61,6 +59,13 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
       span.textContent = note
       chips.append(span)
     }
+  }
+
+  // How the word sounds in Latin letters (words in another script).
+  function renderRoman() {
+    const value = current ? romanOf(current.text) : ''
+    $('inspector-romanized').textContent = value
+    $('inspector-romanized').hidden = !value
   }
 
   async function saveMeaning() {
@@ -119,17 +124,11 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
     renderStates()
     renderLine()
 
+    renderRoman()
+    if (!romanOf(word)) wantRoman(word)
+
     const api = kelma()
     const { from, to, videoSettings } = study()
-    const romanized = $('inspector-romanized')
-    romanized.hidden = true
-    if (api && NON_LATIN.test(from)) {
-      api.transliterate(word, from).then(value => {
-        if (ticket !== sequence || !value) return
-        romanized.textContent = value
-        romanized.hidden = false
-      }, () => {})
-    }
     if (api && videoSettings?.autoPlayPronunciation !== false) void speak()
 
     if (!from || !to) {
@@ -196,6 +195,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
 
   return {
     open,
+    refreshRoman: renderRoman,
     refresh() { if (current) { renderStates(); $('inspector-meaning').value = words().list.entry(words().list.headOf(current.text))?.meaning || '' } },
     clear() {
       sequence++

@@ -3,10 +3,11 @@ import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, languageCode, languageName } from '../lib/languages.js'
 import { SiteAccessError, createOverlayBridge, requestSiteAccess } from '../lib/overlay-bridge.js'
 import { pageSource, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
+import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
 import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
-import { KEYS, storeGet } from '../lib/store.js'
-import { suggestTranslations } from '../lib/study-ai.js'
+import { KEYS, storeGet, storeSet } from '../lib/store.js'
+import { romanizeWords, suggestTranslations } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
 import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
@@ -47,6 +48,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let suggested = null // { code, page } a language this video is in
   const dismissed = new Set() // pages whose language suggestion was dismissed
   const visited = new Map() // tabId -> { sourceKey, track }: coming back doesn't search again
+  let romanPreference = romanizationPreference() // on, under each word, until the learner changes it
+  let romanAhead = { start: -1, end: -1 } // the lines romanized ahead of playback
+  let romanTrouble = false // a romanization error was shown for this track
+  let textModel = '' // the OpenRouter model for meanings and romanization
 
   // ---- Feedback ---------------------------------------------------------------
   let toastTimer = 0
@@ -88,6 +93,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('open-subtitles').disabled = busy && !$('subtitles-dialog').open
     $('toggle-overlay').hidden = !track
     $('toggle-overlay').textContent = overlay.connected ? 'Hide' : 'Show'
+    renderRoman()
     editor.render(busy)
     sheet.render(busy)
   }
@@ -162,6 +168,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       }).catch(err => status(`The deck couldn’t be made: ${err.message}`))
     }
     renderStudy()
+    void romanizer.setLanguage(romanLanguage())
+    render()
     await saveStudy()
     if (study.from !== before) {
       await loadWords()
@@ -253,6 +261,94 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
   }
 
+  // ---- Romanization ------------------------------------------------------------------------------
+  // How words in another script sound in Latin letters: from Kelma with a Kelma
+  // account, else from the learner's own OpenRouter key; none without either.
+  function romanSource() {
+    if (kelma) {
+      const sourceKey = page?.sourceKey || ''
+      return {
+        words: (list, from) => kelma.romanizeWords(list, from, sourceKey),
+        all: (list, from) => kelma.romanizeAll(list, from, sourceKey)
+      }
+    }
+    const token = getOpenRouterKey()
+    if (!token || !textModel) return null
+    return { words: (list, from) => romanizeWords({ token, model: textModel, words: list, from }) }
+  }
+  const romanizer = createRomanizer({
+    source: romanSource,
+    onUpdate(fresh) {
+      if (Object.keys(fresh).length) overlay.roman({ map: fresh })
+      paintTranscriptRoman()
+      inspector.refreshRoman()
+    }
+  })
+  // The language on screen: the track's, else the one studied.
+  const romanLanguage = () => languageName(track?.lang) || study.from
+  const romanMode = () => romanizationMode(romanPreference, romanLanguage())
+  const romanOf = text => {
+    const key = wordKey(text)
+    return romanizable(key) ? romanizer.get(key) : ''
+  }
+
+  function romanFailed(err) {
+    if (romanTrouble) return
+    romanTrouble = true
+    status(`Romanization isn’t available right now. ${err?.message || ''}`.trim())
+  }
+
+  // The lines just ahead of playback (from Kelma, the whole track at once).
+  function romanizeAhead(index) {
+    if (!track || romanMode() === 'off' || !romanSource()) return
+    const from = Math.max(0, index)
+    if (from >= romanAhead.start && from + 8 < romanAhead.end) return
+    romanAhead = { start: from, end: Math.min(track.cues.length, from + 30) }
+    void romanizer.request(track.cueKeys.slice(Math.max(0, from - 1), romanAhead.end).flat()).catch(romanFailed)
+  }
+  function romanizeTrack() {
+    romanAhead = { start: -1, end: -1 }
+    romanizeAhead(Math.max(0, playing))
+    if (track && kelma && romanMode() !== 'off') void romanizer.request(track.cueKeys.flat(), { whole: true }).catch(romanFailed)
+  }
+
+  function renderRoman() {
+    const language = romanLanguage()
+    const applies = Boolean(language) && !usesLatinScript(language)
+    const mode = romanMode()
+    const toggle = $('toggle-roman')
+    toggle.hidden = !applies || !track
+    toggle.setAttribute('aria-pressed', String(mode !== 'off'))
+    toggle.title = mode !== 'off' ? `Romanization is on — hide it` : `Show ${language} in Latin letters`
+    $('subtitle-roman').hidden = !applies
+    for (const input of document.querySelectorAll('input[name="roman-style"]')) input.checked = input.value === mode
+    const missing = mode !== 'off' && !romanSource()
+    $('roman-note').textContent = missing
+      ? 'Romanization comes from your OpenRouter key. Unlock it and choose a model in Settings.'
+      : `How ${language} sounds, in Latin letters${mode === 'romanized' ? ' — hover a word for its script.' : '.'}`
+    $('roman-settings').hidden = !missing
+  }
+
+  function setRomanPreference(next, { save = true } = {}) {
+    romanPreference = romanizationPreference(next)
+    if (save) void storeSet({ [ROMANIZATION_KEY]: romanPreference }).catch(() => {})
+    overlay.roman({ mode: romanMode(), map: track ? romanizer.pick(track.cueKeys.flat()) : {} })
+    paintTranscriptRoman({ all: true })
+    render()
+    romanizeTrack()
+  }
+  $('toggle-roman').addEventListener('click', () => {
+    const on = romanMode() === 'off'
+    setRomanPreference({ ...romanPreference, on })
+  })
+  for (const input of document.querySelectorAll('input[name="roman-style"]')) {
+    input.addEventListener('change', () => {
+      if (!input.checked) return
+      setRomanPreference(input.value === 'off' ? { ...romanPreference, on: false } : { on: true, style: input.value })
+    })
+  }
+  $('roman-settings').addEventListener('click', () => { sheet.close(); openKeySettings() })
+
   // ---- Transcript ----------------------------------------------------------------------------
   function renderTranscript() {
     const list = $('transcript')
@@ -278,11 +374,29 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         word.textContent = part.text
         text.append(word)
       }
-      item.append(time, text)
+      const roman = document.createElement('span')
+      roman.className = 'roman'
+      roman.dir = 'ltr'
+      roman.hidden = true
+      item.append(time, text, roman)
       fragment.append(item)
     })
     list.append(fragment)
     repaintStates()
+    paintTranscriptRoman({ all: true })
+  }
+
+  // Each line in Latin letters under it, once its words are romanized.
+  function paintTranscriptRoman({ all = false } = {}) {
+    if (!track) return
+    const on = romanMode() !== 'off'
+    for (const item of $('transcript').children) {
+      const line = item.lastElementChild
+      if (!all && (!on || !line.hidden)) continue
+      const text = on ? romanizeLine(textParts(track.cues[item.dataset.index]?.text), part => romanizer.lookup(wordKey(part))) : ''
+      line.textContent = text
+      line.hidden = !text
+    }
   }
 
   function scrollToPlaying() {
@@ -295,6 +409,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('transcript').querySelector('li.current')?.classList.remove('current')
     playing = index
     if (index >= 0) $('transcript').querySelector(`li[data-index="${index}"]`)?.classList.add('current')
+    if (index >= 0) romanizeAhead(index)
     if (!$('transcript').matches(':hover')) scrollToPlaying()
   }
 
@@ -348,7 +463,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!tab) { trackStatus(`${lines()} · open the video’s tab to see them on it`); return }
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
-      await overlay.show(track.cues, tab, trackStates())
+      await overlay.show(track.cues, tab, { states: trackStates(), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
     } catch (err) {
       if (err instanceof SiteAccessError) {
@@ -383,16 +498,22 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     inspector.clear()
     $('track-title').textContent = 'No subtitles yet'
     $('site-access').hidden = true
+    void romanizer.setLanguage(romanLanguage())
     render()
   }
 
   async function setTrack({ cues, title, lang = '' }, tab) {
-    track = { cues, title, lang }
+    // Each line's word keys: the line's states and romanization.
+    const cueKeys = cues.map(cue => textParts(cue.text).filter(part => part.word).map(part => wordKey(part.text)))
+    track = { cues, title, lang, cueKeys }
     playing = -1
+    romanTrouble = false
+    await romanizer.setLanguage(romanLanguage())
     $('track-title').textContent = title
     renderTranscript()
     sheet.close()
     await showOnVideo(tab)
+    romanizeTrack()
   }
 
   // ---- Finding a video's subtitles ----------------------------------------------------------------
@@ -562,6 +683,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     study: () => study,
     kelma: () => kelma,
     sceneAvailable: cueIndex => overlay.connected && cueIndex >= 0,
+    romanOf,
+    wantRoman: text => {
+      const key = wordKey(text)
+      if (romanizable(key)) void romanizer.request([key]).catch(() => {})
+    },
     onStates: repaintStates,
     onMakeCard: makeCard
   })
@@ -620,19 +746,34 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       status(`Couldn’t load your Kelma settings: ${err.message}`)
     }
     renderStudy()
+    romanizer.retry()
+    await romanizer.setLanguage(romanLanguage())
     await loadWords()
     await followTab(await activeTab(), { force: true })
   }
 
   api.storage.onChanged.addListener(changes => {
+    if (changes[TEXT_MODEL]) { textModel = String(changes[TEXT_MODEL].newValue || '').trim(); render() }
+    if (changes[ROMANIZATION_KEY]) {
+      const next = romanizationPreference(changes[ROMANIZATION_KEY].newValue)
+      if (next.on !== romanPreference.on || next.style !== romanPreference.style) setRomanPreference(next, { save: false })
+    }
     if (changes['lle.pendingStudyCard'] || changes[KEYS.syncToken]) void editor.refreshPending().then(render, () => {})
     if (changes[KEYS.syncToken] || changes[KEYS.kelmaToken] || changes[KEYS.server]) void refreshSession()
   })
   void editor.refreshPending().then(render, () => {})
-  void refreshSession()
+  void storeGet([TEXT_MODEL, ROMANIZATION_KEY]).then(stored => {
+    textModel = String(stored[TEXT_MODEL] || '').trim()
+    romanPreference = romanizationPreference(stored[ROMANIZATION_KEY])
+  }, () => {}).then(refreshSession)
 
   return {
-    updateAiControls: () => editor.updateAiControls(),
+    // The OpenRouter key was unlocked, locked or changed.
+    updateAiControls() {
+      editor.updateAiControls()
+      render()
+      if (!kelma && romanSource()) { romanizer.retry(); romanizeTrack() }
+    },
     cancelAi: () => editor.cancelAi()
   }
 }

@@ -122,6 +122,7 @@
         <p id="overlay-status" role="status">Open Kelma beside a video.</p>
       </div>
       <div class="track-actions">
+        <button id="toggle-roman" type="button" class="icon-button toggle" aria-pressed="true" aria-label="Romanization" hidden><svg class="ico"><use href="#i-language"/></svg></button>
         <button id="toggle-overlay" type="button" class="button quiet small" hidden>Hide</button>
         <button id="open-subtitles" type="button" class="button secondary small">Subtitles</button>
       </div>
@@ -282,7 +283,7 @@
     </section>
     <section class="group" aria-labelledby="vault-title">
       <h2 id="vault-title">Your OpenRouter key</h2>
-      <p class="fine">Optional. Pay for suggested meanings and AI on cards with your own <a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">OpenRouter</a> credits. The key stays encrypted on this device and is never sent to Kelma.</p>
+      <p class="fine">Optional. Pay for suggested meanings, romanization and AI on cards with your own <a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">OpenRouter</a> credits. The key stays encrypted on this device and is never sent to Kelma.</p>
       <p id="vault-status" class="vault-status"><svg class="ico"><use href="#i-lock"/></svg><span></span></p>
       <p id="vault-notice" class="message warning" hidden>An older, unencrypted copy of your key was removed. Rotate it in OpenRouter before adding it again.</p>
       <form id="vault-form" class="stack" hidden>
@@ -303,7 +304,7 @@
         <button id="remove-key" type="button" class="button small quiet danger" hidden>Remove key</button>
       </div>
       <label class="field">
-        <span class="label">Model for suggested meanings</span>
+        <span class="label">Model for meanings and romanization</span>
         <input id="openrouter-text-model" type="text" maxlength="200" spellcheck="false" placeholder="e.g. google/gemini-2.5-flash">
       </label>
     </section>
@@ -323,6 +324,17 @@
       <form method="dialog"><button class="icon-button" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button></form>
     </header>
     <div class="sheet-body">
+      <section id="subtitle-roman" class="option-group" hidden>
+        <h3 id="roman-title">Romanization</h3>
+        <div class="segmented" role="radiogroup" aria-labelledby="roman-title">
+          <label><input type="radio" name="roman-style" value="both"><span>Under words</span></label>
+          <label><input type="radio" name="roman-style" value="romanized"><span>Instead</span></label>
+          <label><input type="radio" name="roman-style" value="off"><span>Off</span></label>
+        </div>
+        <p id="roman-note" class="fine"></p>
+        <button id="roman-settings" type="button" class="link small align-start" hidden>Add or unlock your key</button>
+      </section>
+
       <section id="subtitle-found" class="option-group" hidden>
         <h3>On this video</h3>
         <div id="subtitle-found-list" class="options"></div>

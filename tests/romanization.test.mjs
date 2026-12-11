@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createRomanizer, matchCase, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../extension/lib/romanization.js'
+import { romanizeWords } from '../extension/lib/study-ai.js'
+import { textParts, wordKey } from '../extension/lib/words.js'
+
+const memory = (initial = {}) => {
+  const data = { ...initial }
+  return { data, get: async key => ({ [key]: data[key] }), set: async entries => Object.assign(data, entries) }
+}
+
+test('romanization is on, under each word, until the learner changes it', () => {
+  assert.deepEqual(romanizationPreference(undefined), { on: true, style: 'both' })
+  assert.deepEqual(romanizationPreference({ on: false, style: 'romanized' }), { on: false, style: 'romanized' })
+  assert.deepEqual(romanizationPreference({ style: 'nonsense' }), { on: true, style: 'both' })
+})
+
+test('romanization applies to languages written in another script', () => {
+  const on = romanizationPreference()
+  assert.equal(romanizationMode(on, 'Japanese'), 'both')
+  assert.equal(romanizationMode(on, 'ru'), 'both')
+  assert.equal(romanizationMode({ on: true, style: 'romanized' }, 'Arabic'), 'romanized')
+  assert.equal(romanizationMode(on, 'German'), 'off')
+  assert.equal(romanizationMode(on, ''), 'off')
+  assert.equal(romanizationMode({ on: false, style: 'both' }, 'Korean'), 'off')
+  assert.equal(usesLatinScript('Serbian'), false)
+  assert.equal(romanizable('привет'), true)
+  assert.equal(romanizable('Beograd'), false)
+  assert.equal(romanizable('2024'), false)
+})
+
+test('a line reads in Latin letters once all its words are known', () => {
+  const parts = textParts('Привет, мир! OK')
+  const known = { привет: 'privet', мир: 'mir' }
+  assert.equal(romanizeLine(parts, word => known[wordKey(word)]), 'Privet, mir! OK')
+  assert.equal(romanizeLine(parts, word => (wordKey(word) === 'мир' ? undefined : known[wordKey(word)])), '')
+  // A word that got no answer keeps its script; the rest still read.
+  assert.equal(romanizeLine(parts, word => (wordKey(word) === 'мир' ? '' : known[wordKey(word)])), 'Privet, мир! OK')
+  assert.equal(romanizeLine(textParts('今日は、いい天気。'), word => ({ 今日は: 'kyō wa', いい天気: 'ii tenki' })[word]), 'kyō wa, ii tenki.')
+})
+
+test('romanization keeps the word’s capitals', () => {
+  assert.equal(matchCase('Это', 'eto'), 'Eto')
+  assert.equal(matchCase('США', 'ssha'), 'SSHA')
+  assert.equal(matchCase('дом', 'dom'), 'dom')
+  assert.equal(matchCase('بيت', 'bayt'), 'bayt')
+  assert.equal(matchCase('Я', 'ya'), 'Ya')
+})
+
+test('the romanizer remembers words, asks once, and batches requests', async () => {
+  const storage = memory({ 'lle.roman:ru': { дом: 'dom' } })
+  const asked = []
+  const updates = []
+  const romanizer = createRomanizer({
+    storage,
+    source: () => ({ words: async list => { asked.push(list); return Object.fromEntries(list.map(word => [word, `r-${word}`])) } }),
+    onUpdate: fresh => updates.push(fresh)
+  })
+  await romanizer.setLanguage('Russian')
+  assert.equal(romanizer.get('дом'), 'dom')
+  const many = Array.from({ length: 70 }, (_, i) => `слово${i}`)
+  await romanizer.request(['дом', 'Beograd', ...many, ...many])
+  assert.deepEqual(asked.map(list => list.length), [60, 10], 'cached, Latin and repeated words are not asked')
+  assert.equal(romanizer.get('слово3'), 'r-слово3')
+  assert.equal(updates.length, 1)
+  await romanizer.request(many)
+  assert.equal(asked.length, 2, 'known words are not asked again')
+  assert.deepEqual(romanizer.pick(['дом', 'нет']), { дом: 'dom' })
+})
+
+test('Kelma romanizes a whole track in one request', async () => {
+  const calls = []
+  const romanizer = createRomanizer({
+    storage: memory(),
+    source: () => ({
+      words: async list => { calls.push(['words', list]); return {} },
+      all: async (list, language) => { calls.push(['all', list, language]); return { мир: 'mir', огонь: '' } }
+    })
+  })
+  await romanizer.setLanguage('Russian')
+  await romanizer.request(['мир', 'огонь'], { whole: true })
+  assert.deepEqual(calls, [['all', ['мир', 'огонь'], 'Russian']])
+  assert.equal(romanizer.lookup('мир'), 'mir')
+  assert.equal(romanizer.lookup('огонь'), '', 'no answer: given up on, not asked again')
+  assert.equal(romanizer.lookup('вода'), undefined)
+})
+
+test('a failed request pauses romanization and can be retried', async () => {
+  let fail = true
+  const romanizer = createRomanizer({
+    storage: memory(),
+    source: () => ({ words: async list => { if (fail) throw new Error('offline'); return Object.fromEntries(list.map(word => [word, 'x'])) } })
+  })
+  await romanizer.setLanguage('Greek')
+  await assert.rejects(romanizer.request(['νερό']), /offline/)
+  fail = false
+  assert.deepEqual(await romanizer.request(['νερό']), {}, 'paused after an error')
+  romanizer.retry()
+  assert.deepEqual(await romanizer.request(['νερό']), { νερό: 'x' })
+})
+
+test('a Latin-script language needs no romanizer requests', async () => {
+  let asked = 0
+  const romanizer = createRomanizer({ storage: memory(), source: () => ({ words: async () => { asked++; return {} } }) })
+  await romanizer.setLanguage('German')
+  await romanizer.request(['Haus'])
+  assert.equal(asked, 0)
+})
+
+test('OpenRouter romanization keeps answers matched to their words', async () => {
+  const reply = content => async (url, init) => {
+    const body = JSON.parse(init.body)
+    assert.match(body.messages[0].content, /Russian/)
+    assert.deepEqual(JSON.parse(body.messages[1].content), ['привет', 'мир'])
+    return Response.json({ choices: [{ message: { content } }] })
+  }
+  const options = { token: 'sk-or-test', model: 'some/model', words: ['привет', 'мир', 'привет'], from: 'Russian' }
+  assert.deepEqual(await romanizeWords(options, reply('```json\n["privet", "mir"]\n```')), { привет: 'privet', мир: 'mir' })
+  assert.deepEqual(await romanizeWords(options, reply('["privet"]')), {}, 'a short list is not guessed at')
+  assert.deepEqual(await romanizeWords({ ...options, model: '' }, reply('[]')), {})
+})
