@@ -19,3 +19,13 @@ test('codes read back as the names Kelma uses', () => {
   assert.equal(languageName('ca'), 'Catalan')
   assert.equal(languageName(''), '')
 })
+
+test('languages written without spaces are split into words; others keep the subtitle rule', async () => {
+  const { textParts, unspacedLanguage } = await import('../extension/lib/words.js')
+  const words = (text, code) => textParts(text, code).filter(part => part.word).map(part => part.text)
+  assert.deepEqual(words('今日はいい天気ですね。', 'ja'), ['今日', 'は', 'いい', '天気', 'です', 'ね'])
+  assert.deepEqual(words('我们去北京吧', 'zh-CN'), ['我们', '去', '北京', '吧'])
+  assert.deepEqual(words('Das ist l’été', 'de'), ['Das', 'ist', 'l’été'])
+  assert.equal(textParts('今日は', 'ja').map(part => part.text).join(''), '今日は', 'nothing is lost')
+  assert.equal(unspacedLanguage('German'), '')
+})

@@ -15,7 +15,7 @@ import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '
 import { createStudyTimer } from '../lib/study-timer.js'
 import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
-import { cleanSelection, textParts, wordKey } from '../lib/words.js'
+import { cleanSelection, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createCardEditor } from './card-editor.js'
 import { createInspector } from './inspector.js'
 import { createMadeCards } from './made-cards.js'
@@ -358,7 +358,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!track) return states
     const seen = new Set()
     for (const cue of track.cues) {
-      for (const part of textParts(cue.text)) {
+      for (const part of textParts(cue.text, lineLanguage())) {
         if (!part.word) continue
         const key = wordKey(part.text)
         if (seen.has(key)) continue
@@ -576,6 +576,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   })
   // The language on screen: the track's, else the one studied.
   const romanLanguage = () => languageName(track?.lang) || study.from
+  const lineLanguage = () => languageCode(track?.lang) || languageCode(study.from)
   const romanMode = () => romanizationMode(romanPreference, romanLanguage())
   const romanOf = text => {
     const key = wordKey(text)
@@ -656,7 +657,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       time.setAttribute('aria-label', `Play from ${clock(cue.start)}`)
       const text = document.createElement('span')
       text.className = 'text'
-      for (const part of textParts(cue.text)) {
+      for (const part of textParts(cue.text, lineLanguage())) {
         if (!part.word) { text.append(part.text); continue }
         const word = document.createElement('span')
         word.className = 'tw'
@@ -688,7 +689,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     for (const item of $('transcript').children) {
       const line = item.querySelector('.roman')
       if (!all && (!on || !line.hidden)) continue
-      const text = on ? romanizeLine(textParts(track.cues[item.dataset.index]?.text), part => romanizer.lookup(wordKey(part))) : ''
+      const text = on ? romanizeLine(textParts(track.cues[item.dataset.index]?.text, lineLanguage()), part => romanizer.lookup(wordKey(part))) : ''
       line.textContent = text
       line.hidden = !text
     }
@@ -762,7 +763,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
       const states = trackStates()
-      await overlay.show(track.cues, tab, { states, lemmas: [...dottedWords(states)], options: overlayOptions(), translations: translator.all(), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
+      await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], options: overlayOptions(), translations: translator.all(), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
     } catch (err) {
       if (err instanceof SiteAccessError) {
@@ -806,7 +807,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
 
   async function setTrack({ cues, title, lang = '', lemmas }, tab) {
     // Each line's word keys: the line's states and romanization.
-    const cueKeys = cues.map(cue => textParts(cue.text).filter(part => part.word).map(part => wordKey(part.text)))
+    const cueKeys = cues.map(cue => textParts(cue.text, lang || languageCode(study.from)).filter(part => part.word).map(part => wordKey(part.text)))
     track = { cues, title, lang, cueKeys }
     playing = -1
     romanTrouble = false

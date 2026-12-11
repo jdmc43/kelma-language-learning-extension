@@ -49,7 +49,7 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     await api.scripting.executeScript({ target, files: ['scene-buffer.js', 'subtitle-overlay.js'] })
   }
 
-  async function show(cues, tab, { states = {}, lemmas = [], roman, translations = {}, options = {} } = {}) {
+  async function show(cues, tab, { lang = '', states = {}, lemmas = [], roman, translations = {}, options = {} } = {}) {
     hide()
     const attempt = generation
     if (!tab) [tab] = await api.tabs.query({ active: true, currentWindow: true })
@@ -88,7 +88,7 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
       tabId = undefined
       onDisconnect()
     })
-    current.postMessage({ type: 'track', cues, position, states, lemmas, roman, translations, options })
+    current.postMessage({ type: 'track', cues, lang, position, states, lemmas, roman, translations, options })
     return true
   }
 

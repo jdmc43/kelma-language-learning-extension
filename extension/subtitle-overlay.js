@@ -53,6 +53,8 @@
   const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
   const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED\u0640]/g
   const keyOf = word => word.replace(MARKS, '').toLocaleLowerCase()
+  // Languages written without spaces: their runs are split into words by the browser (as lib/words.js).
+  const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
   const NEW_LEMMA_TITLE = 'A new lemma: a card for this word (or marking it) adds one'
   // The romanization with the word's capitals (as lib/romanization.js).
   const matchCase = (text, roman) => {
@@ -139,6 +141,7 @@
     let prefixEnd = []
     let states = {}
     let lemmas = new Set() // words that would be a new lemma (new-lemma dots, when shown)
+    let segmenter = null // for a language written without spaces
     // Playback options: pause at each line's end, pause on a tap, speed, the
     // subtitles' timing (seconds later than the video), the translation line.
     let options = { autoPause: false, pauseOnTap: true, rate: 1, offset: 0, translation: false }
@@ -261,18 +264,28 @@
           nodes.push(mark)
         }
       }
-      for (const match of text.matchAll(WORD)) {
-        if (match.index > cursor) between(text.slice(cursor, match.index))
+      const addWord = (value, at) => {
         const word = document.createElement('span')
         word.className = 'w'
         word.tabIndex = 0
         word.setAttribute('role', 'button')
         word.dataset.i = String(wordIndex++)
-        word.dataset.start = String(match.index)
-        word.dataset.end = String(match.index + match[0].length)
-        word.dataset.text = match[0]
-        word.dataset.key = keyOf(match[0])
+        word.dataset.start = String(at)
+        word.dataset.end = String(at + value.length)
+        word.dataset.text = value
+        word.dataset.key = keyOf(value)
         nodes.push(word)
+      }
+      for (const match of text.matchAll(WORD)) {
+        if (match.index > cursor) between(text.slice(cursor, match.index))
+        if (segmenter && UNSPACED_SCRIPT.test(match[0])) {
+          for (const piece of segmenter.segment(match[0])) {
+            if (piece.isWordLike !== false && /[\p{L}\p{N}]/u.test(piece.segment)) addWord(piece.segment, match.index + piece.index)
+            else between(piece.segment)
+          }
+        } else {
+          addWord(match[0], match.index)
+        }
         cursor = match.index + match[0].length
       }
       if (cursor < text.length) between(text.slice(cursor))
@@ -460,6 +473,7 @@
         position = message.position
         states = message.states || {}
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
+        try { segmenter = message.lang && Intl.Segmenter ? new Intl.Segmenter(message.lang, { granularity: 'word' }) : null } catch { segmenter = null }
         roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
         translations = { ...message.translations }
         setOptions(message.options)
