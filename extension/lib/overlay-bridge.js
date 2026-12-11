@@ -5,9 +5,11 @@ const PORT = 'kelma-subtitle-overlay'
 const SCENE_TIMEOUT_MS = 50_000
 
 export class SiteAccessError extends Error {
-  constructor(origin) {
+  /** @param {string[]} origins the page's site and, for a player in a frame, the player's */
+  constructor(origins) {
     super('Kelma needs access to this site to show subtitles on its video.')
-    this.origin = origin
+    this.origins = [].concat(origins).filter(Boolean)
+    this.origin = this.origins[0]
   }
 }
 
@@ -18,9 +20,44 @@ function originOf(url) {
   } catch { return '' }
 }
 
-/** Ask for access to a site (from a click, as browsers require). */
-export function requestSiteAccess(origin) {
-  return api.permissions.request({ origins: [`${origin}/*`] }).catch(() => false)
+/** Ask for access to sites (from a click, as browsers require). */
+export function requestSiteAccess(origins) {
+  return api.permissions.request({ origins: [].concat(origins).map(origin => `${origin}/*`) }).catch(() => false)
+}
+
+// Run in every frame Kelma may access: how prominent its video is, and (in the
+// page) the players in frames of other sites. Self-contained.
+function probeVideo() {
+  const area = element => { const rect = element.getBoundingClientRect(); return Math.max(0, rect.width) * Math.max(0, rect.height) }
+  const videos = [...document.querySelectorAll('video')].filter(video => area(video) > 0)
+  videos.sort((a, b) => Number(!b.paused) - Number(!a.paused) || area(b) - area(a))
+  const best = videos[0]
+  const frames = window === window.top
+    ? [...document.querySelectorAll('iframe[src]')].filter(frame => area(frame) >= 200 * 120).map(frame => {
+      try { return { origin: new URL(frame.src, location.href).origin, area: area(frame) } } catch { return null }
+    }).filter(frame => frame && /^https?:/.test(frame.origin) && frame.origin !== location.origin)
+    : []
+  return { video: best ? { area: area(best), playing: !best.paused } : null, frames }
+}
+
+// The frame that shows the page's main video (0: the page itself), or the
+// sites of players in frames Kelma can't see into yet.
+export async function videoFrame(tabId) {
+  const results = await api.scripting.executeScript({ target: { tabId, allFrames: true }, func: probeVideo }).catch(() => [])
+  const withVideo = results.filter(result => result?.result?.video)
+    .sort((a, b) => Number(b.result.video.playing) - Number(a.result.video.playing) || b.result.video.area - a.result.video.area)
+  const top = results.find(result => result.frameId === 0)?.result
+  if (withVideo.length && (withVideo[0].frameId === 0 || !top?.video || withVideo[0].result.video.playing || withVideo[0].result.video.area > top.video.area)) {
+    return { frameId: withVideo[0].frameId }
+  }
+  if (top?.video) return { frameId: 0 }
+  // No video Kelma can see: a player in another site's frame needs access to that site.
+  const blocked = []
+  for (const frame of (top?.frames || []).sort((a, b) => b.area - a.area)) {
+    if (blocked.includes(frame.origin)) continue
+    if (!(await api.permissions.contains({ origins: [`${frame.origin}/*`] }).catch(() => true))) blocked.push(frame.origin)
+  }
+  return { frameId: 0, blocked: blocked.slice(0, 3) }
 }
 
 // The panel's link to the subtitle line on one tab's video.
@@ -42,8 +79,8 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
 
   const post = message => { try { port?.postMessage(message) } catch {} }
 
-  async function inject(tab) {
-    const target = { tabId: tab.id, frameIds: [0] }
+  async function inject(tab, frameId) {
+    const target = { tabId: tab.id, frameIds: [frameId] }
     // The media tap in the page's own world keeps what the player downloads from now on.
     await api.scripting.executeScript({ target, files: ['media-tap.js'], world: 'MAIN' }).catch(() => {})
     await api.scripting.executeScript({ target, files: ['scene-buffer.js', 'subtitle-overlay.js'] })
@@ -58,13 +95,21 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     if (!origin) throw new Error('Subtitles can be shown on regular web pages only.')
     const positionKey = `lle.subtitlePosition:${new URL(origin).hostname}`
     const position = (await storeGet(positionKey))[positionKey] || null
+    // The page itself must be open to Kelma; then the frame with its video.
     try {
-      await inject(tab)
+      await api.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true })
+    } catch {
+      throw new SiteAccessError(origin)
+    }
+    const found = await videoFrame(tab.id)
+    if (found.blocked?.length) throw new SiteAccessError(found.blocked)
+    try {
+      await inject(tab, found.frameId)
     } catch {
       throw new SiteAccessError(origin)
     }
     if (attempt !== generation) return false
-    const current = api.tabs.connect(tab.id, { name: PORT, frameId: 0 })
+    const current = api.tabs.connect(tab.id, { name: PORT, frameId: found.frameId })
     port = current
     tabId = tab.id
     current.onMessage.addListener(message => {
