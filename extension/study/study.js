@@ -593,7 +593,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (force) visited.clear()
     page = next
     tabId = tab?.id
-    tabTitle = tab?.title || ''
+    // The video's own title: without YouTube's unread count and site name.
+    tabTitle = String(tab?.title || '').replace(/^\(\d+\+?\)\s+/, '').replace(/\s+[-–—|]\s+YouTube$/, '')
     suggested = null
     renderSuggestion()
     clearTrack()
