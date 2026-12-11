@@ -1,6 +1,7 @@
 import { createKelmaApi } from '../lib/kelma-api.js'
 import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, languageCode, languageName } from '../lib/languages.js'
+import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
 import { SiteAccessError, createOverlayBridge, requestSiteAccess } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { pageSource, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
@@ -9,8 +10,9 @@ import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeSet } from '../lib/store.js'
 import { syncDecks } from '../lib/sync-client.js'
-import { romanizeWords, suggestTranslations } from '../lib/study-ai.js'
+import { romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
+import { createStudyTimer } from '../lib/study-timer.js'
 import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
 import { cleanSelection, textParts, wordKey } from '../lib/words.js'
@@ -24,6 +26,9 @@ const $ = id => document.getElementById(id)
 const TEXT_MODEL = 'lle.openRouterTextModel'
 const ORIGINS = { youtube: 'YouTube captions', speech: 'from the speech', picture: 'from the picture', page: 'from the page', file: 'uploaded', edited: 'your edits', saved: 'saved' }
 const TABS = ['inspector', 'cards', 'transcript']
+const PLAYBACK = 'lle.playback'
+const RATES = [0.5, 0.75, 0.9, 1, 1.25, 1.5]
+const OFFSET_STEP = 0.25
 
 async function account() {
   const stored = await storeGet([KEYS.server, KEYS.syncUser, KEYS.syncToken])
@@ -54,6 +59,12 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let romanAhead = { start: -1, end: -1 } // the lines romanized ahead of playback
   let romanTrouble = false // a romanization error was shown for this track
   let textModel = '' // the OpenRouter model for meanings and romanization
+  // Playback options, kept in this browser: pause at each line's end, pause on a
+  // tap, speed, the translation line. The timing (offset) is kept per video.
+  let playback = { autoPause: false, pauseOnTap: true, rate: 1, translation: false }
+  let offset = 0
+  let translationAhead = { start: -1, end: -1 }
+  let translationTrouble = false
   let streaksOn = true // Kelma account: new-lemma dots show only while streaks are on
   let lemmaMarks = new Map() // word key -> { lemma, added }, from Kelma, for the new-lemma dots
   let lemmaTimer = 0
@@ -101,9 +112,46 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('toggle-overlay').textContent = overlay.connected ? 'Hide' : 'Show'
     renderRoman()
     renderLemmas()
+    renderPlayback()
     editor.render(busy)
     sheet.render(busy)
   }
+
+  // ---- Study timer (Kelma accounts) --------------------------------------------------
+  // Today's study time for the deck, counted while the learner studies and
+  // logged each minute: it earns XP for the streak and today's goal.
+  const timer = createStudyTimer({
+    load: deck => kelma ? kelma.studyTimes(deck) : Promise.resolve([]),
+    log: async (deck, seconds) => {
+      if (!kelma) return
+      await kelma.logStudyTime(deck, seconds)
+      void shareProgress()
+    },
+    onChange: renderTimer,
+    onNotice: status
+  })
+  function renderTimer(state = timer.state) {
+    $('study-timer').hidden = !kelma
+    $('study-timer').classList.toggle('running', state.running)
+    $('timer-text').textContent = state.text
+    const toggle = $('timer-toggle')
+    toggle.querySelector('use').setAttribute('href', state.running ? '#i-pause' : '#i-play')
+    toggle.setAttribute('aria-label', state.running ? 'Pause the timer' : 'Start the timer')
+    toggle.title = state.running ? 'Pause' : 'Start'
+    toggle.disabled = state.stopped || !state.deck
+    $('timer-stop').setAttribute('aria-pressed', String(state.stopped))
+    $('timer-stop').title = state.stopped ? 'Stopped — click to release' : 'Stop it from starting by itself'
+  }
+  // The streak on the toolbar button follows (background.js).
+  async function shareProgress() {
+    const progress = await kelma?.progress().catch(() => null)
+    if (progress) void api.runtime.sendMessage({ type: 'lle-progress', progress }).catch(() => {})
+  }
+  const studying = () => { if (kelma) timer.activity() }
+  $('timer-toggle').addEventListener('click', () => timer.toggle())
+  $('timer-stop').addEventListener('click', () => timer.toggleStop())
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'input', 'change', 'mousemove']) document.addEventListener(type, studying, { capture: true, passive: true })
+  window.addEventListener('pagehide', () => void timer.flush())
 
   // ---- Tabs ----------------------------------------------------------------------
   function selectTab(name) {
@@ -241,6 +289,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     renderStudy()
     void romanizer.setLanguage(romanLanguage())
+    if (kelma) void timer.setDeck(study.deck)
     render()
     await saveStudy()
     if (study.from !== before) {
@@ -391,6 +440,117 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (dotsShown()) scheduleLemmas(false, 0)
   })
 
+  // ---- Playback options ----------------------------------------------------------------------------
+  const overlayOptions = () => ({ ...playback, offset })
+  const offsetKey = () => (page?.sourceKey ? `lle.offset:${page.sourceKey}` : '')
+  async function loadOffset() {
+    const key = offsetKey()
+    const value = key ? Number((await storeGet(key).catch(() => ({})))[key]) : 0
+    return Number.isFinite(value) ? value : 0
+  }
+  function renderPlayback() {
+    $('playback').hidden = !track
+    $('auto-pause').setAttribute('aria-pressed', String(playback.autoPause))
+    $('translation-line').setAttribute('aria-pressed', String(playback.translation))
+    $('playback-rate').value = String(playback.rate)
+    $('pause-on-tap').checked = playback.pauseOnTap
+    $('offset-value').textContent = offset === 0 ? 'In sync with the video'
+      : `${Math.abs(offset).toFixed(2).replace(/0$/, '')} s ${offset > 0 ? 'later' : 'earlier'} than the video`
+    $('offset-reset').hidden = offset === 0
+  }
+  function setPlayback(patch) {
+    playback = { ...playback, ...patch }
+    void storeSet({ [PLAYBACK]: playback }).catch(() => {})
+    overlay.options(overlayOptions())
+    renderPlayback()
+  }
+  $('auto-pause').addEventListener('click', () => setPlayback({ autoPause: !playback.autoPause }))
+  $('pause-on-tap').addEventListener('change', event => setPlayback({ pauseOnTap: event.target.checked }))
+  $('playback-rate').addEventListener('change', event => setPlayback({ rate: Number(event.target.value) || 1 }))
+  $('translation-line').addEventListener('click', () => {
+    setPlayback({ translation: !playback.translation })
+    paintTranscriptTranslations()
+    if (playback.translation) {
+      translationTrouble = false
+      if (!translationSource()) status(kelma ? 'Choose the language to translate to at the top.' : 'The translation line comes from your OpenRouter key. Unlock it and choose a model in Settings.')
+      void startTranslations()
+    }
+  })
+  function shiftTiming(next) {
+    offset = Math.round(next * 100) / 100
+    const key = offsetKey()
+    if (key) void (offset ? storeSet({ [key]: offset }) : api.storage.local.remove(key)).catch(() => {})
+    overlay.options(overlayOptions())
+    renderPlayback()
+  }
+  $('offset-earlier').addEventListener('click', () => shiftTiming(offset - OFFSET_STEP))
+  $('offset-later').addEventListener('click', () => shiftTiming(offset + OFFSET_STEP))
+  $('offset-reset').addEventListener('click', () => shiftTiming(0))
+
+  // The translation line: a track already in the learner's language (the
+  // page's, or YouTube's through Kelma) matched by time; else lines translated
+  // a few ahead of playback (Kelma, or the learner's OpenRouter key).
+  function translationSource() {
+    const from = romanLanguage()
+    const to = study.to
+    if (!from || !to || languageCode(from) === languageCode(to)) return null
+    if (kelma) return { lines: texts => kelma.translateLines(texts, { from, to, deck: study.deck }) }
+    const token = getOpenRouterKey()
+    if (!token || !textModel) return null
+    return { lines: texts => translateLines({ token, model: textModel, lines: texts, from, to }) }
+  }
+  const translator = createLineTranslator({
+    source: translationSource,
+    onUpdate(fresh) {
+      overlay.translations(fresh)
+      paintTranscriptTranslations(fresh)
+    }
+  })
+  async function matchTranslationTrack() {
+    const to = languageCode(study.to)
+    if (!to || !track || languageCode(romanLanguage()) === to) return
+    const ticket = track
+    const tab = tabId ? await api.tabs.get(tabId).catch(() => null) : null
+    const own = tab ? pickPageTrack(await readTracks(tab), to) : null
+    let other = own ? cuesOfTrack(own) : []
+    if (!other.length && kelma && page?.youtubeId) {
+      const youtube = await kelma.youtubeSubtitles(page.youtubeId, to).catch(() => null)
+      other = youtube ? parseSubtitles(youtube.srt) : []
+    }
+    if (ticket === track && other.length) translator.fill(alignTranslations(track.cues, other))
+  }
+  async function startTranslations() {
+    if (!track || !playback.translation) return
+    if (!track.translationMatched) {
+      track.translationMatched = true
+      await matchTranslationTrack().catch(() => {})
+    }
+    translationAhead = { start: -1, end: -1 }
+    translateAhead(Math.max(0, playing))
+  }
+  function translateAhead(index) {
+    if (!track || !playback.translation || !translationSource()) return
+    const from = Math.max(0, index)
+    if (from >= translationAhead.start && from + 4 < translationAhead.end) return
+    translationAhead = { start: from, end: Math.min(track.cues.length, from + 12) }
+    void translator.request(from, translationAhead.end).catch(err => {
+      if (translationTrouble) return
+      translationTrouble = true
+      status(`The translation line isn’t available right now. ${err?.message || ''}`.trim())
+    })
+  }
+  function paintTranscriptTranslations(fresh = null) {
+    if (!track) return
+    for (const item of $('transcript').children) {
+      const index = Number(item.dataset.index)
+      if (fresh && !(index in fresh)) continue
+      const line = item.querySelector('.translation')
+      const text = playback.translation ? translator.get(index) : ''
+      line.textContent = text
+      line.hidden = !text
+    }
+  }
+
   // ---- Romanization ------------------------------------------------------------------------------
   // How words in another script sound in Latin letters: from Kelma with a Kelma
   // account, else from the learner's own OpenRouter key; none without either.
@@ -508,12 +668,17 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       roman.className = 'roman'
       roman.dir = 'ltr'
       roman.hidden = true
-      item.append(time, text, roman)
+      const translation = document.createElement('span')
+      translation.className = 'translation'
+      translation.dir = 'auto'
+      translation.hidden = true
+      item.append(time, text, roman, translation)
       fragment.append(item)
     })
     list.append(fragment)
     repaintStates()
     paintTranscriptRoman({ all: true })
+    paintTranscriptTranslations()
   }
 
   // Each line in Latin letters under it, once its words are romanized.
@@ -521,7 +686,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!track) return
     const on = romanMode() !== 'off'
     for (const item of $('transcript').children) {
-      const line = item.lastElementChild
+      const line = item.querySelector('.roman')
       if (!all && (!on || !line.hidden)) continue
       const text = on ? romanizeLine(textParts(track.cues[item.dataset.index]?.text), part => romanizer.lookup(wordKey(part))) : ''
       line.textContent = text
@@ -539,7 +704,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('transcript').querySelector('li.current')?.classList.remove('current')
     playing = index
     if (index >= 0) $('transcript').querySelector(`li[data-index="${index}"]`)?.classList.add('current')
-    if (index >= 0) romanizeAhead(index)
+    if (index >= 0) { romanizeAhead(index); translateAhead(index) }
     if (!$('transcript').matches(':hover')) scrollToPlaying()
   }
 
@@ -567,9 +732,12 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     onMessage(message) {
       if (message.type === 'cue') setPlaying(Number.isInteger(message.index) && track?.cues[message.index] ? message.index : -1)
       else if (message.type === 'select' && track?.cues[message.index] && typeof message.text === 'string') {
+        studying()
         selectTab('inspector')
         void inspector.open({ text: message.text, context: track.cues[message.index].text, cueIndex: message.index })
       } else if (message.type === 'player' && track) {
+        // A playing video is study (the timer runs).
+        if (message.found && !message.paused) studying()
         if (message.found) live()
         else trackStatus(`${lines()} · waiting for the video`, 'busy')
       }
@@ -594,7 +762,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
       const states = trackStates()
-      await overlay.show(track.cues, tab, { states, lemmas: [...dottedWords(states)], roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
+      await overlay.show(track.cues, tab, { states, lemmas: [...dottedWords(states)], options: overlayOptions(), translations: translator.all(), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
     } catch (err) {
       if (err instanceof SiteAccessError) {
@@ -644,6 +812,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     romanTrouble = false
     lemmaMarks = lemmas instanceof Map ? lemmas : new Map()
     track.lemmas = lemmaMarks
+    translator.reset(cues)
+    translationAhead = { start: -1, end: -1 }
+    translationTrouble = false
+    offset = await loadOffset()
     scheduleLemmas(false, 300)
     await romanizer.setLanguage(romanLanguage())
     $('track-title').textContent = title
@@ -651,6 +823,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     sheet.close()
     await showOnVideo(tab)
     romanizeTrack()
+    void startTranslations()
   }
 
   // ---- Finding a video's subtitles ----------------------------------------------------------------
@@ -680,6 +853,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     const codes = [...new Set(tracks.map(track => languageCode(track.lang)).filter(Boolean))]
     if (codes.length === 1) return codes[0]
+    // Tracks in several languages: the one that isn't the learner's own.
+    const own = languageCode(browserLanguage())
+    const foreign = codes.filter(code => code !== own)
+    if (codes.length > 1 && foreign.length === 1) return foreign[0]
     const detected = await api.tabs.detectLanguage?.(tab.id).catch(() => '')
     return detected && detected !== 'und' ? languageCode(detected) : ''
   }
@@ -861,6 +1038,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const token = stored[KEYS.syncToken]
     const kelmaToken = stored[KEYS.server] === DEFAULT_SERVER ? stored[KEYS.kelmaToken] || null : null
     if (session?.token === token && session?.kelmaToken === kelmaToken) return
+    // The last of the time counts for the account it was studied with.
+    void timer.flush()
+    timer.dispose()
     session = token ? { owner: JSON.stringify([stored[KEYS.server], String(stored[KEYS.syncUser] || '').toLowerCase()]), server: stored[KEYS.server], token, kelmaToken } : null
     kelma = kelmaToken ? createKelmaApi(kelmaToken) : null
     page = null
@@ -876,6 +1056,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('cards-empty-text').textContent = kelma
       ? 'Make a card from the Word tab. Check it here, then add it to your deck.'
       : 'Make a card from the Word tab, or write one below. It syncs to your server.'
+    renderTimer()
     if (!session) return
     lemmaMarks = new Map()
     try {
@@ -887,6 +1068,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     renderStudy()
     if (!kelma) void refreshDecks()
+    if (kelma) { void timer.setDeck(study.deck); void shareProgress() } else timer.dispose()
+    renderTimer()
     romanizer.retry()
     await romanizer.setLanguage(romanLanguage())
     await loadWords()
@@ -903,9 +1086,16 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (changes[KEYS.syncToken] || changes[KEYS.kelmaToken] || changes[KEYS.server]) void refreshSession()
   })
   void editor.refreshPending().then(render, () => {})
-  void storeGet([TEXT_MODEL, ROMANIZATION_KEY]).then(stored => {
+  void storeGet([TEXT_MODEL, ROMANIZATION_KEY, PLAYBACK]).then(stored => {
     textModel = String(stored[TEXT_MODEL] || '').trim()
     romanPreference = romanizationPreference(stored[ROMANIZATION_KEY])
+    const saved = stored[PLAYBACK] || {}
+    playback = {
+      autoPause: saved.autoPause === true,
+      pauseOnTap: saved.pauseOnTap !== false,
+      rate: RATES.includes(Number(saved.rate)) ? Number(saved.rate) : 1,
+      translation: saved.translation === true
+    }
   }, () => {}).then(refreshSession)
 
   return {

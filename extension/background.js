@@ -1,5 +1,11 @@
-// Open the side panel when the toolbar button is clicked.
+// The toolbar button opens Kelma beside the page, and shows the learner's streak
+// (Kelma accounts).
+import { BADGE_KEY, badgeFor, badgeState } from './lib/progress-badge.js'
+
 const api = globalThis.browser ?? globalThis.chrome
+const KELMA_TOKEN = 'lle.kelmaToken'
+const FETCHED_AT = 'lle.progressFetchedAt'
+const REFRESH_MS = 20 * 60_000
 
 if (api.sidePanel?.setPanelBehavior) {
   api.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {})
@@ -8,3 +14,51 @@ if (api.sidePanel?.setPanelBehavior) {
     api.sidebarAction.open().catch(() => {})
   })
 }
+
+// ---- The streak on the toolbar button ----
+async function showBadge(badge) {
+  await api.action.setBadgeText({ text: badge.text }).catch(() => {})
+  if (badge.color) await api.action.setBadgeBackgroundColor({ color: badge.color }).catch(() => {})
+  await api.action.setBadgeTextColor?.({ color: '#ffffff' })?.catch?.(() => {})
+  await api.action.setTitle({ title: badge.title }).catch(() => {})
+}
+
+async function rememberProgress(progress) {
+  const state = badgeState(progress)
+  if (!state) return
+  await api.storage.local.set({ [BADGE_KEY]: state, [FETCHED_AT]: Date.now() }).catch(() => {})
+  await showBadge(badgeFor(state))
+}
+
+// From Kelma at most every 20 minutes (the panel sends fresh progress itself).
+async function refreshBadge({ force = false } = {}) {
+  const stored = await api.storage.local.get([BADGE_KEY, KELMA_TOKEN, FETCHED_AT]).catch(() => ({}))
+  const token = stored[KELMA_TOKEN]
+  if (!token) return showBadge(badgeFor(null))
+  if (!force && Date.now() - (Number(stored[FETCHED_AT]) || 0) < REFRESH_MS) return showBadge(badgeFor(stored[BADGE_KEY]))
+  await api.storage.local.set({ [FETCHED_AT]: Date.now() }).catch(() => {})
+  try {
+    const response = await fetch(`https://kelma.tech/async/user/progress?utcOffsetMinutes=${-new Date().getTimezoneOffset()}`, {
+      headers: { authorization: `Bearer ${token}` }, credentials: 'omit', redirect: 'error', cache: 'no-store'
+    })
+    if (response.ok) return rememberProgress(await response.json())
+  } catch { /* offline: the last streak stays */ }
+  // (Read again: the panel may have sent fresher progress meanwhile.)
+  const latest = await api.storage.local.get(BADGE_KEY).catch(() => ({}))
+  return showBadge(badgeFor(latest[BADGE_KEY]))
+}
+
+api.runtime.onMessage.addListener((message, sender) => {
+  // Only the extension's own pages (the panel), never a page's content script.
+  if (sender.id !== api.runtime.id || !String(sender.url || '').startsWith(api.runtime.getURL(''))) return undefined
+  if (message?.type === 'lle-progress' && message.progress) void rememberProgress(message.progress)
+  return undefined
+})
+api.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes[KELMA_TOKEN]) return
+  if (changes[KELMA_TOKEN].newValue) void refreshBadge({ force: true })
+  else void api.storage.local.remove([BADGE_KEY, FETCHED_AT]).catch(() => {}).then(() => showBadge(badgeFor(null)))
+})
+api.runtime.onStartup?.addListener(() => void refreshBadge())
+api.tabs.onActivated?.addListener(() => void refreshBadge())
+void refreshBadge()

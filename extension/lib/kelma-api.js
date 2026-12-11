@@ -81,6 +81,18 @@ export function createKelmaApi(token, fetcher = fetch) {
 
     // New-lemma dots: each word's lemma and whether it is the learner's (only
     // while they show the dots), and whether streaks are on at all.
+    // The translation line: up to 12 subtitle lines at a time (Kelma caches them).
+    translateLines: async (lines, { from, to, deck }) =>
+      (await post('/translate-lines', { lines, from, to, deckName: deck }))?.translations || [],
+    // The study timer: today's time per deck (each logged minute earns XP), and
+    // the learner's progress (streak, today's XP and goal).
+    studyTimes: async deckName => (await get('/get_study_times', { deckName }))?.studyTimes || [],
+    logStudyTime: (deckName, seconds) => post('/log_study_time', {
+      deckName,
+      time: { h: Math.floor(seconds / 3600), m: Math.floor((seconds % 3600) / 60), s: seconds % 60 },
+      utcOffsetMinutes: -new Date().getTimezoneOffset()
+    }),
+    progress: () => get('/progress', { utcOffsetMinutes: String(-new Date().getTimezoneOffset()) }),
     lemmas: async (language, words, fresh = false) => (await post('/progress/lemmas', { language, words, fresh }))?.lemmas || {},
     streaksOn: async () => (await get('/progress', { utcOffsetMinutes: String(-new Date().getTimezoneOffset()) }))?.enabled !== false,
     createDeck: deckName => post('/create_sync_deck', { deckName }),
