@@ -59,7 +59,7 @@ export function createAssistant({ studyPage, activeTab, onSubtitlesChanged }) {
     try { url = new URL(target?.url || '') } catch { url = null }
     if (!target?.id || !url || !/^https?:$/.test(url.protocol)) return reply({ type: 'screenshot-result', error: 'There’s no page to take a screenshot of.' })
     const host = url.hostname.replace(/^www\./, '')
-    const origins = [`${url.origin}/*`]
+    const origins = [`${url.protocol}//${url.hostname}/*`]
     const needsAccess = !(await api.permissions.contains({ origins }).catch(() => true))
     if (!message.userInitiated || needsAccess) {
       const granted = await askToCapture(String(message.reason || '').slice(0, 200), host, needsAccess ? origins : null)

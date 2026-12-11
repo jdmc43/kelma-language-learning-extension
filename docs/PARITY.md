@@ -33,7 +33,7 @@ noted).
 | Inspector: grammar tips (kelma.tech setting), a video's dialect and dialect mode (Arabic, German, Persian, Spanish, Portuguese); both go on the card | Done |
 | Fullscreen: the inspector inside the page (meanings, state, pronunciation, Make card) | Done |
 | Players inside frames (embedded players), access to the player's site asked for | Done |
-| Streaming services' subtitle tracks (Netflix, Prime Video…) | To do |
+| Streaming services' subtitle tracks (Netflix, Prime Video, Disney+): TTML, WebVTT and HLS subtitle playlists | Done |
 | Live transcription (Whisper on the learner's computer) | To do |
 | Review breaks (cards between stretches of watching) | To do |
 

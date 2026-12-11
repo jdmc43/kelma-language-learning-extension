@@ -20,9 +20,20 @@ function originOf(url) {
   } catch { return '' }
 }
 
+/** A site's access pattern: by its host (patterns with a port don't match reliably). */
+export function sitePattern(origin) {
+  try {
+    const { protocol, hostname } = new URL(origin)
+    return `${protocol}//${hostname}/*`
+  } catch { return '' }
+}
+
+/** Whether Kelma may access a site. */
+export const hasSiteAccess = origin => api.permissions.contains({ origins: [sitePattern(origin)] }).catch(() => false)
+
 /** Ask for access to sites (from a click, as browsers require). */
 export function requestSiteAccess(origins) {
-  return api.permissions.request({ origins: [].concat(origins).map(origin => `${origin}/*`) }).catch(() => false)
+  return api.permissions.request({ origins: [].concat(origins).map(sitePattern).filter(Boolean) }).catch(() => false)
 }
 
 // Run in every frame Kelma may access: how prominent its video is, and (in the
@@ -55,7 +66,7 @@ export async function videoFrame(tabId) {
   const blocked = []
   for (const frame of (top?.frames || []).sort((a, b) => b.area - a.area)) {
     if (blocked.includes(frame.origin)) continue
-    if (!(await api.permissions.contains({ origins: [`${frame.origin}/*`] }).catch(() => true))) blocked.push(frame.origin)
+    if (!(await hasSiteAccess(frame.origin))) blocked.push(frame.origin)
   }
   return { frameId: 0, blocked: blocked.slice(0, 3) }
 }

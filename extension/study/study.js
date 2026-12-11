@@ -2,9 +2,9 @@ import { createKelmaApi } from '../lib/kelma-api.js'
 import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, dialectsOf, languageCode, languageName } from '../lib/languages.js'
 import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
-import { SiteAccessError, createOverlayBridge, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
+import { SiteAccessError, createOverlayBridge, hasSiteAccess, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
-import { pageSource, pdfAddress, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
+import { pageSource, pdfAddress, pickPageTrack, readPageSubtitles, readStreamingTracks, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
 import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
@@ -14,7 +14,7 @@ import { syncDecks } from '../lib/sync-client.js'
 import { romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
 import { createStudyTimer } from '../lib/study-timer.js'
-import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
+import { clock, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, subtitlePlaylistPieces } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
 import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
@@ -651,7 +651,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const ticket = track
     const tab = tabId ? await api.tabs.get(tabId).catch(() => null) : null
     const own = tab ? pickPageTrack(await readTracks(tab), to) : null
-    let other = own ? cuesOfTrack(own) : []
+    let other = own ? await cuesOfTrack(own).catch(() => []) : []
     if (!other.length && kelma && page?.youtubeId) {
       const youtube = await kelma.youtubeSubtitles(page.youtubeId, to).catch(() => null)
       other = youtube ? parseSubtitles(youtube.srt) : []
@@ -1073,9 +1073,36 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!tab?.id) return []
     const results = await api.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: readPageSubtitles }).catch(() => [])
     const tracks = results.sort((a, b) => a.frameId - b.frameId).flatMap(result => (Array.isArray(result?.result) ? result.result : []))
-    return tracks.slice(0, 12)
+    // A streaming service's own tracks for the episode playing.
+    const streaming = await inPage(tab, readStreamingTracks, [], 'MAIN')
+    return [...tracks.slice(0, 12), ...(Array.isArray(streaming) ? streaming.slice(0, 40) : [])]
   }
-  const cuesOfTrack = item => (item.text ? parseSubtitles(item.text) : normalizeCues(item.cues)).slice(0, 10_000)
+
+  // A track's lines: its text or cues, or (a streaming service's) its file,
+  // fetched with access to the service's file host (the sheet asks for it).
+  const SUBTITLE_FILE_BYTES = 4 * 1024 * 1024
+  async function fetchSubtitleText(url) {
+    const response = await fetch(url, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' })
+    if (!response.ok) throw new Error(`The subtitle file couldn’t be loaded (${response.status}).`)
+    if (/^(video|audio)\//i.test(response.headers.get('content-type') || '')) throw new Error('That isn’t a subtitle file.')
+    const text = await response.text()
+    if (text.length > SUBTITLE_FILE_BYTES) throw new Error('That subtitle file is too large.')
+    return { text, url: response.url || url }
+  }
+  async function cuesOfTrack(item) {
+    if (!item.url) return (item.text ? parseSubtitles(item.text) : normalizeCues(item.cues)).slice(0, 10_000)
+    const origin = new URL(item.url).origin
+    if (!(await hasSiteAccess(origin))) {
+      throw new Error(`Kelma needs access to ${new URL(origin).hostname} to read these subtitles.`)
+    }
+    const file = await fetchSubtitleText(item.url)
+    const pieces = subtitlePlaylistPieces(file.text, file.url)
+    if (!pieces) return parseAnySubtitles(file.text).slice(0, 10_000)
+    // An HLS subtitle playlist (Disney+): its WebVTT pieces, joined.
+    const lists = []
+    for (const piece of pieces.slice(0, 2000)) lists.push(parseAnySubtitles((await fetchSubtitleText(piece)).text))
+    return joinCues(lists).slice(0, 10_000)
+  }
 
   // The language the video is in, as well as Kelma can tell (a code, or '').
   async function videoLanguage(tab, tracks) {
@@ -1125,10 +1152,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       }
     }
     const own = pickPageTrack(tracks, code) || (!code && tracks.length === 1 ? tracks[0] : null)
-    const cues = own ? cuesOfTrack(own) : []
+    const cues = own ? await cuesOfTrack(own).catch(() => []) : []
     if (!cues.length) return null
     const lang = languageCode(own.lang) || await detectTextLanguage(cues.slice(0, 80).map(cue => cue.text).join(' '))
-    return { cues, title: `${languageName(lang) || own.label || 'Subtitles'} · from the page`, lang }
+    const service = { netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+' }[own.service]
+    return { cues, title: `${languageName(lang) || own.label || 'Subtitles'} · ${service ? `from ${service}` : 'from the page'}`, lang }
   }
 
   // Kelma's PDF view shows this PDF.

@@ -61,8 +61,17 @@ export function readYouTubeLanguages(videoId) {
   return { spoken: String(spoken), languages: tracks.map(track => String(track.languageCode || '')).filter(Boolean) }
 }
 
-/** The page track in the language studied (by code), else null. */
+// Run in a streaming service's page, in its own world: the tracks of the
+// episode playing that streaming-tracks.js noted. Self-contained.
+export function readStreamingTracks() {
+  const noted = window.__kelmaPageSubtitles
+  const list = noted?.byMovie?.[noted.latest]
+  return Array.isArray(list) ? list.map(track => ({ url: track.url, lang: track.lang, label: track.label, forced: track.forced === true, service: noted.source })) : []
+}
+
+/** The page track in the language studied (by code), else null; full subtitles before forced ones. */
 export function pickPageTrack(tracks, code) {
   if (!code) return null
-  return tracks.find(track => String(track.lang || '').toLowerCase().split('-')[0] === code) || null
+  const matching = tracks.filter(track => String(track.lang || '').toLowerCase().split('-')[0] === code)
+  return matching.find(track => !track.forced) || matching[0] || null
 }

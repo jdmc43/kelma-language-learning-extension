@@ -1,5 +1,6 @@
 import { ensureLibrarySource, libraryLink, saveLibrarySubtitles } from '../lib/kelma-library.js'
 import { generateKelmaSubtitles } from '../lib/kelma-subtitles.js'
+import { requestSiteAccess } from '../lib/overlay-bridge.js'
 import { languageCode, languageName } from '../lib/languages.js'
 import { cuesToSrt, parseSubtitles } from '../lib/subtitles.js'
 
@@ -67,16 +68,27 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
         }
       })
     }
-    for (const track of await readTracks(tab)) {
+    // The language studied first, then the learner's own.
+    const rank = track => [code, languageCode(study.to)].indexOf(languageCode(track.lang)) >>> 0
+    for (const track of (await readTracks(tab)).sort((a, b) => rank(a) - rank(b))) {
       const name = languageName(track.lang) || track.label || 'Subtitles'
+      const service = { netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+' }[track.service]
+      const where = service ? `from ${service}` : 'from the page'
       choices.push({
         icon: 'captions',
         title: track.label && track.label !== name ? `${name} · ${track.label}` : name,
-        detail: 'From the page',
-        load: () => setTrack({ cues: cuesOfTrack(track), title: `${name} · from the page`, lang: languageCode(track.lang) }, tab)
+        detail: where[0].toUpperCase() + where.slice(1),
+        load: async () => {
+          // A streaming service's file host: asked for straight from the click, as browsers require.
+          const access = track.url ? requestSiteAccess([new URL(track.url).origin]) : null
+          if (access && !(await access)) throw new Error(`Kelma needs access to ${new URL(track.url).hostname} to read these subtitles.`)
+          const cues = await cuesOfTrack(track)
+          if (!cues.length) throw new Error('No subtitle lines were found in that track.')
+          await setTrack({ cues, title: `${name} · ${where}`, lang: languageCode(track.lang) }, tab)
+        }
       })
     }
-    list.append(...choices.slice(0, 8).map(option))
+    list.append(...choices.slice(0, 12).map(option))
     $('subtitle-found').hidden = !choices.length
   }
 
