@@ -2,27 +2,7 @@
 // Third-party KelmaSync servers never reach it.
 const ORIGIN = 'https://kelma.tech/async/user'
 
-const LANGUAGE_CODES = {
-  english: 'en', spanish: 'es', chinese: 'zh', hindi: 'hi', arabic: 'ar', french: 'fr', bengali: 'bn', portuguese: 'pt',
-  russian: 'ru', japanese: 'ja', german: 'de', korean: 'ko', turkish: 'tr', italian: 'it', vietnamese: 'vi', indonesian: 'id',
-  urdu: 'ur', persian: 'fa', polish: 'pl', ukrainian: 'uk', dutch: 'nl', thai: 'th', greek: 'el', hebrew: 'he', romanian: 'ro',
-  swedish: 'sv', tagalog: 'tl', tamil: 'ta', telugu: 'te', marathi: 'mr', malay: 'ms', hungarian: 'hu', czech: 'cs',
-  cantonese: 'yue', swahili: 'sw', finnish: 'fi', danish: 'da', norwegian: 'no', latin: 'la', classical: 'el'
-}
-
-export const LANGUAGES = Object.freeze([
-  'English', 'Spanish', 'Chinese', 'Hindi', 'Arabic', 'French', 'Bengali', 'Portuguese', 'Russian', 'Japanese',
-  'German', 'Korean', 'Turkish', 'Italian', 'Vietnamese', 'Indonesian', 'Urdu', 'Persian', 'Polish', 'Ukrainian',
-  'Dutch', 'Thai', 'Greek', 'Hebrew', 'Romanian', 'Swedish', 'Tagalog', 'Tamil', 'Telugu', 'Marathi',
-  'Malay', 'Hungarian', 'Czech', 'Cantonese', 'Swahili', 'Finnish', 'Danish', 'Norwegian', 'Latin', 'Classical Greek'
-])
-
-/** "German" → "de" (subtitle and transcription language codes). */
-export function languageCode(name) {
-  const value = String(name || '').trim().toLowerCase()
-  if (/^[a-z]{2,3}(-[a-z0-9]+)?$/.test(value)) return value.split('-')[0]
-  return LANGUAGE_CODES[value.split(/[\s(]/)[0]] || ''
-}
+export { languageCode } from './languages.js'
 
 export async function kelmaRequest(path, { token, body, signal, raw = false, timeoutMs = 60_000 }, fetcher = fetch) {
   const timeout = AbortSignal.timeout(body instanceof FormData ? 180_000 : timeoutMs)
@@ -89,7 +69,12 @@ export function createKelmaApi(token, fetcher = fetch) {
       if (response.status === 401) throw new Error('Kelma sign-in expired. Sign out and sign back in.')
       return data?.ok && typeof data.srt === 'string' ? { srt: data.srt, machine: data.machine === true } : null
     },
+    youtubeLanguages: async videoId => {
+      const data = await get('/youtube-caption-languages', { video: videoId }).catch(() => null)
+      return { spoken: String(data?.spokenLanguage || ''), languages: Array.isArray(data?.languages) ? data.languages : [] }
+    },
     library: () => get('/get-video-library'),
+    createDeck: deckName => post('/create_sync_deck', { deckName }),
 
     // Writing the card, its audio and finding its picture take a while.
     postCard: (card, signal) => post('/post_card', card, { signal, timeoutMs: 180_000 }),

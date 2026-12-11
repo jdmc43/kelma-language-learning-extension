@@ -19,10 +19,11 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
   function renderStates() {
     const state = current ? words().list.stateOf(current.text) : null
     for (const button of document.querySelectorAll('.states button')) {
-      const value = button.dataset.state || null
-      button.setAttribute('aria-pressed', String(value !== null && value === state))
-      if (value) button.title = `Set to ${STATE_LABELS[value]}`
+      button.setAttribute('aria-checked', String(button.dataset.state === state))
+      button.tabIndex = button.dataset.state === (state || 'new') ? 0 : -1
+      button.title = STATE_LABELS[button.dataset.state]
     }
+    $('state-clear').hidden = !state
   }
 
   function renderLine() {
@@ -56,7 +57,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
     }
     if (note) {
       const span = document.createElement('span')
-      span.className = 'chips-note'
+      span.className = 'hint'
       span.textContent = note
       chips.append(span)
     }
@@ -71,7 +72,8 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
     label.textContent = 'Saving…'
     try {
       await words().setMeaning(current.text, value)
-      label.textContent = value ? 'Meaning saved.' : 'Meaning removed.'
+      label.textContent = value ? 'Saved' : 'Removed'
+      setTimeout(() => { if (label.textContent !== 'Saving…') label.textContent = '' }, 2200)
       for (const chip of $('inspector-suggestions').querySelectorAll('button')) chip.setAttribute('aria-pressed', String(chip.textContent === value))
     } catch (err) {
       label.textContent = ''
@@ -131,14 +133,14 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
     if (api && videoSettings?.autoPlayPronunciation !== false) void speak()
 
     if (!from || !to) {
-      renderSuggestions([], 'Choose the languages above to see meanings.')
+      renderSuggestions([], 'Choose your languages at the top to see meanings.')
       return
     }
-    renderSuggestions([], 'Looking up…')
+    renderSuggestions([], 'Finding meanings…')
     try {
       const list = await words().suggestions(word, current.context)
       if (ticket !== sequence) return
-      renderSuggestions(list, list.length ? '' : (api ? 'No suggestions.' : 'Unlock your OpenRouter key and choose a model in Settings for suggestions.'))
+      renderSuggestions(list, list.length ? '' : (api ? 'No suggestions for this one.' : 'Add your OpenRouter key and a model in Settings to get suggestions.'))
     } catch (err) {
       if (ticket === sequence) renderSuggestions([], err.message || 'Suggestions aren’t available right now.')
     }
@@ -151,27 +153,37 @@ export function createInspector({ words, study, kelma, sceneAvailable, onStates,
   $('inspector-meaning').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void saveMeaning() } })
   $('inspector-meaning').addEventListener('change', () => void saveMeaning())
   $('inspector-speak').addEventListener('click', () => void speak())
-  for (const button of document.querySelectorAll('.states button')) {
-    button.addEventListener('click', async () => {
-      if (!current) return
-      const next = button.dataset.state || null
-      if (next === words().list.stateOf(current.text)) return
-      error('')
-      try {
-        const done = words().setState(current.text, next)
-        renderStates()
-        onStates()
-        await done
-        renderStates()
-        onStates()
-      } catch (err) {
-        error(err.message || 'Could not change the learning state.')
-        await words().load().catch(() => {})
-        renderStates()
-        onStates()
-      }
+  async function setState(next) {
+    if (!current || next === words().list.stateOf(current.text)) return
+    error('')
+    try {
+      const done = words().setState(current.text, next)
+      renderStates()
+      onStates()
+      await done
+      renderStates()
+      onStates()
+    } catch (err) {
+      error(err.message || 'The learning state couldn’t be changed.')
+      await words().load().catch(() => {})
+      renderStates()
+      onStates()
+    }
+  }
+  const stateButtons = [...document.querySelectorAll('.states button')]
+  for (const button of stateButtons) {
+    button.addEventListener('click', () => void setState(button.dataset.state))
+    // Arrow keys move along the states, as in any radio group.
+    button.addEventListener('keydown', event => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+      if (!step) return
+      event.preventDefault()
+      const next = stateButtons[(stateButtons.indexOf(button) + step + stateButtons.length) % stateButtons.length]
+      next.focus()
+      void setState(next.dataset.state)
     })
   }
+  $('state-clear').addEventListener('click', () => void setState(null))
   $('make-card').addEventListener('click', () => {
     if (!current) return
     void onMakeCard({

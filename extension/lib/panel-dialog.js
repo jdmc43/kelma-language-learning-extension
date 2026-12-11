@@ -5,7 +5,7 @@ export function confirmAction({ title, detail, action, danger = false }) {
   document.getElementById('confirm-detail').textContent = detail
   const button = document.getElementById('confirm-action')
   button.textContent = action
-  button.className = danger ? 'secondary danger' : 'primary'
+  button.className = danger ? 'button primary destructive' : 'button primary'
   dialog.returnValue = ''
   return new Promise(resolve => {
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true })

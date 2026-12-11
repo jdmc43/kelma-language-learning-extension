@@ -29,7 +29,7 @@ export function pollDelay(signal) {
 }
 
 export async function generateKelmaSubtitles({
-  token, address, cloudId, method = 'speech', language = '', languageName = '', model = '', signal, onProgress = () => {}
+  token, address, method = 'speech', language = '', languageName = '', model = '', signal, onProgress = () => {}
 }, { fetcher = fetch, delay = pollDelay, now = Date.now } = {}) {
   if (!token) throw new Error('Sign in with a Kelma account to generate subtitles.')
   if (method !== 'speech' && method !== 'picture') throw new Error('Choose a supported subtitle method.')
@@ -39,14 +39,12 @@ export async function generateKelmaSubtitles({
     language: !picture && model ? '' : language.trim(),
     languageName: picture ? languageName.trim() : ''
   }
-  const source = cloudId ? { sourceKey: `file:cloud:${cloudId}` } : youtubeSource(address)
-  if (!source) throw new Error('Open a YouTube video in the active tab, or choose a local media file.')
-  const endpoint = cloudId ? `/instance-storage/${encodeURIComponent(cloudId)}/generate-subtitles` : ENDPOINT
-  const statusPath = cloudId ? '/instance-storage/subtitle-generation/status' : `${ENDPOINT}/status`
+  const source = youtubeSource(address)
+  if (!source) throw new Error('Kelma can make subtitles for YouTube videos.')
   const body = JSON.stringify({ ...source, ...options })
-  const started = await kelmaRequest(endpoint, { token, body, signal }, fetcher)
+  const started = await kelmaRequest(ENDPOINT, { token, body, signal }, fetcher)
   if (typeof started?.genId !== 'string' || !started.genId) throw new Error('Kelma did not start a subtitle job.')
-  const url = `${statusPath}?${new URLSearchParams({ genId: started.genId })}`
+  const url = `${ENDPOINT}/status?${new URLSearchParams({ genId: started.genId })}`
   const deadline = now() + 20 * 60 * 1000
   while (now() < deadline) {
     await delay(signal)

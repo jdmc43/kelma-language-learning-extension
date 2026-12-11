@@ -1,0 +1,174 @@
+import { ensureLibrarySource, libraryLink, saveLibrarySubtitles } from '../lib/kelma-library.js'
+import { generateKelmaSubtitles } from '../lib/kelma-subtitles.js'
+import { languageCode, languageName } from '../lib/languages.js'
+import { cuesToSrt, parseSubtitles } from '../lib/subtitles.js'
+
+const $ = id => document.getElementById(id)
+const sheet = () => $('subtitles-dialog')
+
+// The Subtitles sheet: the video's own subtitles, subtitles Kelma makes, or a
+// file. With a Kelma account, what's made or uploaded is saved with the video
+// in the learner's library.
+export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack, run, status }) {
+  let job = null // the subtitles Kelma is making: an AbortController
+
+  const progress = (message, percent) => {
+    $('generate-progress').hidden = false
+    $('subtitle-dialog-status').textContent = message
+    if (Number.isFinite(percent)) $('generate-bar').style.width = `${Math.max(4, Math.min(100, percent))}%`
+  }
+
+  function render(busy) {
+    const { kelma, page, study } = state()
+    const canMake = Boolean(kelma && page?.youtubeId)
+    $('subtitle-make').hidden = !canMake
+    $('dialect-field').hidden = languageCode(study.from) !== 'ar' || sheet().querySelector('input[name="subtitle-method"]:checked').value !== 'speech'
+    $('generate-subtitles').hidden = Boolean(job)
+    $('generate-subtitles').disabled = busy
+    $('generate-progress').hidden = !job
+    $('make-unavailable').hidden = !(kelma && page && !page.youtubeId)
+    $('make-unavailable').textContent = 'Kelma can make subtitles for YouTube videos.'
+    $('subtitle-file').disabled = busy
+    $('upload-note').textContent = kelma ? 'or drop it here · saved with this video in your library' : 'or drop it here'
+    for (const button of $('subtitle-found-list').querySelectorAll('button')) button.disabled = busy
+  }
+
+  function option({ icon, title, detail, load }) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'option'
+    button.innerHTML = `<svg class="ico"><use href="#i-${icon}"/></svg><span><strong></strong><span class="fine"></span></span><span class="go" aria-hidden="true">›</span>`
+    button.querySelector('strong').textContent = title
+    button.querySelector('.fine').textContent = detail
+    button.addEventListener('click', () => void run(load, { inDialog: true }))
+    return button
+  }
+
+  // The subtitles this video has: YouTube's captions, the page's own tracks.
+  async function listFound(tab) {
+    const list = $('subtitle-found-list')
+    list.replaceChildren()
+    $('subtitle-found').hidden = true
+    const { kelma, page, study } = state()
+    if (!tab || !page) return
+    const choices = []
+    const code = languageCode(study.from)
+    if (kelma && page.youtubeId && code) {
+      choices.push({
+        icon: 'captions',
+        title: `${study.from} captions from YouTube`,
+        detail: 'Machine-translated if the video has none in this language.',
+        load: async () => {
+          const youtube = await kelma.youtubeSubtitles(page.youtubeId, code)
+          const cues = youtube ? parseSubtitles(youtube.srt) : []
+          if (!cues.length) throw new Error(`This video has no ${study.from} captions on YouTube.`)
+          void kelma.saveSubtitles(page.sourceKey, youtube.srt, { language: code, source: 'youtube' }).catch(() => {})
+          await setTrack({ cues, title: `${study.from} · YouTube captions${youtube.machine ? ' (translated)' : ''}`, lang: code }, tab)
+        }
+      })
+    }
+    for (const track of await readTracks(tab)) {
+      const name = languageName(track.lang) || track.label || 'Subtitles'
+      choices.push({
+        icon: 'captions',
+        title: track.label && track.label !== name ? `${name} · ${track.label}` : name,
+        detail: 'From the page',
+        load: () => setTrack({ cues: cuesOfTrack(track), title: `${name} · from the page`, lang: languageCode(track.lang) }, tab)
+      })
+    }
+    list.append(...choices.slice(0, 8).map(option))
+    $('subtitle-found').hidden = !choices.length
+  }
+
+  async function open() {
+    const { page, tab, title } = state()
+    $('subtitles-page').textContent = title || page?.page || ''
+    $('subtitles-dialog-error').hidden = true
+    if (!sheet().open) sheet().showModal()
+    render(false)
+    await listFound(tab)
+    render(false)
+  }
+
+  // Kelma accounts: the video goes into the library with its subtitles.
+  async function saveWithVideo(cues, signal) {
+    const { kelma, kelmaToken, tab } = state()
+    if (!kelma) return
+    const source = libraryLink(tab)
+    await saveLibrarySubtitles({ token: kelmaToken, source, srtText: cuesToSrt(cues), signal })
+  }
+
+  async function upload(file) {
+    if (!file) return
+    if (!/\.(srt|vtt)$/i.test(file.name)) throw new Error('Choose an .srt or .vtt subtitle file.')
+    if (file.size > 2 * 1024 * 1024) throw new Error('That file is over 2 MB. Is it a subtitle file?')
+    const cues = parseSubtitles(await file.text()).slice(0, 10_000)
+    if (!cues.length) throw new Error('No subtitle lines were found in that file.')
+    const { tab } = state()
+    await saveWithVideo(cues)
+    await setTrack({ cues, title: `${file.name.replace(/\.(srt|vtt)$/i, '')} · uploaded` }, tab)
+    status(state().kelma ? 'Saved with the video in your Kelma library.' : 'Subtitles loaded for this tab.')
+  }
+
+  async function make() {
+    const { kelmaToken, study, tab } = state()
+    const method = sheet().querySelector('input[name="subtitle-method"]:checked').value
+    const arabic = languageCode(study.from) === 'ar'
+    const model = method === 'speech' && arabic ? $('subtitle-dialect').value : ''
+    const language = model ? '' : languageCode(study.from)
+    const controller = new AbortController()
+    job = controller
+    render(true)
+    progress('Saving the video to your library…', 4)
+    try {
+      await ensureLibrarySource({ token: kelmaToken, source: libraryLink(tab), signal: controller.signal })
+      progress(method === 'speech' ? 'Kelma is listening to the video…' : 'Kelma is reading the screen…', 8)
+      const srt = await generateKelmaSubtitles({
+        token: kelmaToken, address: tab.url, method, model, language,
+        languageName: language ? languageName(language) : '', signal: controller.signal,
+        onProgress: ({ progress: percent, message }) => progress(message, percent)
+      })
+      const cues = parseSubtitles(srt)
+      if (!cues.length) throw new Error('Kelma didn’t find any speech to write down.')
+      await setTrack({ cues, title: `${study.from || 'Subtitles'} · ${method === 'speech' ? 'from the speech' : 'from the picture'}`, lang: language }, tab)
+      status('Subtitles made and saved with the video in your library.')
+    } catch (err) {
+      if (!controller.signal.aborted) throw err
+      status('Stopped waiting. Kelma may still finish them; they’ll load next time.')
+    } finally {
+      job = null
+      $('generate-progress').hidden = true
+      $('generate-bar').style.width = '4%'
+      render(false)
+    }
+  }
+
+  sheet().addEventListener('change', event => {
+    if (event.target.id === 'subtitle-file') {
+      const file = event.target.files[0]
+      event.target.value = ''
+      void run(() => upload(file), { inDialog: true })
+    } else {
+      render(false)
+    }
+  })
+  const drop = $('subtitle-drop')
+  drop.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('over') })
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'))
+  drop.addEventListener('drop', event => {
+    event.preventDefault()
+    drop.classList.remove('over')
+    const file = event.dataTransfer?.files?.[0]
+    if (file) void run(() => upload(file), { inDialog: true })
+  })
+  $('generate-subtitles').addEventListener('click', () => void run(make, { inDialog: true }))
+  $('stop-subtitle-wait').addEventListener('click', () => job?.abort())
+  sheet().addEventListener('close', () => { $('subtitles-dialog-error').hidden = true })
+
+  return {
+    open,
+    render,
+    close: () => { if (sheet().open) sheet().close() },
+    cancel: () => job?.abort()
+  }
+}

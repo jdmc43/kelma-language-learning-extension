@@ -42,6 +42,17 @@ export async function readPageSubtitles() {
   return found
 }
 
+// Run in a YouTube page's own world: the languages of the video's captions,
+// and the spoken one (YouTube's automatic captions follow the speech). Self-contained.
+export function readYouTubeLanguages(videoId) {
+  const candidates = [document.getElementById('movie_player')?.getPlayerResponse?.(), globalThis.ytInitialPlayerResponse]
+  // (After moving between videos the page's first answer is stale.)
+  const response = candidates.find(item => item?.videoDetails?.videoId === videoId)
+  const tracks = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks || []
+  const spoken = tracks.find(track => track.kind === 'asr')?.languageCode || ''
+  return { spoken: String(spoken), languages: tracks.map(track => String(track.languageCode || '')).filter(Boolean) }
+}
+
 /** The page track in the language studied (by code), else null. */
 export function pickPageTrack(tracks, code) {
   if (!code) return null

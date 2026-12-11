@@ -7,7 +7,7 @@ import { syncStudyCard } from '../lib/sync-client.js'
 
 const $ = id => document.getElementById(id)
 const PENDING = 'lle.pendingStudyCard'
-const AI_ACTIONS = { translation: 'Translate to back', image: 'Generate image', speech: 'Generate audio' }
+const AI_ACTIONS = { translation: 'Translate the front', image: 'Make a picture', speech: 'Read it aloud' }
 
 // A card written (or prefilled from the inspector) and saved straight to the
 // learner's KelmaSync server, with optional media and AI on their own key.
@@ -16,14 +16,13 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
   let generated = {}
   let pending = false
   let aiRequest
-  let hosted = false
   const aiModels = new Map()
 
   function renderAttachments() {
-    const captured = [scene.image && 'screenshot', scene.audio && 'the line’s audio'].filter(Boolean)
-    const ai = [generated.image && 'AI image', generated.speech && 'AI audio'].filter(Boolean)
+    const captured = [scene.image && 'the scene’s picture', scene.audio && 'the line’s audio'].filter(Boolean)
+    const ai = [generated.image && 'an AI picture', generated.speech && 'AI audio'].filter(Boolean)
     const items = [...captured, ...ai]
-    $('media-summary').textContent = items.length ? `Attached: ${items.join(', ')}.` : 'No media attached.'
+    $('media-summary').textContent = items.length ? `With ${items.join(' and ').replace(/ and (?=.* and )/, ', ')}.` : 'No picture or audio.'
     $('remove-capture').hidden = !captured.length
     $('remove-generated').hidden = !ai.length
   }
@@ -37,8 +36,8 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
     $('ai-key-settings').hidden = !needsKey
     $('study-generate').disabled = needsKey
     $('study-generate').textContent = AI_ACTIONS[kind]
-    $('study-provider-status').textContent = needsKey ? 'Add or unlock your OpenRouter key to use your own credits.'
-      : ownKey ? 'OpenRouter bills your key directly.' : 'Uses your Kelma AI settings and allowance.'
+    $('study-provider-status').textContent = needsKey ? 'Your OpenRouter key is locked or not added yet.'
+      : ownKey ? 'Billed to your OpenRouter key.' : 'Uses your Kelma plan’s AI allowance.'
   }
 
   function render(busy) {
@@ -46,7 +45,7 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
     $('study-ai-controls').disabled = busy
     $('retry-card').disabled = $('discard-card').disabled = busy
     $('remove-capture').disabled = $('remove-generated').disabled = busy
-    $('save-card').textContent = `Save to ${getStudy().deck || 'deck'}`
+    $('save-card').textContent = `Save to ${getStudy().deck || 'your deck'}`
     renderAttachments()
   }
 
@@ -58,14 +57,14 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
     const current = await account().catch(() => null)
     const own = row.owner === current?.owner
     $('pending-summary').textContent = own
-      ? `Saved on this device for ${row.card.deck_name}. Retry won’t create a duplicate.`
-      : 'A pending card belongs to another account. Sign in to that account to retry or discard it.'
+      ? `It’s kept on this device for ${row.card.deck_name}. Trying again won’t make a duplicate.`
+      : 'It belongs to another account. Sign in to that account to send or discard it.'
     $('retry-card').hidden = $('discard-card').hidden = !own
   }
 
   async function sendPending(row, session) {
     if (row.owner !== session.owner) throw new Error('This card belongs to another sync account.')
-    status('Saving card to KelmaSync…')
+    status('Saving your card…')
     const result = await syncStudyCard(session.server, session.token, row.card)
     await storeRemove(PENDING)
     status(`Saved to ${result.deck_name || row.card.deck_name}.`)
@@ -134,7 +133,7 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
   $('study-form').addEventListener('submit', event => {
     event.preventDefault()
     void run(() => withPendingLock(async (row, session) => {
-      if (row) throw new Error('Retry or discard the card waiting to sync first.')
+      if (row) throw new Error('Try again or discard the card that’s waiting to sync first.')
       const card = createStudyCard({ deck: getStudy().deck, front: $('study-front').value, back: $('study-back').value, scene, generated })
       const entry = { owner: session.owner, card }
       await storeSet({ [PENDING]: entry })
@@ -160,8 +159,7 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
     updateAiControls,
     cancelAi: () => aiRequest?.abort(),
     /** A new session: Kelma's AI only with a Kelma account on Kelma's server. */
-    reset({ hosted: nextHosted, kelmaAi }) {
-      hosted = nextHosted
+    reset({ kelmaAi }) {
       scene = {}
       generated = {}
       aiRequest?.abort()
@@ -169,7 +167,6 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
       const kelmaOption = $('study-provider').options[0]
       kelmaOption.hidden = kelmaOption.disabled = !kelmaAi
       $('study-provider').value = kelmaAi ? 'kelma' : 'openrouter'
-      $('study-ai').hidden = false
       updateAiControls()
       renderAttachments()
     },
@@ -184,7 +181,6 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
       if (captured?.audio && /^audio\/wav/.test(captured.audioMime || '')) Object.assign(scene, { audio: captured.audio, audioExt: 'wav' })
       $('write-card').open = true
       renderAttachments()
-    },
-    get hosted() { return hosted }
+    }
   }
 }

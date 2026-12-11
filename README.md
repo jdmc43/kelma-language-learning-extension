@@ -27,16 +27,18 @@ The extension stores your sync token on this device only.
 Open Kelma from the toolbar on a tab with a video. The panel follows the tab
 you're on and remembers each tab's subtitles.
 
-1. **What you study.** The bar at the top holds the deck for new cards and the
-   languages (I study → Translate to). With a Kelma account these are your
-   kelma.tech settings for that deck.
+1. **What you study.** The chip at the top (German → English) opens the deck
+   for new cards and its languages. The first time, Kelma fills in the language
+   of the video you're watching and translates to your browser's language; when
+   a later video is in another language it offers to switch. With a Kelma
+   account these are your kelma.tech settings for that deck.
 2. **Subtitles load by themselves** in the language you study: the ones saved
    for the video in your Kelma library, YouTube's captions (Kelma account), or
    the page's own subtitle track. **Subtitles** offers the others: the page's
    tracks in other languages, uploading an `.srt`/`.vtt` file, and with a Kelma
-   account generating them from the speech or the picture (YouTube or a local
-   file). Uploading or generating with a Kelma account saves the video and the
-   subtitles to your library.
+   account, on YouTube, making them from the speech or from text shown on
+   screen. Uploading or making them with a Kelma account saves the video and
+   the subtitles to your library.
 3. **On the video** the line follows playback, each word coloured by its
    learning state. Drag **⠿** to move it (double-click to reset), **‹ ›** jump
    between lines. Tap a word — or drag across words for a phrase — to pause and
