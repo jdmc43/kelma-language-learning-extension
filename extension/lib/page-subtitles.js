@@ -13,6 +13,14 @@ export function pageSource(url) {
   } catch { return null }
 }
 
+// A PDF's address (the browser's own viewer can't be read: Kelma's view can).
+export function pdfAddress(url) {
+  try {
+    const { protocol, pathname } = new URL(url)
+    return /^https?:$/.test(protocol) && (/\.pdf$/i.test(pathname) || /\/pdf\//i.test(pathname))
+  } catch { return false }
+}
+
 // Run in the page (scripting.executeScript, isolated world): the subtitle tracks
 // its videos carry, as text or as cues. Self-contained.
 export async function readPageSubtitles() {

@@ -1,0 +1,32 @@
+:root { color-scheme: light dark; --bar: #121815; --bar-text: #f2f5f3; --muted: #a3ada8; --back: #3b403d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--back); font: 13px/1.4 'Plus Jakarta Sans', system-ui, -apple-system, "Segoe UI", sans-serif; }
+.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; background: var(--bar); color: var(--bar-text); box-shadow: 0 1px 0 rgba(0,0,0,.4); }
+.title { flex: 1; min-width: 0; margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muted { color: var(--muted); white-space: nowrap; }
+.zoom { display: inline-flex; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; overflow: hidden; }
+.zoom button { all: unset; cursor: pointer; padding: 4px 10px; color: var(--bar-text); font-weight: 600; }
+.zoom button + button { border-left: 1px solid rgba(255,255,255,.18); }
+.zoom button:hover { background: rgba(255,255,255,.1); }
+.zoom button:focus-visible, .original:focus-visible { outline: 2px solid #7fbd90; outline-offset: -2px; }
+.original { color: var(--bar-text); text-decoration: none; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); white-space: nowrap; }
+.original:hover { background: rgba(255,255,255,.1); }
+#pages { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 12px 80px; }
+.page { position: relative; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.message { max-width: 460px; margin: 18vh auto 0; padding: 20px; border-radius: 12px; background: #fff; color: #111827; text-align: center; }
+.message p { margin: 0 0 12px; }
+.message button { all: unset; cursor: pointer; padding: 8px 14px; border-radius: 8px; background: #2d6d46; color: #fff; font-weight: 600; }
+@media (max-width: 520px) { #count, .original { display: none; } }
+
+/* Text layer (from pdf.js's pdf_viewer.css, Apache-2.0): transparent text over
+   the canvas, positioned like the PDF's, for selection, taps and highlights. */
+.textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; -webkit-text-size-adjust: none; -moz-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0; }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; }
+.textLayer span.markedContent { top: 0; height: 0; }
+.textLayer span[role="img"] { user-select: none; cursor: default; }
+.textLayer ::selection { background: rgba(0 0 255 / 0.25); background: color-mix(in srgb, AccentColor, transparent 75%); }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }

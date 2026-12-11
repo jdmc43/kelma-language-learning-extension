@@ -247,8 +247,20 @@
     document.addEventListener(type, onActivity, { capture: true, passive: true })
   }
 
+  // In Kelma's PDF view (an extension page, where nothing can be injected) the
+  // panel connects by name, for this tab only.
+  const extensionPage = /-extension:$/.test(location.protocol)
+  let myTabId = null
+  if (extensionPage) {
+    void api.tabs?.getCurrent?.().then(current => {
+      myTabId = current?.id ?? null
+      // The panel may have tried before this page knew its tab: it tries again.
+      void api.runtime.sendMessage({ type: 'lle-reader-ready' }).catch(() => {})
+    }, () => {})
+  }
   api.runtime.onConnect.addListener(next => {
-    if (next.name !== 'kelma-page-words' || next.sender?.id !== api.runtime.id) return
+    const name = extensionPage ? `kelma-page-words@${myTabId}` : 'kelma-page-words'
+    if (next.name !== name || next.sender?.id !== api.runtime.id) return
     stop()
     port = next
     port.onDisconnect.addListener(() => { if (port === next) stop() })
