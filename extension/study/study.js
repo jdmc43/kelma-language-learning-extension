@@ -16,7 +16,7 @@ import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '
 import { createStudyTimer } from '../lib/study-timer.js'
 import { clock, normalizeCues, parseSubtitles } from '../lib/subtitles.js'
 import { kelmaWords, localWords } from '../lib/word-store.js'
-import { cleanSelection, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
+import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
 import { createCardEditor } from './card-editor.js'
 import { createInspector } from './inspector.js'
@@ -391,14 +391,35 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   const dotsShown = () => Boolean(kelma) && streaksOn && study.videoSettings?.newLemmaDots === true
   const dottedWords = states => (dotsShown() && lemmaMarks.size ? newLemmaKeys(lemmaMarks, key => states[key]) : new Set())
 
+  // The learner's phrases in each line: cue index -> runs of its words.
+  function trackPhrases() {
+    const out = {}
+    if (!track) return out
+    const unspaced = Boolean(unspacedLanguage(lineLanguage()))
+    const { states: phrases, longest } = words.list.phrases()
+    if (!unspaced && !phrases.size) return out
+    // Without spaces, a compound the learner saved is several of the browser's words.
+    const lookup = unspaced ? joined => (words.list.entry(joined) ? words.list.stateOf(joined) : null) : joined => phrases.get(joined) || null
+    track.cueKeys.forEach((keys, index) => {
+      const runs = phraseRuns(keys, lookup, { joinWith: unspaced ? '' : ' ', maxLength: unspaced ? 6 : longest })
+      if (runs.length) out[index] = runs
+    })
+    return out
+  }
+
   function repaintStates() {
     repaintReader()
     const states = trackStates()
     const dotted = dottedWords(states)
-    overlay.states(states, [...dotted])
-    for (const span of $('transcript').querySelectorAll('.tw')) {
-      const state = states[span.dataset.key]
-      span.className = `tw${state ? ` s-${state}` : ''}${!state && dotted.has(span.dataset.key) ? ' nl' : ''}`
+    const phrases = trackPhrases()
+    overlay.states(states, [...dotted], phrases)
+    for (const item of $('transcript').children) {
+      const runs = phrases[item.dataset.index] || []
+      item.querySelectorAll('.tw').forEach((span, i) => {
+        const run = runs.find(([first, last]) => i >= first && i <= last)
+        const state = run ? run[2] : states[span.dataset.key]
+        span.className = `tw${state ? ` s-${state}` : ''}${run ? ' ph' : ''}${!state && dotted.has(span.dataset.key) ? ' nl' : ''}`
+      })
     }
   }
 
@@ -912,7 +933,19 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const selected = String(selection?.toString() || '').trim()
     if (selected && item.contains(selection.anchorNode)) { inspect(cleanSelection(selected), index); return }
     const word = event.target.closest('.tw')
-    if (word) inspect(word.dataset.text || word.textContent, index)
+    if (!word) return
+    // A word of one of the learner's phrases: the phrase.
+    if (word.classList.contains('ph')) {
+      const spans = [...item.querySelectorAll('.tw')]
+      const at = spans.indexOf(word)
+      const run = (trackPhrases()[index] || []).find(([first, last]) => at >= first && at <= last)
+      if (run) {
+        const joiner = unspacedLanguage(lineLanguage()) ? '' : ' '
+        inspect(spans.slice(run[0], run[1] + 1).map(span => span.dataset.text).join(joiner), index)
+        return
+      }
+    }
+    inspect(word.dataset.text || word.textContent, index)
   })
 
   // ---- The line on the video -------------------------------------------------------------------
@@ -956,7 +989,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
       const states = trackStates()
-      await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
+      await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], phrases: trackPhrases(), options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
     } catch (err) {
       if (err instanceof SiteAccessError) {

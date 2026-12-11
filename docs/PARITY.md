@@ -29,7 +29,7 @@ noted).
 | Streak on the toolbar button | Done |
 | Words in Chinese, Japanese, Thai… (no spaces) tapped one by one (beyond the Media Helper, which tapped whole clauses) | Done |
 | Reading aids: furigana (Japanese), tone colours (Chinese), on the video and in the transcript | Done |
-| The learner's phrases (several words) coloured as one | To do |
+| The learner's phrases (several words) coloured as one, and tapped as one | Done |
 | Inspector: grammar tips (kelma.tech setting), a video's dialect and dialect mode (Arabic, German, Persian, Spanish, Portuguese); both go on the card | Done |
 | Fullscreen: the inspector inside the page (meanings, state, pronunciation, Make card) | Done |
 | Players inside frames (embedded players), access to the player's site asked for | Done |

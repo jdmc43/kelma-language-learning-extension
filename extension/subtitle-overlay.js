@@ -175,6 +175,7 @@
     let prefixEnd = []
     let states = {}
     let lemmas = new Set() // words that would be a new lemma (new-lemma dots, when shown)
+    let phrases = {} // cue index -> the learner's phrases in it: [[first word, last word, state]]
     let segmenter = null // for a language written without spaces
     let inspected = null // what the panel's inspector shows (fullscreen: shown here)
     let popOpen = false
@@ -320,8 +321,11 @@
     function paintStates() {
       for (const node of line.querySelectorAll('.w')) {
         node.classList.remove('s-new', 's-learning', 's-young', 's-mature', 's-ignore')
-        const state = states[node.dataset.key]
+        const i = Number(node.dataset.i)
+        const run = (phrases[index] || []).find(([first, last]) => i >= first && i <= last)
+        const state = run ? run[2] : states[node.dataset.key]
         if (state) node.classList.add(`s-${state}`)
+        node.classList.toggle('ph', Boolean(run))
         node.classList.toggle('nl', !state && lemmas.has(node.dataset.key))
         setTitle(node)
       }
@@ -509,8 +513,10 @@
 
     function select(a, b) {
       if (!cues[index]) return
-      const lo = Math.min(a, b)
-      const hi = Math.max(a, b)
+      // A tap on one of the learner's phrases is the phrase.
+      const run = a === b ? (phrases[index] || []).find(([first, last]) => a >= first && a <= last) : null
+      const lo = run ? run[0] : Math.min(a, b)
+      const hi = run ? run[1] : Math.max(a, b)
       const start = line.querySelector(`[data-i="${lo}"]`)
       const end = line.querySelector(`[data-i="${hi}"]`)
       if (!start || !end) return
@@ -626,6 +632,7 @@
         position = message.position
         states = message.states || {}
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
+        phrases = message.phrases || {}
         try { segmenter = message.lang && Intl.Segmenter ? new Intl.Segmenter(message.lang, { granularity: 'word' }) : null } catch { segmenter = null }
         roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
         translations = { ...message.translations }
@@ -639,6 +646,7 @@
       } else if (message?.type === 'states') {
         states = message.states || {}
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
+        phrases = message.phrases || {}
         paintStates()
       } else if (message?.type === 'inspector') {
         inspected = message.view || null

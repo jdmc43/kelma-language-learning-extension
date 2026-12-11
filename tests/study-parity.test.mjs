@@ -125,3 +125,16 @@ test('OpenRouter meaning suggestions: short lines from the chosen model, nothing
   assert.equal(sent.url, 'https://openrouter.ai/api/v1/chat/completions')
   assert.equal(sent.body.model, 'example/model')
 })
+
+test('the learner’s phrases are found in a line, longest first', async () => {
+  const { phraseRuns, createWordList } = await import('../extension/lib/words.js')
+  const list = createWordList({ 'nach hause': { learnStatus: 'learning' }, 'nach hause gehen': { learnStatus: 'young' }, haus: { learnStatus: 'new' } }, 'German')
+  const { states, longest } = list.phrases()
+  assert.equal(longest, 3)
+  const lookup = joined => states.get(joined) || null
+  assert.deepEqual(phraseRuns(['wir', 'gehen', 'nach', 'hause', 'gehen'], lookup, { maxLength: longest }), [[2, 4, 'young']])
+  assert.deepEqual(phraseRuns(['nach', 'hause', 'und', 'nach', 'hause'], lookup, { maxLength: longest }), [[0, 1, 'learning'], [3, 4, 'learning']])
+  // Without spaces: a compound saved whole is several of the browser's words.
+  const japanese = createWordList({ 天気予報: { learnStatus: 'mature' } }, 'Japanese')
+  assert.deepEqual(phraseRuns(['明日', 'の', '天気', '予報'], joined => (japanese.entry(joined) ? japanese.stateOf(joined) : null), { joinWith: '' }), [[2, 3, 'mature']])
+})
