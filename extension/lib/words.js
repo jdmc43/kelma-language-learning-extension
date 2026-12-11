@@ -84,6 +84,25 @@ export function entryState(entry) {
 }
 
 /**
+ * The learner's phrases in a line: runs of its words (keys, in order) that are
+ * one of their phrases, longest first, as kelma.tech colours them: [[first, last, state]].
+ * lookup(joined) gives a phrase's state; languages without spaces join with ''.
+ */
+export function phraseRuns(keys, lookup, { joinWith = ' ', maxLength = 6 } = {}) {
+  const runs = []
+  for (let i = 0; i < keys.length; i++) {
+    for (let length = Math.min(maxLength, keys.length - i); length >= 2; length--) {
+      const state = lookup(keys.slice(i, i + length).join(joinWith))
+      if (!state) continue
+      runs.push([i, i + length - 1, state])
+      i += length - 1
+      break
+    }
+  }
+  return runs
+}
+
+/**
  * The learner's words in one language: { key: { learnStatus, meaning, formOf, … } }.
  * Lookups follow a form to its headword, and in Arabic, spellings and clitics.
  */
@@ -96,6 +115,7 @@ export function createWordList(raw = {}, language = '') {
     entries.set(key, { ...entries.get(key), ...entry, formOf: wordKey(entry.formOf || rawKey) || key })
   }
   let arabic = null
+  let phrases = new Map() // the learner's phrases (several words): key -> state
   const ownState = key => {
     const entry = entries.get(key)
     const state = entryState(entry)
@@ -103,6 +123,12 @@ export function createWordList(raw = {}, language = '') {
     return entryState(entries.get(entry.formOf))
   }
   const rebuild = () => {
+    phrases = new Map()
+    for (const key of entries.keys()) {
+      if (!key.includes(' ')) continue
+      const state = ownState(key)
+      if (state) phrases.set(key, state)
+    }
     if (!isArabicFamily(language)) return
     const states = []
     for (const key of entries.keys()) {
@@ -128,6 +154,8 @@ export function createWordList(raw = {}, language = '') {
       return entry?.formOf && entries.has(entry.formOf) ? entry.formOf : key
     },
     entry: word => entries.get(wordKey(word)) || null,
+    /** The learner's phrases: key -> state, and the longest's word count. */
+    phrases: () => ({ states: phrases, longest: Math.max(0, ...[...phrases.keys()].map(key => key.split(' ').length)) }),
     set(word, patch) {
       const key = wordKey(word)
       if (!key) return
