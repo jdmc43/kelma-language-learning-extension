@@ -45,6 +45,12 @@ export async function syncLogout(server, token) {
   await request(server, '/v2/auth/logout', { method: 'POST', token }).catch(() => {})
 }
 
+// The account's decks on the server, by name.
+export async function syncDecks(server, token) {
+  const data = await request(server, '/v2/summary/decks', { token })
+  return (Array.isArray(data?.decks) ? data.decks : []).map(deck => String(deck?.name || '').trim()).filter(Boolean)
+}
+
 export async function syncStudyCard(server, token, card) {
   const result = await request(server, '/v2/immersion/cards', { method: 'POST', token, body: card })
   if (result?.note_guid !== card.note.guid) throw new Error('The sync server did not acknowledge this card.')

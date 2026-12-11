@@ -98,11 +98,15 @@
           <select id="study-to"><option value="" disabled>Choose</option></select>
         </label>
       </div>
-      <label class="field">
-        <span class="label">Deck for new cards</span>
-        <input id="study-deck" type="text" list="deck-options" maxlength="160" autocomplete="off" spellcheck="false">
-        <datalist id="deck-options"></datalist>
-      </label>
+      <div class="field">
+        <label class="label" for="study-deck">Deck for new cards</label>
+        <select id="study-deck"></select>
+        <form id="new-deck" class="new-deck" hidden>
+          <input id="new-deck-name" type="text" maxlength="160" placeholder="Name of the new deck" aria-label="Name of the new deck" autocomplete="off" spellcheck="false" required>
+          <button id="new-deck-create" type="submit" class="button primary small">Create</button>
+          <button id="new-deck-cancel" type="button" class="button quiet small">Cancel</button>
+        </form>
+      </div>
       <p id="study-setup-help" class="fine"></p>
     </section>
 

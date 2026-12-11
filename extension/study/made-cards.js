@@ -83,6 +83,7 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
     note.textContent = notes.join(' ')
     note.hidden = !notes.length
 
+    card.dataset.deck = String(data.deck_name || '')
     card.querySelector('.card-add').textContent = `Add to ${study().deck || data.deck_name || 'deck'}`
     const buttons = card.querySelectorAll('button.card-add, button.card-discard')
     const busy = on => buttons.forEach(button => { button.disabled = on })
@@ -148,6 +149,13 @@ export function createMadeCards({ kelma, study, onCount, onAdded }) {
         dismiss.addEventListener('click', () => { placeholder.remove(); count(-1) })
         placeholder.append(message, dismiss)
         throw err
+      }
+    },
+    // The deck changed: the cards go to the new one.
+    relabel() {
+      for (const card of list.querySelectorAll('.made-card')) {
+        const button = card.querySelector('.card-add')
+        if (button && !button.disabled) button.textContent = `Add to ${study().deck || card.dataset.deck || 'deck'}`
       }
     },
     clear() {

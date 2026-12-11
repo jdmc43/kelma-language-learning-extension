@@ -227,6 +227,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 }
 .setup-languages { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 6px; }
 .setup-arrow { padding-bottom: 10px; color: var(--muted); }
+.new-deck { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
+.new-deck input { min-height: 34px; padding: 6px 10px; }
 .setup .fine:empty { display: none; }
 #main-extras { margin-bottom: 12px; }
 
