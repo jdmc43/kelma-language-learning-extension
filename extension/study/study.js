@@ -4,7 +4,7 @@ import { LANGUAGES, browserLanguage, detectTextLanguage, dialectsOf, languageCod
 import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
 import { SiteAccessError, createOverlayBridge, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
-import { pageSource, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
+import { pageSource, pdfAddress, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
 import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
@@ -666,6 +666,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     render()
   }
+  // Kelma's PDF view is ready in the tab followed: reading starts there.
+  api.runtime.onMessage.addListener((message, sender) => {
+    if (message?.type !== 'lle-reader-ready' || sender.tab?.id !== tabId) return
+    void api.tabs.get(tabId).then(tab => (page?.viewer ? startReading() : followTab(tab, { force: true })), () => {})
+  })
   $('read-page').addEventListener('click', () => {
     if (reader.on && reader.tabId === tabId) { reader.stop(); render(); return }
     void startReading()
@@ -1029,10 +1034,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     return { cues, title: `${languageName(lang) || own.label || 'Subtitles'} · from the page`, lang }
   }
 
+  // Kelma's PDF view shows this PDF.
+  const pdfViewer = api.runtime.getURL('pdf.html')
+  const viewedPdf = url => (String(url || '').startsWith(pdfViewer) ? new URL(url).searchParams.get('file') || '' : '')
+
   async function followTab(tab, { force = false } = {}) {
-    // Kelma's own pages (the panel opened as a tab) aren't studied.
-    if (tab?.url?.startsWith(api.runtime.getURL(''))) return
-    const next = pageSource(tab?.url)
+    // Kelma's own pages (the panel opened as a tab) aren't studied; its PDF view is read.
+    const pdf = viewedPdf(tab?.url)
+    if (tab?.url?.startsWith(api.runtime.getURL('')) && !pdf) return
+    const next = pdf ? { ...pageSource(pdf), viewer: true } : pageSource(tab?.url)
     if (!force && next && next.sourceKey === page?.sourceKey && tab.id === tabId) {
       // The same page reloaded: put the line back on its video.
       if (track && !overlay.connected && tab.status === 'complete') await showOnVideo(tab)
@@ -1055,8 +1065,24 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderSuggestion()
     clearTrack()
     if (!session) return
+    $('open-pdf').hidden = true
     if (!page) {
       trackStatus(tab && !tab.url ? 'Click Kelma in the toolbar to study this tab' : 'Open a page with a video to study it')
+      return
+    }
+    // A PDF: read in Kelma's view (the browser's own viewer can't be reached).
+    if (page.viewer) {
+      $('track-title').textContent = 'PDF'
+      trackStatus('Tap words in the PDF to look them up', 'live')
+      render()
+      if (!reader.on || reader.tabId !== tab.id) void startReading()
+      return
+    }
+    if (pdfAddress(tab.url)) {
+      $('track-title').textContent = 'A PDF'
+      trackStatus('Open it in Kelma’s view to tap its words', 'idle')
+      $('open-pdf').hidden = false
+      $('open-pdf').onclick = () => void api.tabs.update(tab.id, { url: `${pdfViewer}?file=${encodeURIComponent(tab.url)}` })
       return
     }
     const back = visited.get(tab.id)

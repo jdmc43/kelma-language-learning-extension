@@ -42,7 +42,7 @@ noted).
 | Feature | State |
 | --- | --- |
 | Words of any web page coloured and tappable (Read this page), new lemmas marked, reading counts as study time | Done |
-| PDFs in Kelma's view, words tappable | To do |
+| PDFs in Kelma's view (pdf.js), words coloured and tappable | Done |
 
 ## This page and the assistant
 

@@ -51,3 +51,11 @@ test('the manifest: Kelma pages get the bridge in every frame; media sites stay 
   assert.match(site, /credentials: 'omit'/)
   assert.match(site, /checkUrl\(response\.url/)
 })
+
+test('PDF addresses are recognised for Kelma’s PDF view', async () => {
+  const { pdfAddress } = await import('../extension/lib/page-subtitles.js')
+  assert.equal(pdfAddress('https://example.com/papers/a.pdf'), true)
+  assert.equal(pdfAddress('https://arxiv.org/pdf/2401.00001'), true)
+  assert.equal(pdfAddress('https://example.com/a.pdf.html'), false)
+  assert.equal(pdfAddress('file:///tmp/a.pdf'), false)
+})

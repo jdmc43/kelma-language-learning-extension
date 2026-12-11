@@ -126,6 +126,10 @@ add-on ID.
   the page.
 - `extension/subtitle-overlay.js`, `scene-buffer.js`, `media-tap.js` — run in
   the studied page: the line on the video and the scene buffer.
+- `extension/page-words.js` — reading mode in a page; `pdf.html` — Kelma's
+  PDF view (pdf.js, `extension/vendor/pdfjs`).
+- `extension/kelma-bridge.js`, `lib/kelma-site.js`, `approve.html` — Kelma's
+  website and the extension (session, downloads, Immersion's scenes).
 - `tests/` — Node tests.
 
 ## License

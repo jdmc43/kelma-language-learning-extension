@@ -16,8 +16,10 @@ export function createPageReader({ onWord, onWords, onActivity, onStop }) {
 
   async function start(tab, { lang = '', states = {} } = {}) {
     stop()
-    await api.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-words.js'] })
-    const current = api.tabs.connect(tab.id, { name: PORT, frameId: 0 })
+    // Kelma's own PDF view has reading mode built in; other pages get it injected.
+    const viewer = String(tab.url || '').startsWith(api.runtime.getURL('pdf.html'))
+    if (!viewer) await api.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-words.js'] })
+    const current = viewer ? api.runtime.connect({ name: `${PORT}@${tab.id}` }) : api.tabs.connect(tab.id, { name: PORT, frameId: 0 })
     port = current
     tabId = tab.id
     current.onMessage.addListener(message => {
