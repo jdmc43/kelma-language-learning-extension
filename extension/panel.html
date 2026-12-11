@@ -20,7 +20,9 @@
     <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></symbol>
     <symbol id="i-captions" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"/></symbol>
- <symbol id="i-pause" viewBox="0 0 20 20" fill="currentColor"><path d="M5.75 3a.75.75 0 0 0-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 0 0 .75-.75V3.75A.75.75 0 0 0 7.25 3h-1.5ZM12.75 3a.75.75 0 0 0-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 0 0 .75-.75V3.75a.75.75 0 0 0-.75-.75h-1.5Z"/></symbol>
+
+    <symbol id="i-fire" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.176 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.313-1.172c.628.465 1.35.81 2.133 1a5.99 5.99 0 0 1 1.925-3.546 3.75 3.75 0 0 1 3.255 3.718Z" clip-rule="evenodd"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 20 20" fill="currentColor"><path d="M5.75 3a.75.75 0 0 0-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 0 0 .75-.75V3.75A.75.75 0 0 0 7.25 3h-1.5ZM12.75 3a.75.75 0 0 0-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 0 0 .75-.75V3.75a.75.75 0 0 0-.75-.75h-1.5Z"/></symbol>
     <symbol id="i-stop" viewBox="0 0 20 20" fill="currentColor"><rect x="5" y="5" width="10" height="10" rx="1.75"/></symbol>
     <symbol id="i-play" viewBox="0 0 20 20" fill="currentColor"><path d="M6.3 2.84A1.5 1.5 0 0 0 4 4.11v11.78a1.5 1.5 0 0 0 2.3 1.27l9.344-5.891a1.5 1.5 0 0 0 0-2.538L6.3 2.841Z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/></symbol>
@@ -84,13 +86,24 @@
       <span id="summary-languages">Choose a language</span>
       <svg class="ico chev"><use href="#i-chevron"/></svg>
     </button>
+    <button id="settings-button" type="button" class="icon-button" aria-label="Settings" title="Settings"><svg class="ico"><use href="#i-settings"/></svg></button>
+  </header>
+
+  <!-- Today (Kelma accounts): the studied language's three flames (immersion,
+       reviews, new lemmas), today's immersion goal, and the study timer. -->
+  <div id="today" class="today" hidden>
+    <button id="progress-button" type="button" class="flames" aria-haspopup="dialog" aria-controls="progress-dialog">
+      <span class="flame" data-flame="immersion"><svg class="ico"><use href="#i-fire"/></svg><span class="flame-count">0</span></span>
+      <span class="flame" data-flame="reviews"><svg class="ico"><use href="#i-fire"/></svg><span class="flame-count">0</span></span>
+      <span class="flame" data-flame="words"><svg class="ico"><use href="#i-fire"/></svg><span class="flame-count">0</span></span>
+      <span class="goal"><svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"/><circle id="goal-arc" class="ring-arc" cx="12" cy="12" r="9"/></svg><span id="goal-text"></span></span>
+    </button>
     <div id="study-timer" class="timer" role="group" aria-label="Study timer" hidden>
       <span id="timer-text" class="timer-text" title="Study time today for this deck">0:00</span>
       <button id="timer-toggle" type="button" class="timer-button" aria-label="Start the timer"><svg class="ico"><use href="#i-play"/></svg></button>
       <button id="timer-stop" type="button" class="timer-button" aria-pressed="false" aria-label="Stop the timer from starting by itself" title="Stop it from starting by itself"><svg class="ico"><use href="#i-stop"/></svg></button>
     </div>
-    <button id="settings-button" type="button" class="icon-button" aria-label="Settings" title="Settings"><svg class="ico"><use href="#i-settings"/></svg></button>
-  </header>
+  </div>
 
   <!-- Review breaks (Kelma accounts): kelma.tech's, a slim strip while on. -->
   <iframe id="review-breaks" class="review-breaks" title="Review breaks" hidden></iframe>
@@ -222,7 +235,18 @@
     </section>
 
     <section id="panel-cards" class="tab-panel" role="tabpanel" aria-labelledby="tab-cards" hidden>
+      <form id="card-prompt" class="card-prompt" hidden>
+        <input id="card-prompt-text" type="text" maxlength="200" dir="auto" placeholder="Type a word or phrase" aria-label="A word or phrase for a new card" autocomplete="off" spellcheck="false">
+        <button type="submit" class="button primary small">Make card</button>
+      </form>
+      <p id="card-prompt-error" class="message error" role="alert" hidden></p>
+      <div id="card-queue" class="segmented queue" role="radiogroup" aria-label="Cards" hidden>
+        <label><input type="radio" name="card-queue" value="ready" checked><span>Ready <span id="ready-count" class="count-inline"></span></span></label>
+        <label><input type="radio" name="card-queue" value="making"><span>Being made</span></label>
+        <label><input type="radio" name="card-queue" value="added"><span>Added</span></label>
+      </div>
       <div id="generated-cards" class="cards"></div>
+      <ul id="card-rows" class="card-rows" hidden></ul>
       <div id="cards-empty" class="empty">
         <span class="empty-icon"><svg class="ico"><use href="#i-cards"/></svg></span>
         <p class="empty-title">No cards to review</p>
@@ -490,6 +514,31 @@
 
       <p id="make-unavailable" class="fine" hidden></p>
       <p id="subtitles-dialog-error" class="message error" role="alert" hidden></p>
+    </div>
+  </dialog>
+
+  <!-- Progress (Kelma accounts): the flames, the level, today. -->
+  <dialog id="progress-dialog" class="sheet" aria-labelledby="progress-title">
+    <header class="sheet-head">
+      <div><h2 id="progress-title">Your progress</h2><p id="progress-language" class="fine"></p></div>
+      <form method="dialog"><button class="icon-button" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button></form>
+    </header>
+    <div class="sheet-body">
+      <section class="option-group">
+        <h3>Your flames</h3>
+        <ul id="progress-flames" class="flame-rows"></ul>
+        <p id="progress-repair" class="message warning" hidden></p>
+      </section>
+      <section id="progress-level-group" class="option-group" hidden>
+        <h3>Your level</h3>
+        <div id="progress-level" class="level"></div>
+      </section>
+      <section class="option-group">
+        <h3>Today</h3>
+        <p id="progress-xp" class="strong"></p>
+        <ul id="progress-quests" class="quests"></ul>
+      </section>
+      <a class="link small" href="https://kelma.tech/home" target="_blank" rel="noopener noreferrer">Calendar, goals and levels on kelma.tech</a>
     </div>
   </dialog>
 

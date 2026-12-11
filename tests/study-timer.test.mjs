@@ -94,3 +94,11 @@ test('the toolbar streak: orange when today’s goal is met, grey until then, go
   assert.equal(badgeFor({ ...state, enabled: false }, today).text, '')
   assert.equal(dayBefore('2026-03-01'), '2026-02-28')
 })
+
+test('the progress rules are kelma.tech’s, line for line', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const ours = await readFile(new URL('../extension/lib/progress.js', import.meta.url), 'utf8')
+  const site = await readFile(new URL('../../anki_ai_frontend/src/utils/progress.js', import.meta.url), 'utf8').catch(() => null)
+  if (site === null) return // kelma.tech's repository isn't beside this one
+  assert.equal(ours.slice(ours.indexOf('\n') + 1), site)
+})
