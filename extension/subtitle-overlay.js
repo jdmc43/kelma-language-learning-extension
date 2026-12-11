@@ -34,6 +34,10 @@
     .s-young { background: rgba(124, 58, 237, 0.32); box-shadow: inset 0 -3px 0 rgba(167, 139, 250, 0.9); }
     .s-mature { box-shadow: inset 0 -3px 0 rgba(52, 211, 153, 0.75); }
     .s-ignore { opacity: 0.6; }
+    /* A word that would be a new lemma (its lemma isn't among the learner's words): a purple dot. */
+    .w.nl { position: relative; }
+    .w.nl::after { content: ''; position: absolute; left: 50%; top: 0; width: 0.26em; height: 0.26em; min-width: 4px; min-height: 4px;
+      transform: translate(-50%, -55%); border-radius: 999px; background: #a855f7; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
     .w.sel, .w.on { background: rgba(34, 211, 238, 0.45); box-shadow: none; }
     .nav { all: unset; pointer-events: auto; cursor: pointer; width: 1.5em; height: 1.5em; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff;
       display: grid; place-items: center; font-size: 0.8em; opacity: 0; transition: opacity .15s; }
@@ -47,6 +51,7 @@
   const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
   const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED\u0640]/g
   const keyOf = word => word.replace(MARKS, '').toLocaleLowerCase()
+  const NEW_LEMMA_TITLE = 'A new lemma: a card for this word (or marking it) adds one'
   // The romanization with the word's capitals (as lib/romanization.js).
   const matchCase = (text, roman) => {
     if (!roman || text === text.toLowerCase()) return roman
@@ -131,6 +136,7 @@
     let cues = []
     let prefixEnd = []
     let states = {}
+    let lemmas = new Set() // words that would be a new lemma (new-lemma dots, when shown)
     let roman = { mode: 'off', map: {} } // romanization: 'off', 'both' (under each word) or 'romanized' (instead)
     let visible = true
     let frame
@@ -179,7 +185,17 @@
         node.classList.remove('s-new', 's-learning', 's-young', 's-mature', 's-ignore')
         const state = states[node.dataset.key]
         if (state) node.classList.add(`s-${state}`)
+        node.classList.toggle('nl', !state && lemmas.has(node.dataset.key))
+        setTitle(node)
       }
+    }
+
+    // On hover: the script of a romanized word, and what the purple dot means.
+    function setTitle(word) {
+      const parts = []
+      if (roman.mode === 'romanized' && word.textContent !== word.dataset.text) parts.push(word.dataset.text)
+      if (word.classList.contains('nl')) parts.push(NEW_LEMMA_TITLE)
+      word.title = parts.join(' · ')
     }
 
     // A word as the learner reads it: its script, its romanization under it, or
@@ -188,7 +204,6 @@
       const text = word.dataset.text
       const latin = roman.mode === 'off' ? '' : matchCase(text, roman.map[word.dataset.key] || '')
       word.classList.toggle('r', roman.mode === 'both')
-      word.title = roman.mode === 'romanized' && latin ? text : ''
       if (roman.mode === 'both') {
         const original = document.createElement('span')
         original.textContent = text
@@ -199,6 +214,7 @@
       } else {
         word.textContent = roman.mode === 'romanized' && latin ? latin : text
       }
+      setTitle(word)
     }
 
     function paintRoman() {
@@ -402,6 +418,7 @@
         cues = message.cues
         position = message.position
         states = message.states || {}
+        lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
         roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
         let end = -Infinity
         prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
@@ -410,6 +427,7 @@
         frame = requestAnimationFrame(follow)
       } else if (message?.type === 'states') {
         states = message.states || {}
+        lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
         paintStates()
       } else if (message?.type === 'roman') {
         if (typeof message.mode === 'string') roman.mode = message.mode

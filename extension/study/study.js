@@ -2,6 +2,7 @@ import { createKelmaApi } from '../lib/kelma-api.js'
 import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, languageCode, languageName } from '../lib/languages.js'
 import { SiteAccessError, createOverlayBridge, requestSiteAccess } from '../lib/overlay-bridge.js'
+import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { pageSource, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
 import { scenePayload } from '../lib/scene-payload.js'
@@ -52,6 +53,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let romanAhead = { start: -1, end: -1 } // the lines romanized ahead of playback
   let romanTrouble = false // a romanization error was shown for this track
   let textModel = '' // the OpenRouter model for meanings and romanization
+  let streaksOn = true // Kelma account: new-lemma dots show only while streaks are on
+  let lemmaMarks = new Map() // word key -> { lemma, added }, from Kelma, for the new-lemma dots
+  let lemmaTimer = 0
+  let lemmaTicket = 0
 
   // ---- Feedback ---------------------------------------------------------------
   let toastTimer = 0
@@ -94,6 +99,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('toggle-overlay').hidden = !track
     $('toggle-overlay').textContent = overlay.connected ? 'Hide' : 'Show'
     renderRoman()
+    renderLemmas()
     editor.render(busy)
     sheet.render(busy)
   }
@@ -146,8 +152,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     try {
       if (kelma) study.videoSettings = await saveKelmaStudy(kelma, study)
       else if (session) await saveLocalStudy(session.owner, study)
+      return true
     } catch (err) {
       status(`Not saved: ${err.message}`)
+      return false
     }
   }
 
@@ -253,13 +261,75 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     return states
   }
 
+  // Words that would be a new lemma: Kelma's marks, with what the learner just
+  // changed on screen counted at once (kelma.tech's rule).
+  const dotsShown = () => Boolean(kelma) && streaksOn && study.videoSettings?.newLemmaDots === true
+  const dottedWords = states => (dotsShown() && lemmaMarks.size ? newLemmaKeys(lemmaMarks, key => states[key]) : new Set())
+
   function repaintStates() {
     const states = trackStates()
-    overlay.states(states)
+    const dotted = dottedWords(states)
+    overlay.states(states, [...dotted])
     for (const span of $('transcript').querySelectorAll('.tw')) {
-      span.className = `tw${states[span.dataset.key] ? ` s-${states[span.dataset.key]}` : ''}`
+      const state = states[span.dataset.key]
+      span.className = `tw${state ? ` s-${state}` : ''}${!state && dotted.has(span.dataset.key) ? ' nl' : ''}`
     }
   }
+
+  // ---- New-lemma dots ------------------------------------------------------------------------------
+  // Kelma's synced setting (Word Knowledge Settings on kelma.tech): off unless
+  // the learner turns it on, shown while streaks are on.
+  function scheduleLemmas(fresh, wait) {
+    clearTimeout(lemmaTimer)
+    lemmaTimer = setTimeout(() => void loadLemmas(fresh), wait)
+  }
+  async function loadLemmas(fresh = false) {
+    const ticket = ++lemmaTicket
+    if (!dotsShown() || !track || !study.from) {
+      if (lemmaMarks.size) { lemmaMarks = new Map(); repaintStates() }
+      return
+    }
+    const keys = [...new Set(track.cueKeys.flat())].slice(0, 6000)
+    try {
+      const marks = await kelma.lemmas(study.from, keys, fresh)
+      if (ticket !== lemmaTicket) return
+      lemmaMarks = new Map(Object.entries(marks || {}))
+      track.lemmas = lemmaMarks // back on this tab later, the dots show at once
+    } catch {
+      return // no dots this time; the subtitles show as before
+    }
+    repaintStates()
+  }
+  // A word's state changed or a card was added: the dots follow at once, and
+  // Kelma's lemmas a moment later.
+  function wordsChanged() {
+    repaintStates()
+    if (dotsShown()) scheduleLemmas(true, 1200)
+  }
+
+  function renderLemmas() {
+    $('subtitle-lemmas').hidden = !kelma
+    const input = $('lemma-dots')
+    input.checked = study.videoSettings?.newLemmaDots === true
+    input.disabled = !streaksOn
+    $('lemma-note').textContent = streaksOn
+      ? 'On words whose lemma you don’t have yet: a card or a mark adds one to your purple flame. Synced with kelma.tech.'
+      : 'They show while your streaks are on. Turn streaks on at kelma.tech to use them.'
+  }
+  $('lemma-dots').addEventListener('change', async event => {
+    const on = event.target.checked
+    if (!kelma) return
+    // The latest settings, so a change made on kelma.tech meanwhile is kept.
+    const latest = await kelma.videoSettings().catch(() => null)
+    const before = study.videoSettings
+    study.videoSettings = { ...(latest || study.videoSettings), newLemmaDots: on }
+    if (!await saveStudy()) study.videoSettings = before
+    renderLemmas()
+    lemmaMarks = new Map()
+    if (track) track.lemmas = lemmaMarks
+    repaintStates()
+    if (dotsShown()) scheduleLemmas(false, 0)
+  })
 
   // ---- Romanization ------------------------------------------------------------------------------
   // How words in another script sound in Latin letters: from Kelma with a Kelma
@@ -463,7 +533,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!tab) { trackStatus(`${lines()} · open the video’s tab to see them on it`); return }
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
-      await overlay.show(track.cues, tab, { states: trackStates(), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
+      const states = trackStates()
+      await overlay.show(track.cues, tab, { states, lemmas: [...dottedWords(states)], roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
     } catch (err) {
       if (err instanceof SiteAccessError) {
@@ -492,6 +563,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
 
   function clearTrack() {
     track = null
+    clearTimeout(lemmaTimer)
+    lemmaTicket++
+    lemmaMarks = new Map()
     overlay.hide()
     setPlaying(-1)
     renderTranscript()
@@ -502,12 +576,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     render()
   }
 
-  async function setTrack({ cues, title, lang = '' }, tab) {
+  async function setTrack({ cues, title, lang = '', lemmas }, tab) {
     // Each line's word keys: the line's states and romanization.
     const cueKeys = cues.map(cue => textParts(cue.text).filter(part => part.word).map(part => wordKey(part.text)))
     track = { cues, title, lang, cueKeys }
     playing = -1
     romanTrouble = false
+    lemmaMarks = lemmas instanceof Map ? lemmas : new Map()
+    track.lemmas = lemmaMarks
+    scheduleLemmas(false, 300)
     await romanizer.setLanguage(romanLanguage())
     $('track-title').textContent = title
     renderTranscript()
@@ -689,7 +766,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       const key = wordKey(text)
       if (romanizable(key)) void romanizer.request([key]).catch(() => {})
     },
-    onStates: repaintStates,
+    onStates: wordsChanged,
     onMakeCard: makeCard
   })
   const madeCards = createMadeCards({
@@ -702,7 +779,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       if (message) status(message)
     },
     onAdded() {
-      void words.load().catch(() => {}).then(() => { repaintStates(); inspector.refresh() })
+      void words.load().catch(() => {}).then(() => { wordsChanged(); inspector.refresh() })
     }
   })
   const sheet = createSubtitlesSheet({
@@ -740,8 +817,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       ? 'Make a card from the Word tab. Check it here, then add it to your deck.'
       : 'Make a card from the Word tab, or write one below. It syncs to your server.'
     if (!session) return
+    lemmaMarks = new Map()
     try {
-      study = kelma ? await loadKelmaStudy(kelma) : await loadLocalStudy(session.owner)
+      if (kelma) [study, streaksOn] = await Promise.all([loadKelmaStudy(kelma), kelma.streaksOn().catch(() => true)])
+      else study = await loadLocalStudy(session.owner)
     } catch (err) {
       study = await loadLocalStudy(session.owner)
       status(`Couldn’t load your Kelma settings: ${err.message}`)

@@ -50,6 +50,12 @@ you're on and remembers each tab's subtitles.
    or *Off*. It comes from Kelma with a Kelma account (Kelma's shared cache
    first, a whole video at once), else from your own OpenRouter key and model,
    a few lines ahead of playback. Romanizations are remembered in the browser.
+   **New-lemma dots** (Kelma account): a purple dot over words whose lemma you
+   don't have yet — a card for one, or marking it, adds a new lemma toward your
+   purple flame. It's your kelma.tech setting (Word Knowledge Settings, off
+   unless you turn it on), switched in **Subtitles** here or on the site, and
+   shows while your streaks are on. The dot leaves a word and its other forms
+   as soon as you mark one.
 4. **Inspector:** the word, its pronunciation (Kelma account), its romanization,
    your meaning (saved to your word list), suggested meanings, and its state:
    New, Learning, Young, Mature or Ignore.
@@ -63,7 +69,7 @@ you're on and remembers each tab's subtitles.
      scene (picture and the line's audio). Edit it, optionally use AI on your
      own key, and save it to your server.
 6. **Transcript:** every line, the current one highlighted, with its
-   romanization under it. Tap a time to go there, a word (or a selection) to
+   romanization under it and the new-lemma dots. Tap a time to go there, a word (or a selection) to
    look it up.
 
 The scene is taken in the background from what the page's player has

@@ -18,6 +18,7 @@
 
 :root {
   color-scheme: light dark;
+  --lemma: #a855f7; /* the new-lemma dot, as on kelma.tech */
   /* Neutrals with a trace of Kelma's green; one accent: Kelma's forest green. */
   --bg: #f3f5f3;
   --surface: #ffffff;
@@ -404,6 +405,11 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .tw.s-young { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--s-young) 80%, transparent); }
 .tw.s-mature { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--s-mature) 45%, transparent); }
 .tw.s-ignore { opacity: .55; }
+.tw.nl { position: relative; }
+.tw.nl::after {
+  content: ''; position: absolute; left: 50%; top: 0; width: 5px; height: 5px; border-radius: 50%;
+  transform: translate(-50%, -40%); background: var(--lemma); pointer-events: none;
+}
 
 /* ---- Settings ---- */
 .settings { display: grid; gap: 22px; }
@@ -432,6 +438,27 @@ dialog::backdrop { background: rgb(9 16 13 / 45%); }
 .sheet-head form { margin: -4px -6px 0 0; }
 .sheet-body { display: grid; gap: 22px; padding: 6px var(--gutter) 22px; }
 .option-group { display: grid; gap: 10px; }
+.switch-row {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+}
+.switch-row strong { display: block; font-size: 13.5px; font-weight: 650; }
+.switch-row .fine { display: block; margin-top: 2px; }
+.switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+.switch {
+  position: relative; width: 36px; height: 22px; flex: none; border-radius: 999px; background: var(--line-strong);
+  transition: background-color .15s var(--ease);
+}
+.switch::before {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform .15s var(--ease);
+}
+.switch-row input:checked ~ .switch { background: var(--accent); }
+.switch-row input:checked ~ .switch::before { transform: translateX(14px); }
+.switch-row input:focus-visible ~ .switch { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch-row:has(input:disabled) { cursor: default; }
+.switch-row input:disabled ~ .switch { opacity: .5; }
+.lemma-dot { width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; background: var(--lemma); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lemma) 18%, transparent); }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 3px; padding: 3px; border-radius: var(--radius); background: var(--fill); }
 .segmented label {
   position: relative; display: grid; place-items: center; min-height: 32px; padding: 0 8px; border-radius: calc(var(--radius) - 3px);

@@ -78,6 +78,11 @@ export function createKelmaApi(token, fetcher = fetch) {
       return { spoken: String(data?.spokenLanguage || ''), languages: Array.isArray(data?.languages) ? data.languages : [] }
     },
     library: () => get('/get-video-library'),
+
+    // New-lemma dots: each word's lemma and whether it is the learner's (only
+    // while they show the dots), and whether streaks are on at all.
+    lemmas: async (language, words, fresh = false) => (await post('/progress/lemmas', { language, words, fresh }))?.lemmas || {},
+    streaksOn: async () => (await get('/progress', { utcOffsetMinutes: String(-new Date().getTimezoneOffset()) }))?.enabled !== false,
     createDeck: deckName => post('/create_sync_deck', { deckName }),
 
     // Writing the card, its audio and finding its picture take a while.
