@@ -2,6 +2,7 @@ import { createKelmaApi } from '../lib/kelma-api.js'
 import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, dialectsOf, languageCode, languageName } from '../lib/languages.js'
 import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
+import { createLiveEngine, liveQuality, whisperLanguage } from '../lib/live-subtitles.js'
 import { SiteAccessError, createOverlayBridge, hasSiteAccess, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { pageSource, pdfAddress, pickPageTrack, readPageSubtitles, readStreamingTracks, readYouTubeLanguages } from '../lib/page-subtitles.js'
@@ -128,6 +129,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderLemmas()
     renderPlayback()
     renderDialect()
+    renderLive()
     editor.render(busy)
     sheet.render(busy)
   }
@@ -797,6 +799,80 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     void startReading()
   })
 
+  // ---- Live subtitles: written down as the video plays, on the learner's computer ----------------------
+  const LIVE_MODEL = 'lle.liveModel'
+  let liveState = { on: false, state: 'off' }
+  const liveEngine = createLiveEngine({
+    onStatus(next) {
+      liveState = { ...liveState, ...next, on: next.state !== 'off' && liveState.on }
+      renderLive()
+    },
+    onResult({ commit, partial, behind }) {
+      if (!track?.live) return
+      liveState.behind = behind
+      const fresh = commit.filter(cue => String(cue.text || '').trim() && Number.isFinite(cue.start))
+        .map(cue => ({ start: cue.start, end: Math.max(Number(cue.end) || 0, cue.start + 0.4), text: String(cue.text).trim() }))
+      if (fresh.length) {
+        track.cues = [...track.cues, ...fresh].sort((a, b) => a.start - b.start)
+        track.cueKeys = track.cues.map(cue => textParts(cue.text, lineLanguage()).filter(part => part.word).map(part => wordKey(part.text)))
+        translator.extend(track.cues)
+        renderTranscript()
+        overlay.append(fresh)
+        repaintStates()
+      }
+      overlay.partial(partial && Number.isFinite(partial.start) ? { start: partial.start, text: String(partial.text || '') } : null)
+      renderLive()
+    }
+  })
+  function liveLabel() {
+    const value = liveState
+    if (!value.on) return ''
+    if (value.state === 'error') return value.error || 'Live subtitles stopped.'
+    if (value.state === 'loading') {
+      if (value.phase === 'checking') return 'Checking for a graphics card…'
+      if (value.phase === 'preparing') return `Preparing the speech model${value.device === 'webgpu' ? ' on the graphics card' : ''}…`
+      if (value.phase === 'downloading' && value.totalMB) return `Downloading the speech model… ${Math.min(value.loadedMB || 0, value.totalMB)} of ${value.totalMB} MB (once)`
+      return 'Starting the speech model…'
+    }
+    const behind = Number(value.behind) > 1.5 ? ` · ${Number(value.behind).toFixed(1)} s behind` : ''
+    return `Listening${value.device === 'wasm' ? ' (on the processor: slower)' : ''}${behind}`
+  }
+  function renderLive() {
+    $('subtitle-live').hidden = !page || Boolean(page.viewer)
+    $('live-expected').textContent = liveQuality(study.from, videoDialect.name).text
+    $('live-toggle').textContent = liveState.on ? 'Stop live subtitles' : 'Start live subtitles'
+    $('live-status').textContent = liveLabel()
+    if (liveState.on && track?.live) trackStatus(`Live · ${liveLabel()}${track.cues.length ? ` · ${lines()}` : ''}`, liveState.state === 'error' ? 'attention' : 'live')
+  }
+  async function startLive() {
+    const tab = tabId ? await api.tabs.get(tabId).catch(() => null) : await activeTab()
+    if (!tab || !study.from) { status('Choose the language you’re learning first.'); return }
+    liveState = { on: true, state: 'loading', phase: '' }
+    await setTrack({ cues: [], title: `${study.from} · live`, lang: languageCode(study.from), live: true }, tab)
+    liveEngine.start({ model: $('live-accurate').checked ? 'accurate' : 'fast', language: whisperLanguage(study.from) })
+    overlay.listen(true)
+    renderLive()
+  }
+  function stopLive() {
+    if (!liveState.on) return
+    liveState = { ...liveState, on: false, state: 'off' }
+    liveEngine.stop()
+    overlay.listen(false)
+    overlay.partial(null)
+    if (track?.live) live()
+    renderLive()
+  }
+  $('live-toggle').addEventListener('click', () => {
+    if (liveState.on) { stopLive(); return }
+    sheet.close()
+    void startLive()
+  })
+  $('live-accurate').addEventListener('change', event => {
+    void storeSet({ [LIVE_MODEL]: event.target.checked ? 'accurate' : 'fast' }).catch(() => {})
+    if (liveState.on) liveEngine.start({ model: event.target.checked ? 'accurate' : 'fast', language: whisperLanguage(study.from) })
+  })
+  void storeGet(LIVE_MODEL).then(stored => { $('live-accurate').checked = stored[LIVE_MODEL] === 'accurate' }, () => {})
+
   // ---- Romanization ------------------------------------------------------------------------------
   // How words in another script sound in Latin letters: from Kelma with a Kelma
   // account, else from the learner's own OpenRouter key; none without either.
@@ -988,7 +1064,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   })
 
   // ---- The line on the video -------------------------------------------------------------------
-  const live = () => trackStatus(`On the video · ${lines()}${comprehensionText()}`, 'live')
+  const live = () => (track?.live && liveState.on ? renderLive() : trackStatus(`On the video · ${lines()}${comprehensionText()}`, 'live'))
   const overlay = createOverlayBridge({
     onMessage(message) {
       if (message.type === 'cue') setPlaying(Number.isInteger(message.index) && track?.cues[message.index] ? message.index : -1)
@@ -996,6 +1072,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         studying()
         selectTab('inspector')
         void inspector.open({ text: message.text, context: track.cues[message.index].text, cueIndex: message.index })
+      } else if (['audio', 'audio-reset', 'listening', 'listen-error'].includes(message.type)) {
+        liveEngine.fromPage(message)
       } else if (message.type === 'inspector-do' && typeof message.action === 'string') {
         // From the inspector inside the page (fullscreen).
         studying()
@@ -1062,6 +1140,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   })
 
   function clearTrack() {
+    stopLive()
     track = null
     clearTimeout(lemmaTimer)
     lemmaTicket++
@@ -1076,10 +1155,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     render()
   }
 
-  async function setTrack({ cues, title, lang = '', lemmas }, tab) {
+  async function setTrack({ cues, title, lang = '', lemmas, live: isLive = false }, tab) {
+    if (!isLive) stopLive()
     // Each line's word keys: the line's states and romanization.
     const cueKeys = cues.map(cue => textParts(cue.text, lang || languageCode(study.from)).filter(part => part.word).map(part => wordKey(part.text)))
-    track = { cues, title, lang, cueKeys }
+    track = { cues, title, lang, cueKeys, live: isLive }
     playing = -1
     romanTrouble = false
     lemmaMarks = lemmas instanceof Map ? lemmas : new Map()

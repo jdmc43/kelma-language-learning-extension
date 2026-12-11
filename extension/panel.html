@@ -456,6 +456,15 @@
         <p class="fine">Takes a few minutes. The subtitles are saved with the video in your Kelma library.</p>
       </section>
 
+      <section id="subtitle-live" class="option-group" hidden>
+        <h3>Live subtitles</h3>
+        <p class="fine">Kelma writes down what’s said as the video plays, on your computer. The first time it downloads a speech model (about 210 MB); nothing leaves your browser.</p>
+        <p id="live-expected" class="note"></p>
+        <label class="check"><input id="live-accurate" type="checkbox"><span>More accurate (a larger model; needs a graphics card)</span></label>
+        <button id="live-toggle" type="button" class="button secondary block">Start live subtitles</button>
+        <p id="live-status" class="fine" role="status"></p>
+      </section>
+
       <section class="option-group">
         <h3>Upload a file</h3>
         <label id="subtitle-drop" class="drop">

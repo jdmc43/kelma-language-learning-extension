@@ -34,7 +34,7 @@ noted).
 | Fullscreen: the inspector inside the page (meanings, state, pronunciation, Make card) | Done |
 | Players inside frames (embedded players), access to the player's site asked for | Done |
 | Streaming services' subtitle tracks (Netflix, Prime Video, Disney+): TTML, WebVTT and HLS subtitle playlists | Done |
-| Live transcription (Whisper on the learner's computer) | To do |
+| Live subtitles (Whisper on the learner's computer: graphics card, else processor), with the expected quality per language | Done |
 | Review breaks (cards between stretches of watching) | To do |
 
 ## Read
