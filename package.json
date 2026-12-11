@@ -1,6 +1,6 @@
 {
   "name": "kelma-language-learning-extension",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "description": "Study any video with Kelma: subtitles you can tap, word meanings, and cards that sync to your KelmaSync server.",
   "private": true,
   "type": "module",

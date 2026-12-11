@@ -1,5 +1,6 @@
-// The toolbar button opens Kelma beside the page, and shows the learner's streak
-// (Kelma accounts).
+// The toolbar button opens Kelma beside the page and shows the learner's streak
+// (Kelma accounts); Kelma's website reaches the extension through kelma-site.js.
+import { serveKelmaSite } from './lib/kelma-site.js'
 import { BADGE_KEY, badgeFor, badgeState } from './lib/progress-badge.js'
 
 const api = globalThis.browser ?? globalThis.chrome
@@ -62,3 +63,4 @@ api.storage.onChanged.addListener((changes, area) => {
 api.runtime.onStartup?.addListener(() => void refreshBadge())
 api.tabs.onActivated?.addListener(() => void refreshBadge())
 void refreshBadge()
+serveKelmaSite()
