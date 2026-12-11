@@ -736,6 +736,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         studying()
         selectTab('inspector')
         void inspector.open({ text: message.text, context: track.cues[message.index].text, cueIndex: message.index })
+      } else if (message.type === 'inspector-do' && typeof message.action === 'string') {
+        // From the inspector inside the page (fullscreen).
+        studying()
+        inspector.act(message.action, message.value)
       } else if (message.type === 'player' && track) {
         // A playing video is study (the timer runs).
         if (message.found && !message.paused) studying()
@@ -1005,6 +1009,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       if (romanizable(key)) void romanizer.request([key]).catch(() => {})
     },
     onStates: wordsChanged,
+    onChange: view => overlay.inspector(view),
     onMakeCard: makeCard
   })
   const madeCards = createMadeCards({

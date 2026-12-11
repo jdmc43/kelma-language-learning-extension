@@ -31,7 +31,7 @@ noted).
 | Reading aids: furigana (Japanese), tone colours (Chinese) | To do |
 | The learner's phrases (several words) coloured as one | To do |
 | Inspector: grammar tips, Arabic dialect forms | To do |
-| Fullscreen: the inspector inside the page | To do |
+| Fullscreen: the inspector inside the page (meanings, state, pronunciation, Make card) | Done |
 | Players inside frames (embedded players) | To do |
 | Streaming services' subtitle tracks (Netflix, Prime Video…) | To do |
 | Live transcription (Whisper on the learner's computer) | To do |

@@ -47,6 +47,32 @@
     .box:hover .nav { opacity: 1; }
     .nav:focus-visible, .grip:focus-visible, .w:focus-visible { opacity: 1; outline: 2px solid #22d3ee; }
     @media (hover: none) { .grip, .nav { opacity: 0.85; } }
+    /* Fullscreen: the inspector inside the page (the side panel is hidden then). */
+    .pop { position: fixed; z-index: 2147483647; box-sizing: border-box; width: min(380px, 92vw); padding: 14px 14px 12px; display: grid; gap: 10px;
+      border-radius: 16px; background: rgba(16, 20, 18, 0.94); color: #f2f5f3; box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08);
+      font: 500 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: start; pointer-events: auto; }
+    .pop * { box-sizing: border-box; }
+    .pop-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 4px; }
+    .pop-word { font-size: 24px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+    .pop-roman { margin-top: 2px; color: rgba(242,245,243,.7); font-size: 14px; }
+    .pop-icon { all: unset; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: rgba(242,245,243,.8); cursor: pointer; }
+    .pop-icon:hover { background: rgba(255,255,255,.12); color: #fff; }
+    .pop-icon svg { width: 18px; height: 18px; }
+    .pop-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pop-chip { all: unset; padding: 4px 11px; border-radius: 999px; background: rgba(255,255,255,.1); font-size: 13.5px; cursor: pointer; }
+    .pop-chip:hover { background: rgba(255,255,255,.18); }
+    .pop-chip[aria-pressed="true"] { background: rgba(127,189,144,.3); box-shadow: inset 0 0 0 1px rgba(127,189,144,.75); }
+    .pop-note { color: rgba(242,245,243,.6); font-size: 12.5px; }
+    .pop-states { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 10px; background: rgba(255,255,255,.07); }
+    .pop-state { all: unset; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; border-radius: 7px; font-size: 12px; font-weight: 600; color: rgba(242,245,243,.8); cursor: pointer; }
+    .pop-state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+    .pop-state:hover { background: rgba(255,255,255,.08); }
+    .pop-state[aria-checked="true"] { background: rgba(255,255,255,.14); color: #fff; box-shadow: inset 0 0 0 1px var(--c); }
+    .pop-make { all: unset; display: grid; place-items: center; min-height: 38px; border-radius: 10px; background: #7fbd90; color: #0e2318; font-weight: 700; cursor: pointer; }
+    .pop-make:hover { background: #add8b9; }
+    .pop-status { color: rgba(242,245,243,.75); font-size: 12.5px; }
+    .pop-status.error { color: #fca5a5; }
+    .pop :focus-visible { outline: 2px solid #7fbd90; outline-offset: 2px; }
     [hidden] { display: none !important; }`
 
   // The same words and keys as the panel (lib/words.js).
@@ -129,7 +155,12 @@
     line.className = 'line'
     line.dir = 'auto'
     box.append(grip, prev, line, next)
-    root.append(style, box)
+    const pop = document.createElement('div')
+    pop.className = 'pop'
+    pop.setAttribute('role', 'dialog')
+    pop.setAttribute('aria-label', 'Word')
+    pop.hidden = true
+    root.append(style, box, pop)
 
     let video
     let position = null
@@ -142,6 +173,8 @@
     let states = {}
     let lemmas = new Set() // words that would be a new lemma (new-lemma dots, when shown)
     let segmenter = null // for a language written without spaces
+    let inspected = null // what the panel's inspector shows (fullscreen: shown here)
+    let popOpen = false
     // Playback options: pause at each line's end, pause on a tap, speed, the
     // subtitles' timing (seconds later than the video), the translation line.
     let options = { autoPause: false, pauseOnTap: true, rate: 1, offset: 0, translation: false }
@@ -164,6 +197,7 @@
       if (stopped) return
       stopped = true
       cancelAnimationFrame(frame)
+      document.removeEventListener('fullscreenchange', onFullscreen)
       host.remove()
       try { KelmaSceneBuffer?.stop() } catch {}
       try { port.disconnect() } catch {}
@@ -188,7 +222,96 @@
       const top = position ? rect.top + rect.height * position.y : bottom - Math.max(rect.height * 0.08, 16) - height
       box.style.left = `${Math.round(Math.max(rect.left, Math.min(center - width / 2, rect.right - width)))}px`
       box.style.top = `${Math.round(Math.max(rect.top, Math.min(top, rect.bottom - height)))}px`
+      placePop(rect)
     }
+
+    // ---- Fullscreen: the inspector inside the page ----
+    const STATE_NAMES = [['new', 'New', '#60a5fa'], ['learning', 'Learning', '#fb923c'], ['young', 'Young', '#a78bfa'], ['mature', 'Mature', '#34d399'], ['ignore', 'Ignore', '#9ca3af']]
+    const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z"/></svg>'
+    const CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12"/></svg>'
+    const isFullscreen = () => Boolean(document.fullscreenElement && video && document.fullscreenElement !== video && document.fullscreenElement.contains(video))
+    const act = (action, value) => send({ type: 'inspector-do', action, value })
+
+    function renderPop() {
+      const view = inspected
+      pop.hidden = !(popOpen && view && isFullscreen())
+      if (pop.hidden) return
+      const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node }
+      const head = el('div', 'pop-head')
+      const title = el('div')
+      const word = el('div', 'pop-word', view.text)
+      word.dir = 'auto'
+      title.append(word)
+      if (view.romanized) title.append(el('div', 'pop-roman', view.romanized))
+      head.append(title)
+      if (view.speak) {
+        const speak = el('button', 'pop-icon')
+        speak.type = 'button'
+        speak.setAttribute('aria-label', 'Play pronunciation')
+        speak.innerHTML = SPEAKER
+        speak.addEventListener('click', () => act('speak'))
+        head.append(speak)
+      } else head.append(el('span'))
+      const close = el('button', 'pop-icon')
+      close.type = 'button'
+      close.setAttribute('aria-label', 'Close')
+      close.innerHTML = CLOSE
+      close.addEventListener('click', () => { popOpen = false; renderPop() })
+      head.append(close)
+      const chips = el('div', 'pop-chips')
+      for (const text of view.suggestions || []) {
+        const chip = el('button', 'pop-chip', text)
+        chip.type = 'button'
+        chip.setAttribute('aria-pressed', String(text === view.meaning))
+        chip.addEventListener('click', () => act('meaning', text))
+        chips.append(chip)
+      }
+      if (view.meaning && !(view.suggestions || []).includes(view.meaning)) {
+        const own = el('button', 'pop-chip', view.meaning)
+        own.type = 'button'
+        own.setAttribute('aria-pressed', 'true')
+        chips.prepend(own)
+      }
+      if (!chips.childElementCount && view.note) chips.append(el('span', 'pop-note', view.note))
+      const states = el('div', 'pop-states')
+      states.setAttribute('role', 'radiogroup')
+      states.setAttribute('aria-label', 'How well you know it')
+      for (const [value, label, color] of STATE_NAMES) {
+        const button = el('button', 'pop-state', label)
+        button.type = 'button'
+        button.setAttribute('role', 'radio')
+        button.setAttribute('aria-checked', String(view.state === value))
+        button.style.setProperty('--c', color)
+        button.addEventListener('click', () => act('state', view.state === value ? null : value))
+        states.append(button)
+      }
+      const make = el('button', 'pop-make', 'Make card')
+      make.type = 'button'
+      make.addEventListener('click', () => act('make-card'))
+      const nodes = [head, chips, states, make]
+      const note = view.error || view.status
+      if (note) nodes.push(el('p', `pop-status${view.error ? ' error' : ''}`, note))
+      pop.replaceChildren(...nodes)
+      placePop()
+    }
+
+    function placePop(rect = video ? pictureRect(video) : null) {
+      if (pop.hidden || !rect) return
+      const lineBox = box.hidden ? null : box.getBoundingClientRect()
+      const { width, height } = pop.getBoundingClientRect()
+      const center = lineBox ? lineBox.left + lineBox.width / 2 : rect.left + rect.width / 2
+      const above = (lineBox ? lineBox.top : rect.bottom - 80) - height - 14
+      pop.style.left = `${Math.round(Math.max(rect.left + 8, Math.min(center - width / 2, rect.right - width - 8)))}px`
+      pop.style.top = `${Math.round(Math.max(rect.top + 8, above))}px`
+    }
+    for (const type of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'click', 'dblclick', 'keydown', 'keyup', 'wheel']) {
+      pop.addEventListener(type, event => {
+        event.stopPropagation()
+        if (type === 'keydown' && event.key === 'Escape') { popOpen = false; renderPop() }
+      })
+    }
+    const onFullscreen = () => { if (!document.fullscreenElement) popOpen = false; renderPop() }
+    document.addEventListener('fullscreenchange', onFullscreen)
 
     function paintStates() {
       for (const node of line.querySelectorAll('.w')) {
@@ -366,6 +489,7 @@
       mark(-1, -1, 'sel')
       mark(lo, hi, 'on')
       if (options.pauseOnTap) video?.pause()
+      if (isFullscreen()) popOpen = true
       send({ type: 'select', index, text: cues[index].text.slice(Number(start.dataset.start), Number(end.dataset.end)) })
     }
 
@@ -486,6 +610,9 @@
         states = message.states || {}
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
         paintStates()
+      } else if (message?.type === 'inspector') {
+        inspected = message.view || null
+        renderPop()
       } else if (message?.type === 'options') {
         setOptions(message.options)
         render(index)
