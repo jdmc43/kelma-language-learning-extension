@@ -160,6 +160,7 @@
       <button id="tab-inspector" type="button" role="tab" aria-selected="true" aria-controls="panel-inspector">Word</button>
       <button id="tab-cards" type="button" role="tab" aria-selected="false" aria-controls="panel-cards" tabindex="-1">Cards<span id="cards-badge" class="count" hidden></span></button>
       <button id="tab-transcript" type="button" role="tab" aria-selected="false" aria-controls="panel-transcript" tabindex="-1">Transcript</button>
+      <button id="tab-assistant" type="button" role="tab" aria-selected="false" aria-controls="panel-assistant" tabindex="-1" hidden>Assistant</button>
     </nav>
 
     <section id="panel-inspector" class="tab-panel" role="tabpanel" aria-labelledby="tab-inspector">
@@ -207,6 +208,7 @@
         <div class="make">
           <label id="scene-option" class="check" hidden><input id="use-scene" type="checkbox" checked><span>Include the scene from the video</span></label>
           <button id="make-card" type="button" class="button primary block">Make card</button>
+          <button id="ask-assistant" type="button" class="link small" hidden>Ask the assistant about it</button>
         </div>
         <p id="inspector-status" class="note" role="status"></p>
         <p id="inspector-error" class="message error" role="alert" hidden></p>
@@ -293,6 +295,20 @@
         <p>Add subtitles to read along with the video.</p>
       </div>
       <ol id="transcript" class="transcript" dir="auto"></ol>
+    </section>
+
+    <section id="panel-assistant" class="tab-panel assistant" role="tabpanel" aria-labelledby="tab-assistant" hidden>
+      <!-- The assistant asks to see the page: the learner decides here, outside Kelma's frame. -->
+      <div id="shot-consent" class="message warning consent" role="alertdialog" aria-labelledby="shot-title" hidden>
+        <p id="shot-title" class="strong">The assistant wants a screenshot of this tab</p>
+        <p id="shot-reason" class="fine" hidden></p>
+        <p class="fine">Only what’s visible in the tab, once. It goes to the assistant’s AI model with your chat.</p>
+        <div class="actions">
+          <button id="shot-allow" type="button" class="button primary small">Allow</button>
+          <button id="shot-deny" type="button" class="button quiet small">Don’t allow</button>
+        </div>
+      </div>
+      <iframe id="assistant-frame" title="Kelma assistant" allow="clipboard-write"></iframe>
     </section>
 
     <p id="study-error" class="message error" role="alert" hidden></p>
