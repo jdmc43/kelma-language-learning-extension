@@ -27,8 +27,9 @@ noted).
 | Subtitle timing (earlier / later, per video) | Done |
 | Study timer: today's time per deck, logged each minute for XP | Done |
 | Streak on the toolbar button | Done |
-| Words in Chinese, Japanese, Thai… (no spaces) tapped one by one | To do |
+| Words in Chinese, Japanese, Thai… (no spaces) tapped one by one (beyond the Media Helper, which tapped whole clauses) | Done |
 | Reading aids: furigana (Japanese), tone colours (Chinese) | To do |
+| The learner's phrases (several words) coloured as one | To do |
 | Inspector: grammar tips, Arabic dialect forms | To do |
 | Fullscreen: the inspector inside the page | To do |
 | Players inside frames (embedded players) | To do |

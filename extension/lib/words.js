@@ -7,8 +7,38 @@ export const WORD_PATTERN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p
 export const STATES = Object.freeze(['new', 'learning', 'young', 'mature', 'ignore'])
 export const STATE_LABELS = Object.freeze({ new: 'New', learning: 'Learning', young: 'Young', mature: 'Mature', ignore: 'Ignore' })
 
-/** The text as words and the text between them: [{ text, word }]. */
-export function textParts(value) {
+// Languages written without spaces: the browser splits their words.
+const UNSPACED = new Set(['ja', 'zh', 'yue', 'th', 'lo', 'km', 'my'])
+const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+const segmenters = new Map()
+/** The code a language is split by (ja, zh, th…), or '' for a language with spaces. */
+export function unspacedLanguage(code) {
+  const value = String(code || '').toLowerCase().split('-')[0]
+  return UNSPACED.has(value) && typeof Intl !== 'undefined' && Intl.Segmenter ? value : ''
+}
+function segmenter(code) {
+  if (!segmenters.has(code)) segmenters.set(code, new Intl.Segmenter(code, { granularity: 'word' }))
+  return segmenters.get(code)
+}
+
+/**
+ * The text as words and the text between them: [{ text, word }]. With a
+ * language written without spaces (its code), runs of its script are split
+ * into words by the browser.
+ */
+export function textParts(value, language = '') {
+  const code = unspacedLanguage(language)
+  const parts = spacedParts(value)
+  if (!code) return parts
+  const out = []
+  for (const part of parts) {
+    if (!part.word || !UNSPACED_SCRIPT.test(part.text)) { out.push(part); continue }
+    for (const piece of segmenter(code).segment(part.text)) out.push({ text: piece.segment, word: piece.isWordLike !== false && /[\p{L}\p{N}]/u.test(piece.segment) })
+  }
+  return out
+}
+
+function spacedParts(value) {
   const text = String(value || '')
   const parts = []
   let cursor = 0

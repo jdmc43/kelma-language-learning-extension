@@ -1,4 +1,5 @@
-import { STATE_LABELS, cleanSelection, textParts, wordKey } from '../lib/words.js'
+import { languageCode } from '../lib/languages.js'
+import { STATE_LABELS, cleanSelection, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 
 const $ = id => document.getElementById(id)
 
@@ -29,8 +30,19 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     quote.replaceChildren()
     quote.hidden = !current?.context || current.context === current.text
     if (quote.hidden) return
+    const language = languageCode(study().from)
+    // Without spaces (Japanese, Chinese…): the selection itself, where it is in the line.
+    if (unspacedLanguage(language)) {
+      const at = current.context.indexOf(current.text)
+      if (at >= 0) {
+        const mark = document.createElement('mark')
+        mark.textContent = current.text
+        quote.append(current.context.slice(0, at), mark, current.context.slice(at + current.text.length))
+        return
+      }
+    }
     const wanted = new Set(wordKey(current.text).split(' '))
-    for (const part of textParts(current.context)) {
+    for (const part of textParts(current.context, language)) {
       if (part.word && wanted.has(wordKey(part.text))) {
         const mark = document.createElement('mark')
         mark.textContent = part.text
