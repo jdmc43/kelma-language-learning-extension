@@ -2,7 +2,7 @@ import { createKelmaApi } from '../lib/kelma-api.js'
 import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, languageCode, languageName } from '../lib/languages.js'
 import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
-import { SiteAccessError, createOverlayBridge, requestSiteAccess } from '../lib/overlay-bridge.js'
+import { SiteAccessError, createOverlayBridge, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { pageSource, pickPageTrack, readPageSubtitles, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
@@ -771,8 +771,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       live()
     } catch (err) {
       if (err instanceof SiteAccessError) {
-        pendingAccess = { origin: err.origin, tab }
-        $('site-access').textContent = `Allow Kelma on ${new URL(err.origin).hostname.replace(/^www\./, '')}`
+        pendingAccess = { origins: err.origins, tab }
+        const hosts = err.origins.map(origin => new URL(origin).hostname.replace(/^www\./, ''))
+        $('site-access').textContent = `Allow Kelma on ${hosts.join(' and ')}`
         $('site-access').hidden = false
         trackStatus(`${lines()} ready · this site needs your permission`, 'attention')
       } else {
@@ -784,9 +785,14 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
 
   $('site-access').addEventListener('click', () => {
     if (!pendingAccess) return
-    const { origin, tab } = pendingAccess
+    const { origins, tab } = pendingAccess
     // Asked straight from the click, as browsers require.
-    void requestSiteAccess(origin).then(granted => { if (granted) void showOnVideo(tab) })
+    const follow = pendingAccess.follow
+    void requestSiteAccess(origins).then(granted => {
+      if (!granted) return
+      if (follow) void followTab(tab, { force: true })
+      else void showOnVideo(tab)
+    })
   })
 
   $('toggle-overlay').addEventListener('click', async () => {
@@ -839,9 +845,12 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       return result?.result ?? null
     } catch { return null }
   }
+  // The page's subtitle tracks, and those of players in its frames.
   const readTracks = async tab => {
-    const tracks = await inPage(tab, readPageSubtitles)
-    return Array.isArray(tracks) ? tracks : []
+    if (!tab?.id) return []
+    const results = await api.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: readPageSubtitles }).catch(() => [])
+    const tracks = results.sort((a, b) => a.frameId - b.frameId).flatMap(result => (Array.isArray(result?.result) ? result.result : []))
+    return tracks.slice(0, 12)
   }
   const cuesOfTrack = item => (item.text ? parseSubtitles(item.text) : normalizeCues(item.cues)).slice(0, 10_000)
 
@@ -926,6 +935,17 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (back?.sourceKey === next.sourceKey) { await setTrack(back.track, tab); return }
 
     trackStatus('Looking for subtitles…', 'busy')
+    // A player in another site's frame: its video and subtitles need access there first.
+    const frame = await videoFrame(tab.id).catch(() => null)
+    if (ticket !== following) return
+    if (frame?.blocked?.length) {
+      pendingAccess = { origins: frame.blocked, tab, follow: true }
+      const hosts = frame.blocked.map(origin => new URL(origin).hostname.replace(/^www\./, ''))
+      $('site-access').textContent = `Allow Kelma on ${hosts.join(' and ')}`
+      $('site-access').hidden = false
+      trackStatus(`The video plays in a player from ${hosts[0]} · allow Kelma there to study it`, 'attention')
+      return
+    }
     const tracks = await readTracks(tab)
     const spoken = await videoLanguage(tab, tracks).catch(() => '')
     if (ticket !== following) return
