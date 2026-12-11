@@ -6,6 +6,29 @@ import { languageCode, languageName } from '../lib/languages.js'
 import { cuesToSrt, parseSubtitles } from '../lib/subtitles.js'
 
 const api = globalThis.browser ?? globalThis.chrome
+
+// A choice in the sheet: an icon from the panel's sprite, a title, a detail, ›.
+function optionButton(icon, { go = true } = {}) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'option'
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('class', 'ico')
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#i-${icon}`)
+  svg.append(use)
+  const text = document.createElement('span')
+  const title = document.createElement('strong')
+  const detail = document.createElement('span')
+  detail.className = 'fine'
+  text.append(title, detail)
+  const arrow = document.createElement('span')
+  arrow.className = 'go'
+  arrow.setAttribute('aria-hidden', 'true')
+  arrow.textContent = go ? '›' : ''
+  button.append(svg, text, arrow)
+  return button
+}
 const $ = id => document.getElementById(id)
 const sheet = () => $('subtitles-dialog')
 
@@ -37,10 +60,7 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
   }
 
   function option({ icon, title, detail, load }) {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'option'
-    button.innerHTML = `<svg class="ico"><use href="#i-${icon}"/></svg><span><strong></strong><span class="fine"></span></span><span class="go" aria-hidden="true">›</span>`
+    const button = optionButton(icon)
     button.querySelector('strong').textContent = title
     button.querySelector('.fine').textContent = detail
     button.addEventListener('click', () => void run(load, { inDialog: true }))
@@ -112,12 +132,8 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     const found = summarize(results.map(result => result?.result).filter(Boolean), { tabUrl: tab.url, tabTitle: tab.title })
     const items = found.candidates.slice(0, 6)
     for (const item of items) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'option'
+      const button = optionButton(item.kind === 'audio' ? 'mic' : item.kind === 'youtube' ? 'play' : 'film', { go: !item.blocked })
       button.disabled = Boolean(item.blocked)
-      const icon = item.kind === 'audio' ? 'mic' : item.kind === 'youtube' ? 'play' : 'film'
-      button.innerHTML = `<svg class="ico"><use href="#i-${icon}"/></svg><span><strong></strong><span class="fine"></span></span><span class="go" aria-hidden="true">${item.blocked ? '' : '›'}</span>`
       button.querySelector('strong').textContent = item.kind === 'youtube' ? item.label : (item.label || found.page.title || item.host)
       const kind = { youtube: 'YouTube video, saved as a link', hls: 'Video stream', video: 'Video', audio: 'Audio' }[item.kind] || 'Media'
       button.querySelector('.fine').textContent = item.blocked ? WHY[item.blocked] || 'It can’t be saved' : [kind, duration(item.duration), item.kind === 'youtube' ? '' : item.host].filter(Boolean).join(' · ')
