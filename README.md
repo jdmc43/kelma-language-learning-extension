@@ -38,16 +38,27 @@ the tab you're on.
   settings for that deck.
 - **Subtitles load by themselves** in the language you study: saved in your
   Kelma library, YouTube's captions (Kelma account), the page's own track, or a
-  streaming service's. **Subtitles** offers the others, an `.srt`/`.vtt` file,
-  subtitles Kelma makes from the speech or the picture (Kelma account, YouTube),
-  and **live subtitles** (below).
+  streaming service's. **Subtitles** offers the others, a file (SRT, VTT,
+  ASS/SSA, TTML, SBV — or drop it on the video), subtitles Kelma makes from the
+  speech or the picture (Kelma account, YouTube), and **live subtitles** (below).
+- **A video file on your computer** plays in **Kelma's player** (from the panel,
+  or Subtitles → Play it in Kelma's player): drop the video and its subtitles;
+  it plays from memory, nothing is uploaded, and it's studied like any video.
 - **On the video** the line follows playback, each word coloured by its
   learning state, your phrases as one. Drag **⠿** to move it, **‹ ›** jump
   between lines. Tap a word — or drag across words — to look it up. In
   Japanese, Chinese, Thai and other languages without spaces, each word is
   tapped on its own. In fullscreen the inspector opens over the video.
-- **Playback:** pause at the end of each line, pause when you tap a word, the
-  speed, and the subtitles' timing (earlier / later, per video).
+- **Playback** (the pills, and **More**): pause at the start or end of each
+  line, repeat each line, skip or speed through the parts without subtitles,
+  pause while pointing at the line or when you tap a word, the speed, and the
+  subtitles' timing (earlier / later, per video). **More** also sets their
+  size, background, place, whether they show only when paused or blurred until
+  you point at them, and hides notes like [music].
+- **Keyboard** on the video: ← → previous / next line, ↑ the line again, ↓ hide
+  the subtitles, A / D three seconds back / forward, Shift P / R / O / F the
+  modes above, Ctrl ← → make the previous / next line start now, Ctrl Shift
+  ← → ↓ timing, Ctrl Shift [ ] speed, Ctrl Shift X a card from the line.
 - **Translation line:** a translation under each line, from a track in your
   language when there is one, else translated a few lines ahead.
 - **Romanization** (on for languages in another script): how each word sounds
@@ -65,7 +76,8 @@ the tab you're on.
   scene. The scene comes from what the player downloaded — the video is never
   replayed; protected video and ads are skipped.
 - **Transcript:** every line, with its romanization and translation; tap a time
-  to go there, a word to look it up.
+  to go there, a word to look it up, **＋** for a card from the whole line.
+  Copy it all or download it as `.srt`.
 
 ## Read pages and PDFs
 
@@ -139,7 +151,7 @@ add-on ID.
   audio), `scene-buffer.js`, `media-tap.js` (scenes), `page-words.js` (reading
   mode), `streaming-tracks.js` (streaming services' tracks), `kelma-bridge.js`
   (Kelma's website).
-- `pdf.html` — Kelma's PDF view; `stt-worker.js` — live subtitles;
+- `player.html` — Kelma's player for video files; `pdf.html` — Kelma's PDF view; `stt-worker.js` — live subtitles;
   `approve.html` — approving a site for downloads.
 - `extension/vendor/` — pdf.js and Transformers.js, unmodified (see NOTICE).
 - `tests/` — Node tests.

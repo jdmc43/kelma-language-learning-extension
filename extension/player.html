@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Player · Kelma</title>
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <!-- Kelma's player: a video file from the learner's computer, studied like any
+       video on the web (the panel shows its subtitles and makes its cards).
+       Nothing is uploaded: the file plays from memory. -->
+  <header class="bar">
+    <img src="icons/icon-48.png" alt="" width="20" height="20">
+    <p id="title" class="title">Kelma player</p>
+    <label class="button" id="pick-subtitles-label" hidden>
+      <input id="pick-subtitles" type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.sbv">
+      Subtitles…
+    </label>
+    <label class="button">
+      <input id="pick-video" type="file" accept="video/*,audio/*,.mkv,.m4a">
+      <span id="pick-video-text">Open a video…</span>
+    </label>
+  </header>
+
+  <main id="stage" class="stage">
+    <section id="empty" class="empty">
+      <h1>Play a video from your computer</h1>
+      <p>Drop a video file here, and its subtitles too if you have them. It plays from memory; nothing is uploaded.</p>
+      <p class="hint">Then open Kelma from the toolbar to study it: tap words, make cards with the scene.</p>
+    </section>
+    <video id="video" controls hidden></video>
+  </main>
+
+  <p id="note" class="note" role="status" hidden></p>
+  <div id="drop" class="drop" hidden><p>Drop to play it, or to load its subtitles</p></div>
+
+  <script src="scene-buffer.js"></script>
+  <script src="player.js"></script>
+  <script src="subtitle-overlay.js"></script>
+</body>
+</html>

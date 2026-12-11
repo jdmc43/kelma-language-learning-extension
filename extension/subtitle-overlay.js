@@ -14,7 +14,7 @@
       font: 600 var(--size, 22px)/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; pointer-events: none; box-sizing: border-box; }
     .box > * { pointer-events: auto; }
     .line { max-width: 100%; min-width: 0; user-select: none; -webkit-user-select: none; touch-action: none;
-      background: rgba(0, 0, 0, 0.74); border-radius: 10px; padding: 0.22em 0.55em; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.6);
+      background: rgba(0, 0, 0, var(--bg, 0.74)); border-radius: 10px; transition: filter .15s; padding: 0.22em 0.55em; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.6);
       white-space: pre-wrap; overflow-wrap: anywhere; }
     .grip { all: unset; pointer-events: auto; cursor: grab; width: 1.1em; height: 1.5em; border-radius: 6px; display: grid; place-items: center;
       font-size: 0.75em; color: rgba(255,255,255,.85); background: rgba(0,0,0,.55); opacity: 0; transition: opacity .15s; touch-action: none; }
@@ -26,6 +26,13 @@
     .line.both { line-height: 1.15; }
     .w.r { display: inline-flex; flex-direction: column; align-items: center; vertical-align: bottom; margin: 0.08em 0; }
     .w.r .rt { font-size: 0.56em; font-weight: 500; opacity: 0.92; letter-spacing: 0.01em; }
+    /* Blurred until pointed at (listening practice). */
+    .line.blur { filter: blur(0.3em); }
+    .box:hover .line.blur, .line.blur:focus-within { filter: none; }
+    /* A short notice over the line (a shortcut's effect). */
+    .notice { position: fixed; z-index: 2147483647; padding: 6px 12px; border-radius: 999px; background: rgba(16, 20, 18, 0.9); color: #f2f5f3;
+      font: 600 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; pointer-events: none; transition: opacity .2s; }
+    .notice.gone { opacity: 0; }
     /* Reading aids: furigana over kanji, a colour per Mandarin tone. */
     ruby rt { font-size: 0.5em; font-weight: 500; opacity: 0.9; }
     .t1 { color: #f87171; } .t2 { color: #4ade80; } .t3 { color: #60a5fa; } .t4 { color: #c084fc; } .t5 { color: #d1d5db; }
@@ -131,9 +138,37 @@
     return -1
   }
 
+  // A subtitle file dropped on the page's video goes to the panel (as with
+  // asbplayer): works from the moment the panel follows the tab.
+  const SUBTITLE_FILE = /\.(srt|vtt|ass|ssa|ttml|dfxp|xml|sbv)$/i
+  const overVideo = (x, y) => [...document.querySelectorAll('video')].some(video => {
+    const rect = video.getBoundingClientRect()
+    return rect.width > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+  })
+  addEventListener('dragover', event => {
+    if (!Array.from(event.dataTransfer?.types || []).includes('Files') || !overVideo(event.clientX, event.clientY)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }, true)
+  addEventListener('drop', event => {
+    const file = event.dataTransfer?.files?.[0]
+    if (!file || !SUBTITLE_FILE.test(file.name) || !overVideo(event.clientX, event.clientY)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (file.size > 4 * 1024 * 1024) return
+    void file.text().then(text => api.runtime.sendMessage({ type: 'lle-dropped-subtitles', name: file.name, text })).catch(() => {})
+  }, true)
+
+  // In Kelma's player (an extension page, where nothing can be injected) the
+  // panel connects by name, for this tab only.
+  const extensionPage = /-extension:$/.test(location.protocol)
+  let myTabId = null
+  if (extensionPage) void api.tabs?.getCurrent?.().then(current => { myTabId = current?.id ?? null }, () => {})
+
   let stopCurrent
   api.runtime.onConnect.addListener(port => {
-    if (port.name !== 'kelma-subtitle-overlay' || port.sender?.id !== api.runtime.id) return
+    const name = extensionPage ? `kelma-subtitle-overlay@${myTabId}` : 'kelma-subtitle-overlay'
+    if (port.name !== name || port.sender?.id !== api.runtime.id) return
     stopCurrent?.()
     const host = document.createElement('kelma-subtitles')
     const root = host.attachShadow({ mode: 'open' })
@@ -152,12 +187,13 @@
       return button
     }
     const grip = makeButton('grip', '⠿', 'Drag to move the subtitles. Double-click to reset.')
+    const mine = makeButton('nav', '+', 'Make a card from this line (Ctrl Shift X)')
     const prev = makeButton('nav', '‹', 'Previous line')
     const next = makeButton('nav', '›', 'Next line')
     const line = document.createElement('div')
     line.className = 'line'
     line.dir = 'auto'
-    box.append(grip, prev, line, next)
+    box.append(grip, mine, prev, line, next)
     const pop = document.createElement('div')
     pop.className = 'pop'
     pop.setAttribute('role', 'dialog')
@@ -181,7 +217,17 @@
     let popOpen = false
     // Playback options: pause at each line's end, pause on a tap, speed, the
     // subtitles' timing (seconds later than the video), the translation line.
-    let options = { autoPause: false, pauseOnTap: true, rate: 1, offset: 0, translation: false, readingAids: false }
+    let options = {
+      autoPause: false, pauseAt: 'end', pauseOnTap: true, rate: 1, offset: 0, translation: false, readingAids: false,
+      condensed: false, fastForward: false, repeat: 0, show: 'always', blur: false, size: 1, background: 0.74, place: 'bottom', shortcuts: true,
+      hoverPause: false
+    }
+    let hoverPaused = false // the pointer on the line paused the video (it plays again as the pointer leaves)
+    let repeatsLeft = 0 // the current line, played again this many more times
+    let repeatFor = -1
+    let pausedAtStart = -1 // the line auto-pause stopped at as it began
+    let fastForwarding = false
+    let hiddenByKey = false // ↓ hides the subtitles until pressed again
     let translations = {} // cue index -> its translation
     let readings = {} // word -> reading aid parts ({ t, r } furigana, { t, tone })
     let autoPausedAt = -1 // the line auto-pause last stopped at
@@ -193,8 +239,9 @@
     let lastVideoCheck = -Infinity
     let lastState = ''
     let stopped = false
+    // (Kelma's player: another file is another page.)
     const pageKey = () => location.pathname + (location.pathname === '/watch' && /(^|\.)youtube\.com$/.test(location.hostname)
-      ? `?v=${new URLSearchParams(location.search).get('v') || ''}` : location.search)
+      ? `?v=${new URLSearchParams(location.search).get('v') || ''}` : location.search) + (extensionPage ? location.hash : '')
     const originalPage = pageKey()
 
     const send = message => {
@@ -326,6 +373,8 @@
       stopListening()
       cancelAnimationFrame(frame)
       document.removeEventListener('fullscreenchange', onFullscreen)
+      removeEventListener('keydown', onKey, true)
+      if (fastForwarding && video) video.playbackRate = options.rate
       host.remove()
       try { KelmaSceneBuffer?.stop() } catch {}
       try { port.disconnect() } catch {}
@@ -336,18 +385,21 @@
 
     function place() {
       const full = document.fullscreenElement
-      if (!visible || !video || (index < 0 && !shownPartial) || full === video || (full && !full.contains(video))) { box.hidden = true; return }
+      if (!visible || hiddenByKey || !video || (index < 0 && !shownPartial) || full === video || (full && !full.contains(video))) { box.hidden = true; return }
+      // Only while paused, when the learner wants that.
+      if (options.show === 'paused' && !video.paused) { box.hidden = true; return }
       const rect = pictureRect(video)
       box.hidden = rect.width < 80 || rect.height < 60 || rect.bottom <= 0 || rect.top >= innerHeight
       if (box.hidden) return
       const parent = full || document.documentElement
       if (host.parentNode !== parent) parent.append(host)
-      box.style.setProperty('--size', `${Math.round(Math.max(14, Math.min(34, rect.height * 0.045)))}px`)
+      box.style.setProperty('--size', `${Math.round(Math.max(14, Math.min(34, rect.height * 0.045)) * options.size)}px`)
       box.style.maxWidth = `${Math.round(rect.width * 0.94)}px`
       const { width, height } = box.getBoundingClientRect()
       const bottom = Math.min(rect.bottom, video.getBoundingClientRect().bottom - 52)
       const center = rect.left + rect.width * (position?.x ?? 0.5)
-      const top = position ? rect.top + rect.height * position.y : bottom - Math.max(rect.height * 0.08, 16) - height
+      const top = position ? rect.top + rect.height * position.y
+        : options.place === 'top' ? rect.top + Math.max(rect.height * 0.06, 12) : bottom - Math.max(rect.height * 0.08, 16) - height
       box.style.left = `${Math.round(Math.max(rect.left, Math.min(center - width / 2, rect.right - width)))}px`
       box.style.top = `${Math.round(Math.max(rect.top, Math.min(top, rect.bottom - height)))}px`
       placePop(rect)
@@ -533,6 +585,12 @@
     }
 
     function render(i, heard = '') {
+      // A new line: its repeats, and auto-pause as it begins (when it began by playing).
+      if (i >= 0 && i !== repeatFor) { repeatFor = i; repeatsLeft = options.repeat }
+      if (i >= 0 && i !== index && options.autoPause && options.pauseAt !== 'end' && pausedAtStart !== i && video && !video.paused && now() - cues[i].start < 0.3) {
+        pausedAtStart = i
+        video.pause()
+      }
       index = i
       shownPartial = i < 0 ? heard : ''
       lastTapped = null
@@ -584,17 +642,147 @@
       send({ type: 'cue', index })
     }
 
+    const NOTICES = {
+      autoPause: on => (on ? 'Pausing at each line' : 'Auto-pause off'),
+      condensed: on => (on ? 'Skipping the parts without subtitles' : 'Condensed playback off'),
+      fastForward: on => (on ? 'Speeding through the parts without subtitles' : 'Fast-forward off'),
+      repeat: n => (n ? (n === Infinity ? 'Repeating each line until you move on' : `Repeating each line ${n === 1 ? 'once' : `${n} times`}`) : 'Repeat off')
+    }
     function setOptions(next = {}) {
+      const before = options
       const rate = Number(next.rate)
+      const repeat = next.repeat === 'always' ? Infinity : Math.max(0, Math.min(9, Number(next.repeat) || 0))
       options = {
         autoPause: next.autoPause === true,
+        pauseAt: ['start', 'end', 'both'].includes(next.pauseAt) ? next.pauseAt : 'end',
         pauseOnTap: next.pauseOnTap !== false,
         rate: Number.isFinite(rate) && rate >= 0.25 && rate <= 4 ? rate : 1,
         offset: Number.isFinite(Number(next.offset)) ? Math.max(-30, Math.min(30, Number(next.offset))) : 0,
         translation: next.translation === true,
-        readingAids: next.readingAids === true
+        readingAids: next.readingAids === true,
+        condensed: next.condensed === true,
+        fastForward: next.fastForward === true,
+        repeat,
+        show: next.show === 'paused' ? 'paused' : 'always',
+        blur: next.blur === true,
+        size: Math.max(0.6, Math.min(2, Number(next.size) || 1)),
+        background: Math.max(0, Math.min(1, Number.isFinite(Number(next.background)) ? Number(next.background) : 0.74)),
+        place: next.place === 'top' ? 'top' : 'bottom',
+        shortcuts: next.shortcuts !== false,
+        hoverPause: next.hoverPause === true
       }
-      if (video && Math.abs(video.playbackRate - options.rate) > 0.001) video.playbackRate = options.rate
+      if (video && !fastForwarding && Math.abs(video.playbackRate - options.rate) > 0.001) video.playbackRate = options.rate
+      box.style.setProperty('--bg', String(options.background))
+      line.classList.toggle('blur', options.blur)
+      // What a shortcut (or the panel) just changed, said on the video.
+      if (!next.quiet) {
+        for (const key of ['autoPause', 'condensed', 'fastForward', 'repeat']) if (before[key] !== options[key]) notify(NOTICES[key](options[key]))
+        if (before.rate !== options.rate) notify(`${+options.rate.toFixed(2)}×`)
+        if (before.offset !== options.offset) notify(options.offset === 0 ? 'Subtitles in sync' : `Subtitles ${Math.abs(options.offset).toFixed(1)} s ${options.offset > 0 ? 'later' : 'earlier'}`)
+      }
+      repeatsLeft = Math.min(repeatsLeft, options.repeat)
+    }
+
+    // A short notice over the line.
+    const notice = document.createElement('div')
+    notice.className = 'notice gone'
+    notice.setAttribute('role', 'status')
+    root.append(notice)
+    let noticeTimer = 0
+    function notify(text) {
+      notice.textContent = text
+      notice.classList.remove('gone')
+      const rect = video ? pictureRect(video) : { left: 0, width: innerWidth, top: 0 }
+      notice.style.left = `${Math.round(rect.left + rect.width / 2)}px`
+      notice.style.top = `${Math.round(rect.top + 16)}px`
+      notice.style.transform = 'translateX(-50%)'
+      if (host.parentNode !== (document.fullscreenElement || document.documentElement)) (document.fullscreenElement || document.documentElement).append(host)
+      clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => notice.classList.add('gone'), 1500)
+    }
+
+    // ---- Moving through the lines (the subtitles' own times; the video is offset later) ----
+    const seekVideo = time => { if (video && Number.isFinite(time)) { autoPausedAt = -1; video.currentTime = Math.max(0, time + options.offset) } }
+    const now = () => (video ? video.currentTime - options.offset : 0)
+    // The first line starting after a time, else -1.
+    function nextCue(at) {
+      let lo = 0
+      let hi = cues.length
+      while (lo < hi) { const mid = (lo + hi) >>> 1; if (cues[mid].start <= at) lo = mid + 1; else hi = mid }
+      return lo < cues.length ? lo : -1
+    }
+    // The last line starting at or before a time, else -1.
+    const previousCue = at => { const next = nextCue(at); return (next === -1 ? cues.length : next) - 1 }
+    function jumpLine(step) {
+      const at = now()
+      let target
+      if (step < 0) target = index >= 0 && at - cues[index].start > 0.6 ? index : Math.max(0, (index >= 0 ? index : previousCue(at) + 1) - 1)
+      else target = index >= 0 ? index + 1 : nextCue(at)
+      if (!cues[target]) return
+      repeatFor = -1
+      seekVideo(cues[target].start)
+    }
+    function replayLine() {
+      const target = index >= 0 ? index : previousCue(now())
+      if (!cues[target]) return
+      repeatFor = -1
+      seekVideo(cues[target].start)
+      void video?.play()?.catch?.(() => {})
+    }
+    // Timing: the previous (or next) line made to start now.
+    function alignLine(step) {
+      const at = now()
+      const target = step < 0 ? previousCue(at) : nextCue(at)
+      if (!cues[target] || !video) return
+      send({ type: 'shortcut', action: 'offset', value: Math.round((video.currentTime - cues[target].start) * 100) / 100 })
+    }
+
+    // ---- Keyboard shortcuts (as asbplayer's; Ctrl, or Option on a Mac, for timing and speed) ----
+    function onKey(event) {
+      if (!options.shortcuts || stopped || !video || !cues.length) return
+      const target = event.composedPath()[0]
+      if (target?.isContentEditable || /^(input|textarea|select)$/i.test(target?.tagName || '') || event.metaKey) return
+      const mod = event.ctrlKey || event.altKey
+      const key = event.key
+      let handled = true
+      if (!mod && !event.shiftKey) {
+        if (key === 'ArrowLeft') jumpLine(-1)
+        else if (key === 'ArrowRight') jumpLine(1)
+        else if (key === 'ArrowUp') replayLine()
+        else if (key === 'ArrowDown') { hiddenByKey = !hiddenByKey; place(); notify(hiddenByKey ? 'Subtitles hidden (↓ to show)' : 'Subtitles shown') }
+        else if (event.code === 'KeyA') { seekVideo(now() - 3) }
+        else if (event.code === 'KeyD') { seekVideo(now() + 3) }
+        else handled = false
+      } else if (!mod && event.shiftKey) {
+        const action = { KeyP: 'auto-pause', KeyO: 'condensed', KeyF: 'fast-forward', KeyR: 'repeat' }[event.code]
+        if (action) send({ type: 'shortcut', action })
+        else handled = false
+      } else if (mod && event.shiftKey) {
+        // Steps, not values: quick presses add up before the panel answers.
+        if (key === 'ArrowLeft') send({ type: 'shortcut', action: 'offset-by', value: -0.1 })
+        else if (key === 'ArrowRight') send({ type: 'shortcut', action: 'offset-by', value: 0.1 })
+        else if (key === 'ArrowDown') send({ type: 'shortcut', action: 'offset', value: 0 })
+        else if (event.code === 'BracketRight') send({ type: 'shortcut', action: 'rate-by', value: 0.1 })
+        else if (event.code === 'BracketLeft') send({ type: 'shortcut', action: 'rate-by', value: -0.1 })
+        else if (event.code === 'KeyX') mineLine()
+        else handled = false
+      } else if (mod) {
+        if (key === 'ArrowLeft') alignLine(-1)
+        else if (key === 'ArrowRight') alignLine(1)
+        else handled = false
+      } else handled = false
+      if (!handled) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+    addEventListener('keydown', onKey, true)
+
+    // A card from the line on screen (or the last one).
+    function mineLine() {
+      const target = index >= 0 ? index : previousCue(now())
+      if (!cues[target]) return
+      send({ type: 'mine', index: target })
+      notify('Making a card from this line')
     }
 
     function report() {
@@ -627,13 +815,31 @@
         report()
       }
       const at = video ? video.currentTime - options.offset : 0
-      // Auto-pause: the video stops as the line ends (once; replaying it stops again).
-      if (options.autoPause && video && !video.paused && cues[index] && autoPausedAt !== index && at >= cues[index].end - 0.08) {
-        autoPausedAt = index
-        video.pause()
+      const cue = cues[index]
+      if (video && !video.paused && cue && at >= cue.end - 0.08) {
+        // Repeat: the line again, as many times as asked; then auto-pause, if on.
+        if (repeatFor === index && repeatsLeft > 0 && at >= cue.end - 0.06) {
+          repeatsLeft--
+          seekVideo(cue.start)
+        } else if (options.autoPause && options.pauseAt !== 'start' && autoPausedAt !== index) {
+          // Auto-pause: the video stops as the line ends (once; replaying it stops again).
+          autoPausedAt = index
+          video.pause()
+        }
       }
       if (autoPausedAt >= 0 && cues[autoPausedAt] && at < cues[autoPausedAt].end - 0.3) autoPausedAt = -1
       const current = video ? cueAt(cues, prefixEnd, at) : -1
+      // Between lines: condensed playback skips to the next one, fast-forward speeds through.
+      if (video && !video.paused && current === -1 && !partial) {
+        const next = nextCue(at)
+        const gap = next >= 0 ? cues[next].start - at : Infinity
+        if (options.condensed && next >= 0 && gap >= 1.2) seekVideo(cues[next].start - 0.12)
+        else if (options.fastForward && gap >= 0.4 && !fastForwarding) { fastForwarding = true; video.playbackRate = 2.5 }
+        else if (fastForwarding && gap < 0.4) { fastForwarding = false; video.playbackRate = options.rate }
+      } else if (fastForwarding && video) {
+        fastForwarding = false
+        video.playbackRate = options.rate
+      }
       // Live subtitles: between finished lines, the one still being heard.
       const heard = current === -1 && partial && at >= partial.start - 0.3 ? partial.text : ''
       if ((current !== index && !(video?.paused && autoPausedAt === index && current === -1)) || heard !== shownPartial) render(current, heard)
@@ -665,6 +871,17 @@
       send({ type: 'select', index, text: cues[index].text.slice(Number(start.dataset.start), Number(end.dataset.end)) })
     }
 
+    // Pause while pointing at the line, play on as the pointer leaves (unless a word was looked up).
+    box.addEventListener('pointerenter', event => {
+      if (!options.hoverPause || event.pointerType === 'touch' || !video || video.paused) return
+      hoverPaused = true
+      video.pause()
+    })
+    box.addEventListener('pointerleave', () => {
+      if (!hoverPaused) return
+      hoverPaused = false
+      if (video?.paused && !popOpen && !line.querySelector('.w.on')) void video.play()?.catch?.(() => {})
+    })
     line.addEventListener('pointerdown', event => {
       const word = event.target.closest('.w')
       if (!word || event.button !== 0) return
@@ -741,6 +958,7 @@
       seek(cues[target].start)
       send({ type: 'select', index: target, text: cues[target].text })
     }
+    mine.addEventListener('click', () => mineLine())
     prev.addEventListener('click', () => navigate(-1))
     next.addEventListener('click', () => navigate(1))
     for (const event of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'click', 'dblclick']) {
@@ -774,7 +992,7 @@
         roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
         translations = { ...message.translations }
         readings = { ...message.readings }
-        setOptions(message.options)
+        setOptions({ ...message.options, quiet: true })
         let end = -Infinity
         prefixEnd = cues.map(cue => (end = Math.max(end, cue.end)))
         render(-1)

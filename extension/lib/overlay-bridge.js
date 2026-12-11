@@ -53,6 +53,9 @@ function probeVideo() {
 
 // The frame that shows the page's main video (0: the page itself), or the
 // sites of players in frames Kelma can't see into yet.
+/** Kelma's own player (player.html): a video file from the learner's computer. */
+export const isPlayerPage = url => String(url || '').startsWith(api.runtime.getURL('player.html'))
+
 export async function videoFrame(tabId) {
   const results = await api.scripting.executeScript({ target: { tabId, allFrames: true }, func: probeVideo }).catch(() => [])
   const withVideo = results.filter(result => result?.result?.video)
@@ -102,25 +105,31 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     const attempt = generation
     if (!tab) [tab] = await api.tabs.query({ active: true, currentWindow: true })
     if (!tab?.id) throw new Error('Open Kelma on the tab with your video.')
-    const origin = originOf(tab.url)
-    if (!origin) throw new Error('Subtitles can be shown on regular web pages only.')
-    const positionKey = `lle.subtitlePosition:${new URL(origin).hostname}`
+    // Kelma's player has the line's scripts already, and is reached by name.
+    const player = isPlayerPage(tab.url)
+    const origin = player ? '' : originOf(tab.url)
+    if (!origin && !player) throw new Error('Subtitles can be shown on regular web pages only.')
+    const positionKey = `lle.subtitlePosition:${player ? 'player' : new URL(origin).hostname}`
     const position = (await storeGet(positionKey))[positionKey] || null
-    // The page itself must be open to Kelma; then the frame with its video.
-    try {
-      await api.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true })
-    } catch {
-      throw new SiteAccessError(origin)
-    }
-    const found = await videoFrame(tab.id)
-    if (found.blocked?.length) throw new SiteAccessError(found.blocked)
-    try {
-      await inject(tab, found.frameId)
-    } catch {
-      throw new SiteAccessError(origin)
+    let frameId = 0
+    if (!player) {
+      // The page itself must be open to Kelma; then the frame with its video.
+      try {
+        await api.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true })
+      } catch {
+        throw new SiteAccessError(origin)
+      }
+      const found = await videoFrame(tab.id)
+      if (found.blocked?.length) throw new SiteAccessError(found.blocked)
+      try {
+        await inject(tab, found.frameId)
+      } catch {
+        throw new SiteAccessError(origin)
+      }
+      frameId = found.frameId
     }
     if (attempt !== generation) return false
-    const current = api.tabs.connect(tab.id, { name: PORT, frameId: found.frameId })
+    const current = player ? api.runtime.connect({ name: `${PORT}@${tab.id}` }) : api.tabs.connect(tab.id, { name: PORT, frameId })
     port = current
     tabId = tab.id
     current.onMessage.addListener(message => {
@@ -160,8 +169,15 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     })
   }
 
+  // The page's video frame gets the line's script early: a subtitle file
+  // dropped on the video reaches the panel before any subtitles are shown.
+  async function prepare(tab, frameId = 0) {
+    await inject(tab, frameId).catch(() => {})
+  }
+
   return {
     show,
+    prepare,
     hide,
     scene,
     // The words' learning states, and the words that would be a new lemma.

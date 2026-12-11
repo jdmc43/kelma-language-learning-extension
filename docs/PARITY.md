@@ -60,3 +60,33 @@ noted).
 | The assistant's downloads (images, audio, video, HLS) from sites the learner approves | Done |
 | "Use this scene" on Immersion's YouTube player | Done |
 | Kelma pages shown in the extension get the learner's session (the account signed in here) | Done |
+
+## asbplayer
+
+[asbplayer](https://github.com/killergerbah/asbplayer) is the open-source
+mining tool most learners know. What it does, and where Kelma stands.
+
+| asbplayer | Kelma |
+| --- | --- |
+| Subtitles over any page's video; Netflix and YouTube found by themselves | Done: also Prime Video, Disney+, embedded players, the Kelma library, YouTube captions in any language |
+| Load a subtitle file (SRT, VTT, ASS, …), drag and drop onto the video | Done: SRT, VTT, ASS/SSA, TTML/DFXP, SBV; drop on the video or in Subtitles |
+| Local video files in its own player | Done: Kelma's player (`player.html`), plays from memory, scenes and cards as on the web |
+| Subtitle list beside the video, click to seek | Done: Transcript (with romanization, translation, make a card from a line, copy) |
+| Copy / export the subtitles | Done: Copy all, Download .srt |
+| Keyboard: previous / next / repeat line, hide subtitles, seek, timing nudges, align the next line to now, speed | Done (shortcut list in More) |
+| Auto-pause at the start, end or both of each line | Done |
+| Repeat each line N times (or until moving on) | Done |
+| Condensed playback (skip the parts without subtitles) | Done |
+| Fast-forward through the parts without subtitles | Done |
+| Pause while the pointer is on the subtitles, resume as it leaves | Done |
+| Subtitle look: size, background, top or bottom, only when paused, blurred until hovered | Done |
+| Hide notes for the hard of hearing (asbplayer: a text filter) | Done: [notes], (notes), ♪ |
+| Mine the current line (one shortcut), with its audio and a screenshot | Done: Ctrl Shift X or ＋ on the line; Kelma writes the card, the scene is the line's own audio and picture |
+| Anki through AnkiConnect, field mapping | Different: cards go to KelmaSync (and to Anki through the Kelma Anki add-on) — no Anki running needed |
+| Word colours by status, synced from Anki; known-word statistics for a video | Done: states from KelmaSync, comprehension per video with the change since the first time |
+| Yomitan pop-up dictionaries | Different: Kelma's inspector (meaning, suggestions, pronunciation, grammar, dialect) |
+| Reading and pitch annotations | Furigana and tone colours (Kelma account) |
+| Online subtitle search (Jimaku, anime) | Not planned: Kelma makes subtitles from the speech or the picture instead |
+| Audio track selection on Netflix | Not planned |
+| Recipes (importable presets), WebSocket server, Android app | Not planned |
+| Beyond asbplayer: live subtitles on the learner's computer, romanization, translation line, phrases, grammar and dialects, PDFs and any page, progress and streaks, review breaks, the assistant | Kelma only |

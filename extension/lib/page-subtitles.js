@@ -13,6 +13,16 @@ export function pageSource(url) {
   } catch { return null }
 }
 
+// A video file in Kelma's player (player.html#name=…&size=…): kept on this
+// computer only, by its name and size. `empty` until a file is opened.
+export function playerSource(url) {
+  let params
+  try { params = new URLSearchParams(new URL(url).hash.slice(1)) } catch { return null }
+  const name = params.get('name') || ''
+  const size = params.get('size') || ''
+  return name ? { sourceKey: `local:${name}:${size}`, value: name, youtubeId: '', page: '', local: true, name } : { sourceKey: 'local:', value: '', youtubeId: '', page: '', local: true, empty: true }
+}
+
 // A PDF's address (the browser's own viewer can't be read: Kelma's view can).
 export function pdfAddress(url) {
   try {
