@@ -19,6 +19,29 @@ function applyState(list, key, state) {
   if (parts.length > 1) parts.forEach(part => list.set(part, { learnStatus: state, lastUpdated: now, cardId: 'manual', formOf: key }))
 }
 
+/**
+ * A card was added: its word and the forms that came with it take its state at once
+ * (kelma.tech's applyAddedWords), each pointing to the word (its lemma for the dots).
+ * words: [{ form, description?, translation? }]; rootText: the card's word.
+ */
+export function applyAddedWords(list, words, { status = 'new', rootText = '', cardId = '' } = {}) {
+  const now = new Date().toISOString()
+  const root = wordKey(rootText)
+  const id = String(cardId || 'upload')
+  const changed = []
+  for (const word of [...(words || []), ...(root ? [{ form: rootText }] : [])]) {
+    const key = wordKey(word?.form)
+    if (!key) continue
+    list.set(key, {
+      learnStatus: status, lastUpdated: now, cardId: id, formOf: root || key,
+      ...(word?.description ? { description: word.description } : {}),
+      ...(word?.translation && !list.entry(key)?.meaning ? { meaning: word.translation } : {})
+    })
+    changed.push(key)
+  }
+  return changed
+}
+
 export function kelmaWords(api, { from, to, videoSettings, extra = () => ({}) }) {
   let list = createWordList({}, from)
   return {
@@ -51,6 +74,8 @@ export function kelmaWords(api, { from, to, videoSettings, extra = () => ({}) })
       list.set(head, { meaning, lastUpdated: new Date().toISOString() })
       await api.saveMeaning(head, meaning, { from, status: list.entry(head)?.learnStatus })
     },
+    // (Kelma links them on its side: here they show at once.)
+    applyAdded(words, options) { return applyAddedWords(list, words, options) },
     // (extra: the video's dialect and the deck, when there are.)
     suggestions: text => api.translations(text, { from, to, ...extra() })
   }
@@ -77,6 +102,12 @@ export function localWords(owner, { from, suggest = null }) {
       if (!head) return
       list.set(head, { meaning, lastUpdated: new Date().toISOString() })
       await save()
+    },
+    // A card added: its word is new (kept, as the learner's own word list).
+    async applyAdded(words, options) {
+      const changed = applyAddedWords(list, words, options)
+      if (changed.length) await save()
+      return changed
     },
     suggestions: (text, context) => (suggest ? suggest(text, context) : Promise.resolve([]))
   }
@@ -115,6 +146,13 @@ export function connectWords(owner, { from, suggest = null, cardStates = async (
     async setMeaning(text, meaning) {
       await local.setMeaning(text, meaning)
       merge()
+    },
+    // A card added: new at once, as its card is (its card's state follows when the cards are read again).
+    applyAdded(words, { status = 'new', rootText = '' } = {}) {
+      const keys = [...(words || []).map(word => wordKey(word?.form)), wordKey(rootText)].filter(Boolean)
+      for (const key of keys) if (!cards[key]) cards[key] = status
+      merge()
+      return keys
     },
     suggestions: (text, context) => local.suggestions(text, context)
   }

@@ -1211,3 +1211,6 @@ kbd {
 #signin-back { justify-self: center; margin-top: 4px; }
 #signin-back[hidden] { display: none; }
 .option:has(input:disabled) { cursor: default; opacity: .6; }
+.icon-button.small-speaker { width: 26px; height: 26px; align-self: center; color: var(--accent); }
+.icon-button.small-speaker .ico { width: 15px; height: 15px; }
+.icon-button.small-speaker[hidden] { display: none; }

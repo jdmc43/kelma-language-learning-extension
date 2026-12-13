@@ -33,6 +33,10 @@ export function connectConfig(raw) {
 }
 // Kelma's note type is KelmaSync's (Anki_Upload_API_Basic); made as "Kelma Basic" when it isn't there yet.
 const KELMA_BASIC = 'Kelma Basic'
+// Word colours from Kelma's own cards: the word on each (the first line of its Back; reverse cards left out).
+const KELMA_WORDS = '__kelma__'
+const NO_WORDS = '-'
+const kelmaWordsQuery = decks => [`(note:"${KELMA_CARD_TYPE}" OR note:"${KELMA_BASIC}")`, '-tag:reverse', decks.length ? `(${decks.map(deck => `deck:"${deck.replace(/(["\\])/g, '\\$1')}"`).join(' OR ')})` : ''].filter(Boolean).join(' ')
 
 /** Kelma may call this address: asked from the learner's click. */
 export async function askConnectAccess(url) {
@@ -117,17 +121,21 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
   }
 
   // ---- The word states of the learner's cards ----
-  const wordsId = () => `${config.url}|${config.wordField}|${config.wordDeck}`
+  // The field the word is in: chosen, else (Kelma's cards) the word on Kelma's cards; none when chosen so.
+  const wordField = () => (config.wordField === NO_WORDS ? '' : config.wordField || (config.format === 'kelma' ? KELMA_WORDS : ''))
+  const wordsId = () => `${config.url}|${wordField()}|${config.wordDeck}`
   async function rebuildWords() {
-    if (!config.wordField) return null
+    if (!wordField()) return null
     if (building) return building
     building = (async () => {
       $('connect-words-status').textContent = 'Reading your cards…'
       try {
         const connect = client()
-        const ids = await connect.findCards(wordQuery([config.wordField], config.wordDeck ? [config.wordDeck] : []))
+        const decks = config.wordDeck ? [config.wordDeck] : []
+        const kelmaCards = wordField() === KELMA_WORDS
+        const ids = await connect.findCards(kelmaCards ? kelmaWordsQuery(decks) : wordQuery([wordField()], decks))
         const cards = await connect.cardsInfo(ids)
-        const states = wordStates(cards, { fields: [config.wordField] })
+        const states = wordStates(cards, { fields: [kelmaCards ? 'Back' : wordField()] })
         wordCache = { id: wordsId(), builtAt: Date.now(), states, cards: ids.length }
         await storeSet({ [WORDS_KEY]: wordCache })
         onWords()
@@ -141,14 +149,14 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
   }
   /** { key: state } from the cards, read again when old (or never read). */
   async function cardWordStates({ fresh = false } = {}) {
-    if (!active() || !config.wordField) return {}
+    if (!active() || !wordField()) return {}
     const stale = !wordCache || wordCache.id !== wordsId() || Date.now() - wordCache.builtAt > WORDS_FRESH_MS
     if (fresh || stale) await rebuildWords().catch(err => { $('connect-words-status').textContent = err.message })
     return wordCache?.id === wordsId() ? wordCache.states : {}
   }
   function renderWordsStatus() {
     const box = $('connect-words-status')
-    if (!config.wordField) { box.textContent = 'Choose the field that holds the word.'; return }
+    if (!wordField()) { box.textContent = 'Choose the field that holds the word.'; return }
     if (wordCache?.id !== wordsId()) { box.textContent = 'Not read yet.'; return }
     const count = Object.keys(wordCache.states).length
     box.textContent = `${count.toLocaleString()} word${count === 1 ? '' : 's'} from ${wordCache.cards.toLocaleString()} card${wordCache.cards === 1 ? '' : 's'} · ${new Date(wordCache.builtAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
@@ -197,9 +205,14 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     $('connect-no-duplicates').checked = config.noDuplicates
     $('connect-extras-summary').textContent = [config.tags || 'No tags', config.noDuplicates ? 'no duplicates' : 'duplicates allowed'].join(' · ')
     $('connect-colours').hidden = reachable !== true
-    $('connect-colours-summary').textContent = config.wordField ? `From ${config.wordField}` : 'Off'
-    const wordFields = [...new Set([...fieldNames, ...allFields, ...(config.wordField ? [config.wordField] : [])])]
-    $('connect-word-field').replaceChildren(new Option('None (only your own marks)', ''), ...wordFields.map(field => new Option(field, field, false, field === config.wordField)))
+    const field = wordField()
+    $('connect-colours-summary').textContent = field === KELMA_WORDS ? 'From Kelma’s cards' : field ? `From ${field}` : 'Off'
+    const wordFields = [...new Set([...fieldNames, ...allFields, ...(field && field !== KELMA_WORDS ? [field] : [])])]
+    $('connect-word-field').replaceChildren(
+      new Option('The word on Kelma’s cards', KELMA_WORDS, false, field === KELMA_WORDS),
+      new Option('None (only your own marks)', NO_WORDS, false, !field),
+      ...wordFields.map(name => new Option(name, name, false, name === field))
+    )
     $('connect-word-deck').replaceChildren(new Option('All decks', ''), ...decks.map(deck => new Option(deck, deck, false, deck === config.wordDeck)))
     renderWordsStatus()
   }

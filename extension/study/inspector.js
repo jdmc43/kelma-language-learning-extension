@@ -7,7 +7,7 @@ const RIGHT_TO_LEFT = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'dv', 'ckb', 
 
 // The word inspector: a word or phrase from the video or the transcript, its
 // meaning and learning state, and Make card.
-export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {}, lookup, localVoice, localDialectWord = null }) {
+export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {}, lookup, localVoice, localDialectWord = null, voice = null }) {
   let current = null // { text, context, cueIndex }
   let extras = { dialectWord: '', grammar: '' } // the word's dialect (or standard) form and grammar, for its card
   let sequence = 0
@@ -204,6 +204,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
         : await localDialectWord({ text, from, dialect: name, toStandard: mode })
       if (ticket !== sequence || !value) return
       extras.dialectWord = value
+      $('dialect-speak').hidden = mode || (!api && !voice?.available())
       $('dialect-label').textContent = mode ? `Standard ${from}` : name
       $('dialect-word').textContent = value
       row.classList.toggle('differs', wordKey(value) !== wordKey(text))
@@ -258,26 +259,37 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     }
   }
 
+  // The word as Kelma says it: in the video's dialect when its subtitles are written
+  // in it, with the word's pronunciation guide (written first: it shapes the voice).
   async function speak() {
-    const api = kelma()
     if (!current) return
-    // Without Kelma: the browser's own voice for the language.
-    if (!api) {
-      try { localVoice.speak(current.text) } catch (err) { error(err.message) }
-      return
-    }
-    const button = $('inspector-speak')
+    const { name, mode } = dialect()
+    const spoken = mode ? name : ''
+    await say($('inspector-speak'), current.text, spoken, guide => { extras.pronunciationGuide = guide })
+  }
+  // The word's dialect form (outside dialect mode), in that dialect.
+  async function speakDialectWord() {
+    if (!current || !extras.dialectWord) return
+    await say($('dialect-speak'), extras.dialectWord, dialect().name)
+  }
+  async function say(button, text, spokenDialect, onGuide = () => {}) {
     if (button.getAttribute('aria-busy') === 'true') return
     button.setAttribute('aria-busy', 'true')
+    const ticket = sequence
     try {
-      const { from, deck } = study()
-      const blob = await api.pronunciation({ text: current.text, from, deck, context: current.context })
+      const guide = spokenDialect && voice ? await voice.guide({ text, context: current.context, dialect: spokenDialect }).catch(() => '') : ''
+      if (ticket !== sequence) return
+      onGuide(guide)
+      const blob = voice ? await voice.audio({ text, context: current.context, dialect: spokenDialect, guide }) : null
+      if (ticket !== sequence) return
+      // Neither Kelma's voice nor the learner's speech model: the browser's own voice.
+      if (!blob) { localVoice.speak(text); return }
       audio?.pause()
       if (audio?.src) URL.revokeObjectURL(audio.src)
       audio = new Audio(URL.createObjectURL(blob))
       await audio.play()
-    } catch {
-      error('Pronunciation isn’t available right now.')
+    } catch (err) {
+      error(err?.message && !/fetch|network/i.test(err.message) ? err.message : 'Pronunciation isn’t available right now.')
     } finally {
       button.removeAttribute('aria-busy')
     }
@@ -296,7 +308,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     $('inspector-meaning-status').textContent = ''
     $('inspector-status').textContent = ''
     $('scene-option').hidden = !sceneAvailable(cueIndex)
-    $('inspector-speak').hidden = !kelma() && !localVoice.canSpeak()
+    $('inspector-speak').hidden = !kelma() && !voice?.available() && !localVoice.canSpeak()
     $('ask-assistant').hidden = !kelma()
     $('make-card').disabled = false
     renderStates()
@@ -304,7 +316,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
 
     renderRoman()
     if (!romanOf(word)) wantRoman(word)
-    extras = { dialectWord: '', grammar: '' }
+    extras = { dialectWord: '', grammar: '', pronunciationGuide: '' }
     $('grammar-text').textContent = ''
     $('grammar').hidden = !kelma()
     $('grammar').open = Boolean(kelma()) && study().videoSettings?.grammarTips === true
@@ -314,6 +326,8 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     const api = kelma()
     const { from, to, videoSettings } = study()
     if (api && videoSettings?.autoPlayPronunciation !== false) void speak()
+    // (Dialect mode: the guide is written now, for the voice and the card, as kelma.tech does.)
+    else if (voice && dialect().mode && dialect().name) void voice.guide({ text: word, context: current.context, dialect: dialect().name }).then(guide => { if (ticket === sequence) extras.pronunciationGuide = guide }, () => {})
 
     if (!from || !to) {
       renderSuggestions([], 'Choose your languages at the top to see meanings.')
@@ -340,6 +354,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
   $('inspector-meaning').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void saveMeaning() } })
   $('inspector-meaning').addEventListener('change', () => void saveMeaning())
   $('inspector-speak').addEventListener('click', () => void speak())
+  $('dialect-speak').addEventListener('click', () => void speakDialectWord())
   async function setState(next) {
     if (!current || next === words().list.stateOf(current.text)) return
     error('')
