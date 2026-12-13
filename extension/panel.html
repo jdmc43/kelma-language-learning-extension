@@ -259,36 +259,17 @@
     </section>
 
     <section id="panel-cards" class="tab-panel" role="tabpanel" aria-labelledby="tab-cards" hidden>
-      <form id="card-prompt" class="card-prompt" hidden>
-        <input id="card-prompt-text" type="text" maxlength="200" dir="auto" placeholder="Type a word or phrase" aria-label="A word or phrase for a new card" autocomplete="off" spellcheck="false">
-        <button type="submit" class="button primary small">Make card</button>
-      </form>
-      <p id="card-prompt-error" class="message error" role="alert" hidden></p>
-      <div id="card-queue" class="segmented queue" role="radiogroup" aria-label="Cards" hidden>
-        <label><input type="radio" name="card-queue" value="ready" checked><span>Ready <span id="ready-count" class="count-inline"></span></span></label>
-        <label><input type="radio" name="card-queue" value="making"><span>Being made</span></label>
-        <label><input type="radio" name="card-queue" value="added"><span>Added</span></label>
-      </div>
-      <div id="generated-cards" class="cards"></div>
-      <ul id="card-rows" class="card-rows" hidden></ul>
-      <div id="cards-empty" class="empty">
-        <span class="empty-icon"><svg class="ico"><use href="#i-cards"/></svg></span>
-        <p class="empty-title">No cards to review</p>
-        <p id="cards-empty-text">Make a card from the Word tab. Check it here, then add it to your deck.</p>
-      </div>
+      <!-- Kelma accounts: kelma.tech's own Card Maker (its queues, flip, redo, reject, accept). -->
+      <iframe id="card-maker-frame" class="card-maker-frame" title="Kelma's Card Maker" hidden></iframe>
+      <!-- Until kelma.tech has it, and for every other account: the same Card Maker, here. -->
+      <div id="card-maker-kelma" class="card-maker" hidden></div>
+      <div id="card-maker-local" class="card-maker" hidden></div>
       <div id="pending-card" class="message warning" hidden>
         <p><strong>A card is waiting to sync.</strong> <span id="pending-summary"></span></p>
         <div class="actions">
           <button id="retry-card" type="button" class="button small secondary">Try again</button>
           <button id="discard-card" type="button" class="button small quiet danger">Discard</button>
         </div>
-      </div>
-      <div id="review-cards" class="cards" aria-label="Cards to review"></div>
-      <ul id="recent-cards" class="recent-cards" aria-label="Cards added" hidden></ul>
-      <div id="connect-empty" class="empty" hidden>
-        <span class="empty-icon"><svg class="ico"><use href="#i-cards"/></svg></span>
-        <p class="empty-title">Cards go to Kelma Review or Anki</p>
-        <p id="connect-empty-text">Tap a word and Make card, or press Ctrl Shift X on a line. You check the card here, then add it.</p>
       </div>
       <details id="write-card" class="writer">
         <summary><svg class="ico"><use href="#i-pencil"/></svg>Write a card yourself</summary>
@@ -845,21 +826,6 @@
 
   <p id="study-status" class="toast" role="status" aria-live="polite"></p>
 
-  <template id="card-template">
-    <article class="made-card">
-      <img class="made-card-picture" alt="" hidden>
-      <div class="made-card-body">
-        <input class="card-learning" type="text" maxlength="200" dir="auto" aria-label="Word">
-        <input class="card-base" type="text" maxlength="200" dir="auto" aria-label="Meaning">
-        <ul class="card-sentences"></ul>
-        <p class="card-note fine" hidden></p>
-        <div class="actions end">
-          <button type="button" class="button small quiet danger card-discard">Discard</button>
-          <button type="button" class="button small primary card-add">Add to deck</button>
-        </div>
-      </div>
-    </article>
-  </template>
 
   <script type="module" src="panel.js"></script>
 </body>

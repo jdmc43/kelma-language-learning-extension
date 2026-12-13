@@ -27,14 +27,17 @@ update to it). What the Media Helper did, and where this stands, is in
   plugin, or to Anki through AnkiConnect, with your own note type, as asbplayer
   sends them. Word colours come from your cards.
 
-Without a Kelma account, **Make card fills a card in and it waits in Cards** to
-review — the scene's picture, the word and its meaning, the line with its own
-audio and translation, reading, notes, source — every part editable; then **Add
-to deck** (or Discard), as the Media Helper's Card Maker did. The meaning comes
-from your OpenRouter key, Yomitan or Wiktionary (open and free, used when there's
-nothing else); the translation from a track in your language (YouTube's, say) or
-your key. To write the meaning yourself, as in asbplayer, choose **I fill it in
-myself** in Settings → Cards.
+**Cards are reviewed in kelma.tech's Card Maker**, as in the Media Helper: a
+card with its front (the base meaning, its sentences, the picture) and back (the
+word, its sentences with their audio, the scene, forms, the reading, grammar),
+the counter, Flip, Redo, Reject and Accept, the queues, and a word typed in.
+With a Kelma account it is kelma.tech's own Card Maker in the Cards tab (Kelma
+writes the card; another picture, the word's audio); without one the same Card
+Maker is filled in from your sources — the meaning (your OpenRouter key, Yomitan
+or Wiktionary), the line's translation (a track in your language, or your key),
+the reading, the picture and the line's own audio — and Accept adds it to Kelma
+Review or Anki, or your sync server. To write the meaning yourself, as in
+asbplayer, choose **I fill it in myself** in Settings → Cards.
 
 The extension stores your sync token on this device only.
 

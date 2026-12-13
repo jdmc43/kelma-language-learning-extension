@@ -16,7 +16,7 @@ noted).
 | Upload .srt/.vtt; Kelma makes them from the speech or the picture (YouTube) | Done |
 | Subtitles made or uploaded are saved with the video in the Kelma library | Done |
 | Transcript with the current line, tap a time or a word | Done |
-| Make card with the scene (picture and the line's own audio, never replayed) | Done |
+| Make card with the scene; cards reviewed in kelma.tech's Card Maker (flip card, Flip / Redo / Reject / Accept, queues, another picture, the word's audio) | Done: kelma.tech's own Card Maker in the Cards tab (/card-maker?embed=1, jdmc43/anki_ai_frontend), the panel's identical one until it's there and for accounts without Kelma |
 | Card Maker: Make card from a word or a typed one; the queues Ready (cards waiting from anywhere), Being made, Added; other servers: card editor | Done |
 | Deck and languages per deck (kelma.tech settings), new decks | Done |
 | The learning language filled in from the video | Done |
