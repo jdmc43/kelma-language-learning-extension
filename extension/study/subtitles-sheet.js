@@ -35,7 +35,7 @@ const sheet = () => $('subtitles-dialog')
 // The Subtitles sheet: the video's own subtitles, subtitles Kelma makes, or a
 // file. With a Kelma account, what's made or uploaded is saved with the video
 // in the learner's library.
-export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack, run, status }) {
+export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack, run, status, allowAccess = () => {}, lookAgain = async () => {} }) {
   let job = null // the subtitles Kelma is making: an AbortController
 
   const progress = (message, percent) => {
@@ -69,12 +69,23 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
   }
 
   // The subtitles this video has: YouTube's captions, the page's own tracks.
+  // Always said: what was found, or why nothing was (and what to do).
+  const note = text => { $('subtitle-found-note').textContent = text; $('subtitle-found-note').hidden = !text }
   async function listFound(tab) {
     const list = $('subtitle-found-list')
     list.replaceChildren()
-    $('subtitle-found').hidden = true
-    const { kelma, page, study, embedded = [] } = state()
-    if (!tab || !page) return
+    const { kelma, page, study, embedded = [], access } = state()
+    $('subtitle-access').hidden = !access
+    $('subtitle-look-again').hidden = Boolean(access) || !page
+    if (access) {
+      $('subtitle-access').textContent = access.label
+      note(access.all
+        ? 'Kelma can’t see this tab yet. Allow it, and it finds the subtitles the page’s player loads.'
+        : 'Kelma needs access to this site to find its subtitles and show them on the video.')
+      return
+    }
+    if (!tab || !page) { note('Open a page with a video to find its subtitles.'); return }
+    note('Looking…')
     // Kelma's player: the subtitle tracks inside the file.
     if (page.local) {
       list.append(...embedded.slice(0, 12).map(item => option({
@@ -87,7 +98,7 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
           await setTrack({ cues, title: `${item.name} · in the file`, lang: languageCode(item.lang) }, tab)
         }
       })))
-      $('subtitle-found').hidden = !embedded.length
+      note(embedded.length ? '' : 'No subtitle tracks inside this file. Upload its subtitle file below.')
       return
     }
     const choices = []
@@ -130,8 +141,16 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
       })
     }
     list.append(...choices.slice(0, 12).map(option))
-    $('subtitle-found').hidden = !choices.length
+    note(choices.length ? ''
+      : page.youtubeId ? 'YouTube lists no captions for this video yet. Let it play a moment, then Look again.'
+        : 'None found yet. Start the video (many players load their subtitles when it plays), then Look again.')
   }
+  $('subtitle-access').addEventListener('click', () => allowAccess())
+  $('subtitle-look-again').addEventListener('click', () => void run(async () => {
+    note('Looking…')
+    await lookAgain()
+    await listFound(state().tab)
+  }, { inDialog: true }))
 
   // ---- Save to the Kelma library: the page's media (Kelma accounts) ----
   const KELMA = 'https://kelma.tech'

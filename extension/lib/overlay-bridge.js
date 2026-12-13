@@ -31,6 +31,10 @@ export function sitePattern(origin) {
 /** Whether Kelma may access a site. */
 export const hasSiteAccess = origin => api.permissions.contains({ origins: [sitePattern(origin)] }).catch(() => false)
 
+/** Every site (as asbplayer asks): for tabs whose address Kelma can't even see yet. */
+export const ALL_SITES = Object.freeze(['http://*/*', 'https://*/*'])
+export const requestAllSites = () => api.permissions.request({ origins: [...ALL_SITES] }).catch(() => false)
+
 /** Ask for access to sites (from a click, as browsers require). */
 export function requestSiteAccess(origins) {
   return api.permissions.request({ origins: [].concat(origins).map(sitePattern).filter(Boolean) }).catch(() => false)
