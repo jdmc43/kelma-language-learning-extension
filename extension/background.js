@@ -72,6 +72,7 @@ const STREAMING_SITES = [
   ...['com', 'co.uk', 'de', 'fr', 'es', 'it', 'ca', 'co.jp', 'com.au', 'com.mx', 'com.br', 'in', 'nl'].map(tld => `https://www.amazon.${tld}/*`)
 ]
 const STREAMING_SCRIPT = 'lle-streaming-tracks'
+const MEDIA_TAP_SCRIPT = 'lle-media-tap'
 const KELMA_HOSTS = /^https:\/\/(?:[\w-]+\.)?(?:kelma\.tech|openrouter\.ai)\//
 async function syncStreamingTracks() {
   if (!api.scripting?.registerContentScripts) return
@@ -83,10 +84,16 @@ async function syncStreamingTracks() {
     if (!/^https?:\/\//.test(origin) || KELMA_HOSTS.test(origin) || allowed.includes(origin)) continue
     allowed.push(origin)
   }
-  await api.scripting.unregisterContentScripts({ ids: [STREAMING_SCRIPT] }).catch(() => {})
+  await api.scripting.unregisterContentScripts({ ids: [STREAMING_SCRIPT, MEDIA_TAP_SCRIPT] }).catch(() => {})
   if (allowed.length) {
     await api.scripting.registerContentScripts([{
       id: STREAMING_SCRIPT, matches: allowed, js: ['streaming-tracks.js'], runAt: 'document_start', world: 'MAIN', allFrames: false, persistAcrossSessions: true
+    }]).catch(() => {})
+    // The media tap from the page's start (players and embedded players): it keeps
+    // what the player downloads, its first piece included, so a line's own sound can
+    // be cut out of it (it keeps nothing on the protected services).
+    await api.scripting.registerContentScripts([{
+      id: MEDIA_TAP_SCRIPT, matches: allowed, js: ['media-tap.js'], runAt: 'document_start', world: 'MAIN', allFrames: true, persistAcrossSessions: true
     }]).catch(() => {})
   }
 }

@@ -73,6 +73,7 @@ mining tool most learners know. What it does, and where Kelma stands.
 | Load a subtitle file (SRT, VTT, ASS, …), drag and drop onto the video | Done: SRT, VTT, ASS/SSA, TTML/DFXP, SBV; drop on the video or in Subtitles |
 | Local video files in its own player, subtitles inside MKVs | Done: Kelma's player (`player.html`) reads MKV/WebM text tracks (SRT, ASS, WebVTT), plays from memory, scenes and cards as on the web |
 | Audio track selection | Done: Netflix's and YouTube's (original or dubbed) audio, and videos that list tracks, from More. Local files: where the browser lists their tracks (asbplayer converts with ffmpeg) |
+| A line's audio on cards, played or not | Done: cut out of what the player downloaded (Chrome and Firefox, MP4/AAC and WebM/Opus, checked to within 25 ms); plain video files: a silent copy records it (Firefox too); without Kelma's server |
 | Recording the audio of DRM video (Netflix…) for cards | Done (Chrome): the tab's sound is kept while you watch and the line you heard is cut out of it — nothing replays (asbplayer seeks back and replays the line); a picture from the tab |
 | Seeking on Netflix | Done: through Netflix's own player |
 | Subtitle list beside the video, click to seek | Done: Transcript (with romanization, translation, make a card from a line, copy) |
@@ -86,7 +87,7 @@ mining tool most learners know. What it does, and where Kelma stands.
 | Subtitle look: size, background, top or bottom, only when paused, blurred until hovered | Done |
 | Hide notes for the hard of hearing (asbplayer: a text filter) | Done: [notes], (notes), ♪ |
 | Anki through AnkiConnect: deck, note type, field mapping, tags, duplicates | Done: Kelma Review (KelmaConnect) or Anki (AnkiConnect) on this computer, with or without a Kelma account; Kelma's note type in one step |
-| Mine the current line (Ctrl Shift X), check the card, Export / Update last card / Open in Anki | Done: by default the card is added at once, filled in (as the Media Helper did); “Lets me check it first” gives asbplayer's flow — Ctrl Shift X or ＋; the card is checked in Cards; Add, Update last card (Ctrl Shift U), Open Add screen. With a Kelma account and KelmaSync, Kelma writes the card instead |
+| Mine the current line (Ctrl Shift X), check the card, Export / Update last card / Open in Anki | Done: the card waits in Cards filled in (as the Media Helper's Card Maker), every part editable, its picture and the line's audio; Add, Discard, Update last card (also Ctrl Shift U), Open Add screen. “I fill it in myself” leaves the meaning to you, as asbplayer does. With a Kelma account and KelmaSync, Kelma writes the card |
 | Word colours by status, synced from Anki's cards (word fields, decks) | Done: from the cards in Kelma Review or Anki (a word field and deck; the best-known card wins), or Kelma's word list; your own marks come first |
 | Mark the hovered word's status from the keyboard | Done: 1–5 (New … Ignore), 0 none |
 | Yomitan: dictionary lookups (readings, frequency, pitch) | Done: the word panel can use Yomitan's dictionaries through its API (yomitan-api); or Wiktionary, your own OpenRouter prompt, or Kelma |

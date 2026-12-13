@@ -283,25 +283,8 @@
           <button id="discard-card" type="button" class="button small quiet danger">Discard</button>
         </div>
       </div>
-      <ul id="recent-cards" class="recent-cards" aria-label="Cards made" hidden></ul>
-      <form id="connect-card" class="connect-card" hidden>
-        <header class="connect-card-head">
-          <h3>New card</h3>
-          <p id="connect-card-target" class="fine"></p>
-        </header>
-        <div id="connect-card-fields" class="stack"></div>
-        <div id="connect-card-media" class="connect-media"></div>
-        <p id="connect-card-status" class="note" role="status"></p>
-        <p id="connect-card-error" class="message error" role="alert" hidden></p>
-        <div class="connect-card-actions">
-          <button id="connect-add" type="submit" class="button primary block">Add</button>
-          <div class="pair">
-            <button id="connect-update" type="button" class="button secondary small" title="Put this line, its picture and audio on the card added last (one made with Yomitan, say)">Update last card</button>
-            <button id="connect-open" type="button" class="button secondary small" title="Open the Add screen of Kelma Review or Anki with this card, to edit it there">Open Add screen</button>
-          </div>
-          <button id="connect-discard" type="button" class="link small">Discard</button>
-        </div>
-      </form>
+      <div id="review-cards" class="cards" aria-label="Cards to review"></div>
+      <ul id="recent-cards" class="recent-cards" aria-label="Cards added" hidden></ul>
       <div id="connect-empty" class="empty" hidden>
         <span class="empty-icon"><svg class="ico"><use href="#i-cards"/></svg></span>
         <p class="empty-title">Cards go to Kelma Review or Anki</p>
@@ -417,8 +400,8 @@
       <div id="card-mode-setting" class="setting">
         <span><strong>Make card</strong><span id="card-mode-note" class="fine"></span></span>
         <div class="segmented compact" role="radiogroup" aria-label="Make card">
-          <label><input type="radio" name="card-mode" value="auto"><span>Adds it right away</span></label>
-          <label><input type="radio" name="card-mode" value="check"><span>Lets me check it first</span></label>
+          <label><input type="radio" name="card-mode" value="auto"><span>Fills it in for me</span></label>
+          <label><input type="radio" name="card-mode" value="manual"><span>I fill it in myself</span></label>
         </div>
       </div>
       <label id="connect-toggle-row" class="switch-row">

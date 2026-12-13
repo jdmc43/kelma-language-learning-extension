@@ -73,12 +73,13 @@ var KelmaSceneBuffer = globalThis.KelmaSceneBuffer || (function create() {
 
   function startSound() {
     const firefox = typeof video.captureStream !== 'function' && typeof video.mozCaptureStream === 'function'
-    // mozCaptureStream (old Firefox) takes the sound away from the speakers: not
-    // for a background buffer. captureStream leaves it playing.
-    if (firefox || typeof video.captureStream !== 'function') return
+    // Firefox's mozCaptureStream takes the sound away from the speakers: never on the
+    // learner's video — only on the silent copy a file's line is taken from, which
+    // no one should hear anyway. captureStream leaves the sound playing.
+    if ((firefox && !silentCopy) || (!firefox && typeof video.captureStream !== 'function')) return
     // Refused for a video from another site (no CORS); tried again when the
     // element loads something else (retrySound).
-    try { stream = video.captureStream() } catch { stream = null; return }
+    try { stream = firefox ? video.mozCaptureStream() : video.captureStream() } catch { stream = null; return }
     context = new AudioContext()
     sampleRate = context.sampleRate
     processor = context.createScriptProcessor(4096, 2, 1)
@@ -253,10 +254,12 @@ var KelmaSceneBuffer = globalThis.KelmaSceneBuffer || (function create() {
 
   // Follow this video (another one: start over). Safe to call repeatedly.
   // tap: false for the silent copy (nothing to tell the page's tap).
-  function start(element, { tap = true } = {}) {
+  let silentCopy = false // following the silent copy of a file (recordAgain), not the learner's video
+  function start(element, { tap = true, copy = false } = {}) {
     if (!element || element === video) return
     stop()
     video = element
+    silentCopy = copy
     stopped = false
     pictureOff = false
     soundRun++
@@ -480,12 +483,15 @@ var KelmaSceneBuffer = globalThis.KelmaSceneBuffer || (function create() {
   async function recordAgain(start, end) {
     const element = video
     const address = String(element?.currentSrc || '')
-    if (!address || !stream || element.mediaKeys || element.srcObject || end - start > AGAIN_MAX_SECONDS) return null
+    // (Firefox records nothing from the learner's video, but can from the copy.)
+    const firefox = typeof element?.captureStream !== 'function' && typeof element?.mozCaptureStream === 'function'
+    if (!address || (!stream && !firefox) || element.mediaKeys || element.srcObject || end - start > AGAIN_MAX_SECONDS) return null
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null
     const copy = document.createElement('video')
     const second = create()
     try {
-      copy.muted = true
+      // Muted, or (Firefox) heard only by its recording: mozCaptureStream keeps it from the speakers.
+      copy.muted = !firefox
       copy.playsInline = true
       copy.preload = 'auto'
       copy.disableRemotePlayback = true
@@ -498,7 +504,9 @@ var KelmaSceneBuffer = globalThis.KelmaSceneBuffer || (function create() {
       const there = happens(copy, 'seeked', 8000)
       copy.currentTime = from
       await there
-      second.start(copy, { tap: false })
+      second.start(copy, { tap: false, copy: true })
+      // (Firefox: no recording, no playing — an unmuted copy would be heard.)
+      if (firefox && !second.state().stream) return null
       await copy.play()
       const until = Date.now() + (end - from + 1) * 1500 + 5000
       while (!stopped && video === element && !copy.ended && copy.currentTime < end + 0.45 && Date.now() < until) await sleep(100)
@@ -551,12 +559,15 @@ var KelmaSceneBuffer = globalThis.KelmaSceneBuffer || (function create() {
     const seconds = taken => (taken?.audio ? (end - start) - (taken.heardBefore || 0) - (taken.heardAfter || 0) : 0)
     // Neither holds the whole line and nothing streams here: the silent copy.
     const downloaded = tapped?.audio?.parts?.length ? held(tapped.audio) : 0
-    if (again && !tapped?.streams && Math.max(downloaded, seconds(played)) < end - start - 0.3) {
+    // (A tab in the background can't load the copy: browsers hold its media until it's shown.)
+    const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden'
+    if (again && visible && !tapped?.streams && Math.max(downloaded, seconds(played)) < end - start - 0.3) {
       const copied = await recordAgain(start, end)
       if (seconds(copied) > seconds(played) + 0.25) played = copied
     }
     const playedSeconds = seconds(played)
-    const files = part => part.parts.map(file => ({ data: String(file.data || ''), offset: Number(file.offset) || 0 }))
+    // (from, to: the media seconds a file holds, so its line can be cut out in the panel too.)
+    const files = part => part.parts.map(file => ({ data: String(file.data || ''), offset: Number(file.offset) || 0, from: Number(file.from), to: Number(file.to) }))
     // The downloaded line, unless more of it has played than was kept of it (its
     // sound is the video's own, at its natural speed).
     if (tapped?.audio?.parts?.length && held(tapped.audio) >= MIN_HEARD && held(tapped.audio) >= playedSeconds - 0.25) {
