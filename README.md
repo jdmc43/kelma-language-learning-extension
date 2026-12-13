@@ -22,6 +22,10 @@ update to it). What the Media Helper did, and where this stands, is in
   panel. Everything runs on that server and in your browser; Kelma's services
   are never contacted. Meanings, romanization and the translation line can come
   from your own OpenRouter key.
+- **No account: Kelma Review on this computer.** Cards go to Kelma Review
+  through its [KelmaConnect](https://github.com/jdmc43/kelma-connect) plugin
+  (or to Anki with Anki-Connect), with your own note type, as asbplayer sends
+  them. Word colours come from your cards.
 
 The extension stores your sync token on this device only.
 
@@ -75,6 +79,22 @@ the tab you're on.
   With another server, the card editor opens with the line, the word and the
   scene. The scene comes from what the player downloaded — the video is never
   replayed; protected video and ads are skipped.
+- **Cards through KelmaConnect** (Settings → Cards, or without an account): your
+  note type and what goes in each field (the line, its translation, the word,
+  meaning, reading, picture, audio, source, link, notes), tags and duplicates —
+  or Kelma's note type in one step. Make card (or Ctrl Shift X on a line) puts
+  the card in Cards to check, then Add, Update last card (Ctrl Shift U: the line,
+  picture and audio on the card added last, one Yomitan made, say) or Open in
+  Kelma Review.
+- **Looking up words** (Settings): Kelma, your OpenRouter key with your own
+  prompt, Yomitan's dictionaries (through yomitan-api: readings, frequency,
+  pitch), or Wiktionary. Tap a definition to make it the meaning.
+- **Streaming:** Netflix seeks through its own player; Netflix's and YouTube's
+  audio tracks (original or dubbed) are in More. On copy-protected videos,
+  **Record the tab's sound** (Chrome) keeps the last minutes of the tab's sound
+  so the line you just heard goes on the card, with a picture.
+- **Subtitles from any site:** where you allow Kelma, the subtitles the site's
+  player loads (files, HLS and DASH renditions, links in its data) are offered.
 - **Transcript:** every line, with its romanization and translation; tap a time
   to go there, a word to look it up, **＋** for a card from the whole line.
   Copy it all or download it as `.srt`.
@@ -151,7 +171,11 @@ add-on ID.
   audio), `scene-buffer.js`, `media-tap.js` (scenes), `page-words.js` (reading
   mode), `streaming-tracks.js` (streaming services' tracks), `kelma-bridge.js`
   (Kelma's website).
-- `player.html` — Kelma's player for video files; `pdf.html` — Kelma's PDF view; `stt-worker.js` — live subtitles;
+- `player.html` — Kelma's player for video files (and the subtitle tracks
+  inside MKVs, `lib/mkv-subtitles.js`); `page-player.js` — the page's own player
+  (Netflix seeking, audio tracks); `lib/anki-connect.js` — KelmaConnect;
+  `lib/lookup-sources.js` — Yomitan and Wiktionary; `lib/tab-audio.js` — the
+  tab's sound for copy-protected videos; `pdf.html` — Kelma's PDF view; `stt-worker.js` — live subtitles;
   `approve.html` — approving a site for downloads.
 - `extension/vendor/` — pdf.js and Transformers.js, unmodified (see NOTICE).
 - `tests/` — Node tests.

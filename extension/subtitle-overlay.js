@@ -776,6 +776,16 @@
       const mod = event.ctrlKey || event.altKey
       const key = event.key
       let handled = true
+      // A word pointed at: 1–5 its state (New, Learning, Young, Mature, Ignore), 0 none.
+      const pointed = hovered?.isConnected && box.matches(':hover') ? hovered : null
+      if (pointed && !mod && !event.shiftKey && /^Digit[0-5]$/.test(event.code)) {
+        const state = [null, 'new', 'learning', 'young', 'mature', 'ignore'][Number(event.code.slice(5))]
+        send({ type: 'mark', index, text: pointed.textContent, state })
+        notify(state ? `“${pointed.textContent}”: ${state[0].toUpperCase()}${state.slice(1)}` : `“${pointed.textContent}”: no state`)
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
       if (!mod && !event.shiftKey) {
         if (key === 'ArrowLeft') jumpLine(-1)
         else if (key === 'ArrowRight') jumpLine(1)
@@ -785,8 +795,9 @@
         else if (event.code === 'KeyD') { seekVideo(now() + 3) }
         else handled = false
       } else if (!mod && event.shiftKey) {
-        const action = { KeyP: 'auto-pause', KeyO: 'condensed', KeyF: 'fast-forward', KeyR: 'repeat' }[event.code]
+        const action = { KeyP: 'auto-pause', KeyO: 'condensed', KeyF: 'fast-forward', KeyR: 'repeat', KeyT: 'translation' }[event.code]
         if (action) send({ type: 'shortcut', action })
+        else if (event.code === 'KeyC') copyLine()
         else handled = false
       } else if (mod && event.shiftKey) {
         // Steps, not values: quick presses add up before the panel answers.
@@ -808,6 +819,16 @@
       event.stopImmediatePropagation()
     }
     addEventListener('keydown', onKey, true)
+
+    // The line on screen (or the last one), copied.
+    function copyLine() {
+      const target = index >= 0 ? index : previousCue(now())
+      if (!cues[target]) return
+      void navigator.clipboard.writeText(cues[target].text).then(() => notify('Line copied'), () => {
+        // (A page without the clipboard permission: the panel copies it.)
+        send({ type: 'copy', index: target })
+      })
+    }
 
     // Update last card (KelmaConnect): the line on screen (or the last one) on the card added last.
     function updateLast() {
@@ -924,6 +945,11 @@
       if (isFullscreen()) popOpen = true
       send({ type: 'select', index, text: cues[index].text.slice(Number(start.dataset.start), Number(end.dataset.end)) })
     }
+
+    // The word pointed at (for the number keys).
+    let hovered = null
+    line.addEventListener('pointerover', event => { hovered = event.target.closest?.('.w') || hovered })
+    line.addEventListener('pointerleave', () => { hovered = null })
 
     // Pause while pointing at the line, play on as the pointer leaves (unless a word was looked up).
     box.addEventListener('pointerenter', event => {
