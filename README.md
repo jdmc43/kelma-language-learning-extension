@@ -27,6 +27,13 @@ update to it). What the Media Helper did, and where this stands, is in
   plugin, or to Anki through AnkiConnect, with your own note type, as asbplayer
   sends them. Word colours come from your cards.
 
+Without a Kelma account, **Make card adds the card at once, filled in** with
+what your sources give: the meaning (your OpenRouter key, Yomitan, or Wiktionary
+— open and free, used when there's nothing else), the line's translation (a
+track in your language, such as YouTube's, or your OpenRouter key), the reading,
+the picture and the line's audio. To check each card first, as in asbplayer,
+choose **Lets me check it first** in Settings → Cards.
+
 The extension stores your sync token on this device only.
 
 ## Study a video

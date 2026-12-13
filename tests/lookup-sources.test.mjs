@@ -4,8 +4,8 @@ import { activeSource, definitionLines, glossChips, lookupPreference, structured
 
 test('the source in use: the chosen one when it works, else Kelma or OpenRouter', () => {
   assert.equal(activeSource(lookupPreference({}), { kelma: true }), 'kelma')
-  assert.equal(activeSource(lookupPreference({}), { kelma: false }), 'openrouter')
-  assert.equal(activeSource(lookupPreference({ source: 'kelma' }), { kelma: false }), 'openrouter')
+  assert.equal(activeSource(lookupPreference({}), { kelma: false }), 'wiktionary')
+  assert.equal(activeSource(lookupPreference({ source: 'kelma' }), { kelma: false, openRouter: true }), 'openrouter')
   assert.equal(activeSource(lookupPreference({ source: 'yomitan' }), { kelma: true }), 'yomitan')
   assert.equal(lookupPreference({ source: 'nope' }).source, '')
   assert.equal(lookupPreference({}).yomitanUrl, 'http://127.0.0.1:19633')
@@ -68,4 +68,25 @@ test('Wiktionary: a form’s headword is looked up too', async () => {
   }
   const entries = await wiktionaryLookup('Hause', 'de', fetcher)
   assert.deepEqual(entries.map(entry => [entry.term, entry.senses[0].glosses[0]]), [['Hause', 'dative singular of Haus'], ['Haus', 'house']])
+})
+
+test('Arabic: the forms a dictionary may have; Wiktionary is the open default', async () => {
+  const { activeSource, lookupForms, lookupPreference, wiktionaryLookup } = await import('../extension/lib/lookup-sources.js')
+  assert.equal(activeSource(lookupPreference({}), {}), 'wiktionary')
+  assert.equal(activeSource(lookupPreference({}), { openRouter: true }), 'openrouter')
+  assert.equal(activeSource(lookupPreference({ source: 'kelma' }), {}), 'wiktionary')
+  const forms = lookupForms('وقلبكِ', 'ar')
+  assert.equal(forms[0], 'وقلبكِ')
+  assert.ok(forms.includes('قلبك') && forms.includes('قلب'))
+  assert.ok(lookupForms('ساعتك', 'ar').includes('ساعة'))
+  assert.deepEqual(lookupForms('Haus', 'de'), ['Haus'])
+  const asked = []
+  const fetcher = async url => {
+    const title = decodeURIComponent(url.split('/').pop())
+    asked.push(title)
+    return title === 'قلب' ? { ok: true, status: 200, json: async () => ({ ar: [{ partOfSpeech: 'Noun', definitions: [{ definition: '<a>heart</a>' }] }] }) } : { ok: false, status: 404 }
+  }
+  const entries = await wiktionaryLookup('قلبك', 'ar', fetcher)
+  assert.equal(entries[0].senses[0].glosses[0], 'heart')
+  assert.equal(asked.at(-1), 'قلب')
 })

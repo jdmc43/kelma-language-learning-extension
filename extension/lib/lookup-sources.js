@@ -17,11 +17,35 @@ export function lookupPreference(raw) {
   }
 }
 
-/** The source in use: the one chosen when it can work, else Kelma (account) or OpenRouter. */
-export function activeSource(preference, { kelma = false } = {}) {
+/**
+ * The source in use: the one chosen when it can work; else Kelma (account), your
+ * OpenRouter key (unlocked), or Wiktionary — open, no account, no AI.
+ */
+export function activeSource(preference, { kelma = false, openRouter = false } = {}) {
   const chosen = preference?.source
-  if (chosen === 'kelma' && !kelma) return 'openrouter'
-  return chosen || (kelma ? 'kelma' : 'openrouter')
+  if (chosen === 'kelma' && !kelma) return openRouter ? 'openrouter' : 'wiktionary'
+  return chosen || (kelma ? 'kelma' : openRouter ? 'openrouter' : 'wiktionary')
+}
+
+// Arabic writes "and", "the", "with", "your"… onto the word (وقلبك: and your heart):
+// the forms a dictionary may have, the word itself first.
+const ARABIC_MARKS = /[\u064B-\u0652\u0670\u0640]/g
+const ARABIC_PREFIXES = ['وال', 'بال', 'فال', 'كال', 'لل', 'ال', 'و', 'ف', 'ب', 'ل', 'ك', 'س']
+const ARABIC_SUFFIXES = ['كما', 'هما', 'كم', 'كن', 'هم', 'هن', 'نا', 'ها', 'ني', 'ك', 'ه', 'ي']
+export function lookupForms(word, language) {
+  const text = String(word || '').trim()
+  if (String(language || '').split('-')[0] !== 'ar') return [text]
+  const bare = text.replace(ARABIC_MARKS, '')
+  const forms = [text, bare]
+  const add = value => { if (value.length >= 2 && !forms.includes(value)) forms.push(value) }
+  const unprefixed = [bare, ...ARABIC_PREFIXES.filter(prefix => bare.startsWith(prefix) && bare.length - prefix.length >= 2).map(prefix => bare.slice(prefix.length))]
+  for (const stem of unprefixed) {
+    add(stem)
+    for (const suffix of ARABIC_SUFFIXES) if (stem.endsWith(suffix) && stem.length - suffix.length >= 2) add(stem.slice(0, -suffix.length))
+  }
+  // (The feminine ending written as ت before a suffix: ساعتك → ساعة.)
+  for (const form of [...forms]) if (form.endsWith('ت') && form !== bare) add(`${form.slice(0, -1)}ة`)
+  return forms.slice(0, 8)
 }
 
 // ---- Yomitan's structured content, as plain lines -------------------------------------------------
@@ -161,6 +185,20 @@ export function formOf(gloss) {
 export async function wiktionaryLookup(term, language, fetcher = (...args) => fetch(...args), { follow = true } = {}) {
   const word = String(term || '').trim()
   if (!word) return []
+  // Arabic: the word, then without its prefixes and suffixes, until one is found.
+  const forms = follow ? lookupForms(word, language) : [word]
+  if (forms.length > 1) {
+    for (const form of forms) {
+      const found = await wiktionaryLookup(form, language, fetcher, { follow: false })
+      if (found.length) {
+        const glosses = found.flatMap(entry => entry.senses[0].glosses)
+        const lemma = glosses.length && glosses.every(gloss => formOf(gloss)) ? formOf(glosses[0]) : ''
+        const more = lemma && lemma !== form ? await wiktionaryLookup(lemma, language, fetcher, { follow: false }).catch(() => []) : []
+        return [...found, ...more].slice(0, 6)
+      }
+    }
+    return []
+  }
   // Titles are case-sensitive: as written, then lower case, then capitalized (German nouns).
   const tries = [...new Set([word, word.toLocaleLowerCase(), word[0].toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()])]
   for (const title of tries) {

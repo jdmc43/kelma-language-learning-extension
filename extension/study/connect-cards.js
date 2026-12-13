@@ -421,6 +421,20 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
       }, () => { mine.taking = false; if (draft === mine) renderCard() })
       return mine.scene
     },
+    /** A card added at once (no checking): its note's id. */
+    async addNow(values, captured) {
+      if (!deckName()) throw new Error('Choose a deck at the top first.')
+      if (!config.model) throw new Error('Choose a note type in Settings → Cards.')
+      const id = await client().addNote(buildNote({
+        deck: deckName(), model: config.model, mapping: mapping(), values, media: sceneMedia(captured),
+        tags: config.tags.split(/[\s,]+/), allowDuplicate: !config.noDuplicates
+      }))
+      const key = wordKey(values.word || '')
+      if (key && wordCache?.states && !wordCache.states[key]) { wordCache.states[key] = 'new'; onWords() }
+      return id
+    },
+    open: id => client().guiBrowse(`nid:${id}`),
+    remove: id => client().deleteNotes([id]),
     /** Ctrl Shift U: the line and its scene on the card added last (no checking). */
     updateLast: (values, captured) => updateLast(values, sceneMedia(captured)),
     render: renderCard
