@@ -36,8 +36,8 @@ export async function askConnectAccess(url) {
   return api.permissions.request({ origins: [pattern] }).catch(() => false)
 }
 
-// Cards through KelmaConnect (Kelma Review on this computer, or Anki with
-// Anki-Connect): the settings, the card to check before adding it, Update last
+// Cards through KelmaConnect (Kelma Review on this computer) or AnkiConnect
+// (Anki): the settings, the card to check before adding it, Update last
 // card, and the word states of the learner's cards.
 export function createConnectCards({ getStudy, status, onWords, onChange }) {
   let config = connectConfig(null)
@@ -74,7 +74,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     if (!config.model) { fieldNames = []; return }
     fieldNames = await client().modelFieldNames(config.model).catch(() => [])
   }
-  /** Reaches KelmaConnect: note types and decks; asks Kelma Review to let the extension in when it must. */
+  /** Reaches KelmaConnect or AnkiConnect: note types and decks; asks the app to let the extension in when it must. */
   async function check({ ask = false } = {}) {
     const connect = client()
     try {
@@ -181,7 +181,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
 
   $('connect-on').addEventListener('change', event => void guarded(async () => {
     const on = event.target.checked
-    if (on && !(await askConnectAccess(config.url))) { event.target.checked = false; throw new Error('Kelma needs your permission to reach KelmaConnect on this computer.') }
+    if (on && !(await askConnectAccess(config.url))) { event.target.checked = false; throw new Error('Kelma needs your permission to reach Kelma Review or Anki on this computer.') }
     await save({ on })
     if (on) await check()
     onChange()
@@ -190,7 +190,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     const url = normalizeConnectUrl($('connect-url').value) || CONNECT_DEFAULT_URL
     if (!(await askConnectAccess(url))) throw new Error('Kelma needs your permission to reach that address.')
     await save({ url, key: $('connect-key').value.trim() })
-    $('connect-status').querySelector('span').textContent = 'Connecting… if Kelma Review asks whether to let this extension in, choose Allow.'
+    $('connect-status').querySelector('span').textContent = 'Connecting… if Kelma Review or Anki asks whether to let this extension in, choose Allow.'
     await check()
     onChange()
   }))
@@ -366,7 +366,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
       if (key && wordCache?.states && !wordCache.states[key]) { wordCache.states[key] = 'new'; onWords() }
       draft = null
       renderCard()
-      status(`Added to ${deckName()} in Kelma Review${word ? `: “${String(word).slice(0, 40)}”` : ''}.`)
+      status(`Added to ${deckName()}${word ? `: “${String(word).slice(0, 40)}”` : ''}.`)
     })
   })
   $('connect-update').addEventListener('click', () => {
@@ -384,7 +384,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     void busy(async () => {
       const { audio, picture, ...rest } = note({ allowDuplicate: true })
       await client().guiAddCards({ ...rest, ...(audio ? { audio } : {}), ...(picture ? { picture } : {}) })
-      status('Kelma Review’s Add screen has the card.')
+      status('The Add screen has the card: finish it there.')
     })
   })
   $('connect-discard').addEventListener('click', () => { draft = null; renderCard() })

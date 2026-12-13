@@ -85,9 +85,9 @@ mining tool most learners know. What it does, and where Kelma stands.
 | Pause while the pointer is on the subtitles, resume as it leaves | Done |
 | Subtitle look: size, background, top or bottom, only when paused, blurred until hovered | Done |
 | Hide notes for the hard of hearing (asbplayer: a text filter) | Done: [notes], (notes), ♪ |
-| Anki through AnkiConnect: deck, note type, field mapping, tags, duplicates | Done: KelmaConnect (Kelma Review on this computer; Anki-Connect works too), with or without a Kelma account; Kelma's note type in one step |
-| Mine the current line (Ctrl Shift X), check the card, Export / Update last card / Open in Anki | Done: Ctrl Shift X or ＋; the card is checked in Cards; Add, Update last card (Ctrl Shift U), Open in Kelma Review. With a Kelma account and KelmaSync, Kelma writes the card instead |
-| Word colours by status, synced from Anki's cards (word fields, decks) | Done: from the cards in Kelma Review through KelmaConnect (a word field and deck; the best-known card wins), or Kelma's word list; your own marks come first |
+| Anki through AnkiConnect: deck, note type, field mapping, tags, duplicates | Done: Kelma Review (KelmaConnect) or Anki (AnkiConnect) on this computer, with or without a Kelma account; Kelma's note type in one step |
+| Mine the current line (Ctrl Shift X), check the card, Export / Update last card / Open in Anki | Done: Ctrl Shift X or ＋; the card is checked in Cards; Add, Update last card (Ctrl Shift U), Open Add screen. With a Kelma account and KelmaSync, Kelma writes the card instead |
+| Word colours by status, synced from Anki's cards (word fields, decks) | Done: from the cards in Kelma Review or Anki (a word field and deck; the best-known card wins), or Kelma's word list; your own marks come first |
 | Mark the hovered word's status from the keyboard | Done: 1–5 (New … Ignore), 0 none |
 | Yomitan: dictionary lookups (readings, frequency, pitch) | Done: the word panel can use Yomitan's dictionaries through its API (yomitan-api); or Wiktionary, your own OpenRouter prompt, or Kelma |
 | Known-word statistics for a video | Done: comprehension per video, with the change since the first time |

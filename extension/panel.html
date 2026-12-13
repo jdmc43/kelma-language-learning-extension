@@ -78,19 +78,19 @@
       <p id="kelma-signup" class="fine center">New to Kelma? <a href="https://kelma.tech/signup" target="_blank" rel="noopener noreferrer">Create a free account</a></p>
     </form>
     <form id="connect-signin" class="welcome-form" novalidate hidden>
-      <h2>Use Kelma Review on this computer</h2>
-      <p class="fine">No account needed: cards go to Kelma Review through its KelmaConnect plugin (or to Anki with Anki-Connect), with your own note type, as asbplayer sends them.</p>
+      <h2>Use Kelma Review or Anki on this computer</h2>
+      <p class="fine">No account needed: cards go to Kelma Review (with its KelmaConnect plugin) or Anki (with AnkiConnect), with your own note type, as asbplayer sends them.</p>
       <label class="field">
-        <span class="label">KelmaConnect address</span>
+        <span class="label">KelmaConnect or AnkiConnect address</span>
         <input id="connect-signin-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="127.0.0.1:8765">
       </label>
       <p id="connect-signin-status" class="fine" role="status"></p>
       <p id="connect-signin-error" class="message error" role="alert" hidden></p>
-      <button type="submit" id="connect-signin-submit" class="button primary block">Connect to Kelma Review</button>
+      <button type="submit" id="connect-signin-submit" class="button primary block">Connect</button>
     </form>
     <footer class="welcome-foot">
       <button type="button" id="server-switch" class="link">Use your own KelmaSync server</button>
-      <button type="button" id="connect-switch" class="link">Use Kelma Review on this computer, without an account</button>
+      <button type="button" id="connect-switch" class="link">Use Kelma Review or Anki on this computer, without an account</button>
     </footer>
   </main>
 
@@ -296,14 +296,14 @@
           <button id="connect-add" type="submit" class="button primary block">Add</button>
           <div class="pair">
             <button id="connect-update" type="button" class="button secondary small" title="Put this line, its picture and audio on the card added last (one made with Yomitan, say)">Update last card</button>
-            <button id="connect-open" type="button" class="button secondary small" title="Open Kelma Review’s Add screen with this card">Open in Kelma Review</button>
+            <button id="connect-open" type="button" class="button secondary small" title="Open the Add screen of Kelma Review or Anki with this card, to edit it there">Open Add screen</button>
           </div>
           <button id="connect-discard" type="button" class="link small">Discard</button>
         </div>
       </form>
       <div id="connect-empty" class="empty" hidden>
         <span class="empty-icon"><svg class="ico"><use href="#i-cards"/></svg></span>
-        <p class="empty-title">Cards go to Kelma Review</p>
+        <p class="empty-title">Cards go to Kelma Review or Anki</p>
         <p id="connect-empty-text">Tap a word and Make card, or press Ctrl Shift X on a line. You check the card here, then add it.</p>
       </div>
       <details id="write-card" class="writer">
@@ -415,7 +415,7 @@
       <h2 id="cards-title">Cards</h2>
       <label id="connect-toggle-row" class="switch-row">
         <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-cards"/></svg></span>
-        <span><strong>Add cards through KelmaConnect</strong><span class="fine">To Kelma Review on this computer with your own note type and fields, as asbplayer does with Anki. Also works with Anki-Connect.</span></span>
+        <span><strong>Add cards to Kelma Review or Anki on this computer</strong><span class="fine">Through KelmaConnect or AnkiConnect, with your own note type and fields, as asbplayer does.</span></span>
         <input id="connect-on" type="checkbox" role="switch">
         <span class="switch" aria-hidden="true"></span>
       </label>
@@ -797,7 +797,7 @@
           <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>↓</kbd></dt><dd>Timing: 0.1 s earlier / later / back in sync</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>[</kbd> <kbd>]</kbd></dt><dd>Slower / faster</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>X</kbd></dt><dd>Make a card from the line</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>U</kbd></dt><dd>Put the line, its picture and audio on the card added last (KelmaConnect)</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>U</kbd></dt><dd>Put the line, its picture and audio on the card added last (Kelma Review or Anki on this computer)</dd>
         </dl>
         <p class="fine">On a Mac, Option works where Ctrl does.</p>
       </section>
