@@ -81,3 +81,41 @@ export function localWords(owner, { from, suggest = null }) {
     suggestions: (text, context) => (suggest ? suggest(text, context) : Promise.resolve([]))
   }
 }
+
+/**
+ * Words with Kelma Review through KelmaConnect: the states of the learner's
+ * cards (cardStates() → { key: state }, from their word field), under their own
+ * marks and meanings kept in this browser.
+ */
+export function connectWords(owner, { from, suggest = null, cardStates = async () => ({}) }) {
+  const local = localWords(owner, { from, suggest })
+  let cards = {}
+  let list = createWordList({}, from)
+  const merge = () => {
+    const raw = {}
+    for (const [key, state] of Object.entries(cards)) raw[key] = { learnStatus: state, ankiState: state, cardId: 'connect' }
+    for (const [key, entry] of Object.entries(local.list.toJSON())) {
+      // A meaning alone keeps the card's state; a mark of the learner's own wins.
+      raw[key] = entry?.learnStatus ? { ...entry } : { ...raw[key], ...entry, learnStatus: raw[key]?.learnStatus ?? entry?.learnStatus }
+    }
+    list = createWordList(raw, from)
+  }
+  return {
+    get list() { return list },
+    async load({ fresh = false } = {}) {
+      await local.load()
+      cards = await cardStates({ fresh }).catch(() => cards)
+      merge()
+      return list
+    },
+    async setState(text, state) {
+      await local.setState(text, state)
+      merge()
+    },
+    async setMeaning(text, meaning) {
+      await local.setMeaning(text, meaning)
+      merge()
+    },
+    suggestions: (text, context) => local.suggestions(text, context)
+  }
+}

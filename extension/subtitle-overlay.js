@@ -765,6 +765,7 @@
         else if (event.code === 'BracketRight') send({ type: 'shortcut', action: 'rate-by', value: 0.1 })
         else if (event.code === 'BracketLeft') send({ type: 'shortcut', action: 'rate-by', value: -0.1 })
         else if (event.code === 'KeyX') mineLine()
+        else if (event.code === 'KeyU') updateLast()
         else handled = false
       } else if (mod) {
         if (key === 'ArrowLeft') alignLine(-1)
@@ -776,6 +777,14 @@
       event.stopImmediatePropagation()
     }
     addEventListener('keydown', onKey, true)
+
+    // Update last card (KelmaConnect): the line on screen (or the last one) on the card added last.
+    function updateLast() {
+      const target = index >= 0 ? index : previousCue(now())
+      if (!cues[target]) return
+      send({ type: 'update-last', index: target })
+      notify('Putting this line on the card added last')
+    }
 
     // A card from the line on screen (or the last one).
     function mineLine() {
