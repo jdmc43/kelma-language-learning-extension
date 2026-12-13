@@ -731,6 +731,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     else if (action === 'condensed') setPlayback({ condensed: !playback.condensed })
     else if (action === 'fast-forward') setPlayback({ fastForward: !playback.fastForward })
     else if (action === 'repeat') setPlayback({ repeat: playback.repeat ? 0 : playback.lastRepeat || 1 })
+    else if (action === 'translation') { $('translation-line').click(); return }
     if (!Number.isFinite(Number(value))) return
     const round = (number, step) => Math.round(number / step) * step
     if (action === 'rate-by') setPlayback({ rate: Math.max(0.25, Math.min(4, +round(playback.rate + Number(value), 0.05).toFixed(2))) })
@@ -1272,6 +1273,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       } else if (message.type === 'mine' && Number.isInteger(message.index)) {
         studying()
         void mineLine(message.index)
+      } else if (message.type === 'mark' && typeof message.text === 'string') {
+        studying()
+        void markWord(message.text, message.state ?? null)
+      } else if (message.type === 'copy' && Number.isInteger(message.index) && track?.cues[message.index]) {
+        void navigator.clipboard.writeText(track.cues[message.index].text).then(() => status('Line copied'), () => {})
       } else if (message.type === 'audio-tracks' && Array.isArray(message.tracks)) {
         renderAudioTracks(message.tracks)
       } else if (message.type === 'update-last' && Number.isInteger(message.index)) {
@@ -1765,6 +1771,22 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     selectTab('cards')
     status(sceneNotice(captured))
     $('study-front').focus()
+  }
+
+  // A word's state from the keyboard on the video (1–5, 0 for none).
+  async function markWord(text, state) {
+    if (!study.from || !wordKey(text)) return
+    try {
+      const done = words.setState(text, state)
+      wordsChanged()
+      await done
+      wordsChanged()
+      inspector.refresh()
+    } catch (err) {
+      status(err.message || 'The word’s state couldn’t be changed.')
+      await words.load().catch(() => {})
+      wordsChanged()
+    }
   }
 
   // Ctrl Shift U (asbplayer's Update last card): the line, its picture and audio on
