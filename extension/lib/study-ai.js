@@ -5,7 +5,7 @@ const AUDIO_TYPES = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav
 const MAX_IMAGE = 2 * 1024 * 1024
 const MAX_AUDIO = 1024 * 1024
 
-async function readBytes(response, limit) {
+export async function readBytes(response, limit) {
   const reader = response.body?.getReader()
   if (!reader) return new Uint8Array()
   const chunks = []
@@ -30,12 +30,12 @@ async function readBytes(response, limit) {
   return bytes
 }
 
-async function json(response, limit = 64 * 1024) {
+export async function json(response, limit = 64 * 1024) {
   const bytes = await readBytes(response, limit)
   try { return JSON.parse(new TextDecoder().decode(bytes)) } catch { return null }
 }
 
-async function post(fetcher, url, token, body, provider, signal) {
+export async function post(fetcher, url, token, body, provider, signal) {
   const timeout = AbortSignal.timeout(75_000)
   const response = await fetcher(url, {
     method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store',
@@ -63,7 +63,7 @@ function media(kind, contentType, base64, attribution) {
   return { kind, ext, base64, attribution: attribution || null }
 }
 
-function encode(bytes) {
+export function encode(bytes) {
   let binary = ''
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
   return btoa(binary)

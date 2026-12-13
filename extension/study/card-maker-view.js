@@ -372,6 +372,14 @@ export function createCardMakerView(root, {
       sceneVideo.addEventListener('click', event => event.stopPropagation())
       backBody.append(sceneVideo)
     }
+    // Without the scene's clip, its frame (cards written on the learner's key keep both
+    // the frame and a picture of the word, as Kelma's keep the clip and a picture).
+    if (!audio.sceneVideoUrl && audio.sceneFrameUrl) {
+      const frame = el('img', 'cm-scene')
+      frame.src = audio.sceneFrameUrl
+      frame.alt = ''
+      backBody.append(frame)
+    }
     if (card.img_url && scenePicture) backBody.append(picture(card, Boolean(actions.swapImage && canEdit && flipped)))
     const forms = normalizedForms(card.forms)
     if (forms.length) {

@@ -49,7 +49,7 @@ export function existingKnownWordLink(word, knownWords) {
  * then the video's); typedCard(word): what /post_card takes for a word typed in;
  * onAddedWords({ words, cardId, … }): words that got a card (coloured).
  */
-export function createKelmaCards({ root, kelma, study, syncAvailable = () => true, dialect = () => ({}), onCount, onAddedWords, chips, typedCard }) {
+export function createKelmaCards({ root, kelma, study, syncAvailable = () => true, connect = () => false, addToConnect = null, dialect = () => ({}), onCount, onAddedWords, chips, typedCard }) {
   const groups = { active: [], processing: [], ready: [], inserted: [] }
   let loading = 0
   let lastDeck = ''
@@ -65,7 +65,7 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
     cards: queue => groups[queue],
     editable: queue => queue !== 'inserted',
     emptyMessage: () => 'No cards yet. Make a card or switch view mode.',
-    uploadingLabel: () => (syncAvailable() ? 'Uploading to KelmaSync…' : 'Saving to deck…'),
+    uploadingLabel: () => (connect() ? 'Adding to Kelma Review or Anki…' : syncAvailable() ? 'Uploading to KelmaSync…' : 'Saving to deck…'),
     actions: {
       queue: queue => { if (queue !== 'active') void load(queue) },
       accept: card => accept(card),
@@ -186,6 +186,7 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
   async function accept(card) {
     const api = kelma()
     const { from, to, deck, videoSettings } = study()
+    const toConnect = connect()
     const setP = (label, step, total, pct) => { card.progress = { label, step, total, pct: Math.min(RUNNING_CAP, pct) }; view.progress(card) }
     const clearP = (delay = 0) => {
       const clear = () => { card.progress = null; view.progress(card) }
@@ -194,10 +195,11 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
     }
     const words = reviewedCardWords(card)
     const wordEditsPending = reviewedCardWordsChanged(card)
-    // Without KelmaSync, the card is saved to the deck for later instead.
-    const willUpload = videoSettings?.autoUploadCards !== false && syncAvailable()
+    // Without KelmaSync, the card is saved to the deck for later instead. Kelma
+    // Review or Anki on this computer: the card goes there, as Kelma adds it.
+    const willUpload = toConnect || (videoSettings?.autoUploadCards !== false && syncAvailable())
     const willLink = willUpload && Boolean(videoSettings?.autoCardLink && words.learningWord)
-    const uploadingTo = willUpload ? 'Uploading to KelmaSync' : 'Saving to deck'
+    const uploadingTo = toConnect ? 'Adding to Kelma Review or Anki' : willUpload ? 'Uploading to KelmaSync' : 'Saving to deck'
     const steps = (willLink ? 2 : 1) + (wordEditsPending ? 1 : 0)
     const step = wordEditsPending ? 2 : 1
     card.uploading = true
@@ -231,33 +233,42 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
         setP(uploadingTo, step, steps, willLink ? 40 : 60)
       }
       const cardDeck = card.deck_name || card.deckName || deck
-      const result = await api.uploadCard(card.id, cardDeck)
-
-      // Saved to the deck but not synced: out of the queue, and why.
-      if ((result?.uploadedToSync ?? result?.uploadedToAnki) === false) {
-        card.uploading = false
-        clearP()
-        remove(card)
-        groups.inserted.unshift(Object.assign(card, { uploaded_at: kelmaNow() }))
-        const full = kelmaStorageFull(result.storageFull)
-        await showAlert({
-          icon: 'warning',
-          title: 'Saved to deck',
-          text: full ? `Saved to your deck, but not synced. ${full.text}` : result.warning || 'Saved to your deck but not uploaded to KelmaSync yet. Try again when sync is available.',
-          link: full?.plansUrl ? { href: full.plansUrl, label: 'Plans' } : null
-        })
-        return
+      let cardId = ''
+      if (toConnect) {
+        // Kelma Review or Anki on this computer: Kelma's card with its audio and pictures;
+        // Kelma keeps no copy waiting (it is in the learner's deck now).
+        const added = await addToConnect(card)
+        cardId = added?.cardId ? String(added.cardId) : ''
+        await api.deleteCard(card.id).catch(() => {})
+      } else {
+        const result = await api.uploadCard(card.id, cardDeck)
+        // Saved to the deck but not synced: out of the queue, and why.
+        if ((result?.uploadedToSync ?? result?.uploadedToAnki) === false) {
+          card.uploading = false
+          clearP()
+          remove(card)
+          groups.inserted.unshift(Object.assign(card, { uploaded_at: kelmaNow() }))
+          const full = kelmaStorageFull(result.storageFull)
+          await showAlert({
+            icon: 'warning',
+            title: 'Saved to deck',
+            text: full ? `Saved to your deck, but not synced. ${full.text}` : result.warning || 'Saved to your deck but not uploaded to KelmaSync yet. Try again when sync is available.',
+            link: full?.plansUrl ? { href: full.plansUrl, label: 'Plans' } : null
+          })
+          return
+        }
+        if (result?.frontData?.error || result?.backData?.error) {
+          remove(card)
+          let text = 'Card upload failed: '
+          if (result.frontData?.error) text += `Front: ${result.frontData.error}. `
+          if (result.backData?.error) text += `Back: ${result.backData.error}. `
+          throw new Error(text)
+        }
+        cardId = String(result?.frontData?.result || '')
       }
       remove(card)
-      if (result?.frontData?.error || result?.backData?.error) {
-        let text = 'Card upload failed: '
-        if (result.frontData?.error) text += `Front: ${result.frontData.error}. `
-        if (result.backData?.error) text += `Back: ${result.backData.error}. `
-        throw new Error(text)
-      }
       groups.inserted.unshift(Object.assign(card, { uploaded_at: kelmaNow() }))
-      const cardId = String(result?.frontData?.result || '')
-      const shouldLink = videoSettings?.autoCardLink && preference === 'new' && card.non_english_word && linkFrom && linkTo
+      const shouldLink = videoSettings?.autoCardLink && preference === 'new' && card.non_english_word && linkFrom && linkTo && cardId
       const linked = shouldLink
         ? { words: [{ form: card.non_english_word, description: '', translation: '' }], status: 'new', rootText: card.non_english_word || card.english_word || '', cardId, linkedDeck: cardDeck || '' }
         : null
@@ -268,7 +279,7 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
       view.progress(card)
       clearP(500)
       card.uploading = false
-      void showAlert({ icon: 'success', title: 'Card uploaded!' })
+      void showAlert({ icon: 'success', title: toConnect ? 'Card added!' : 'Card uploaded!' })
       // Linked: the forms the server added with the word get their colour too.
       linking?.then(data => {
         const forms = Array.isArray(data?.addedWords) ? data.addedWords.filter(word => word?.form) : []
@@ -279,7 +290,8 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
       clearP()
       view.render()
       const message = err.message
-      if (/not configured|not connected|auth/i.test(String(message))) await showAlert({ icon: 'warning', title: 'Saved locally', text: 'Not uploaded to KelmaSync yet. Try again when sync is available.' })
+      if (toConnect) await showAlert({ icon: 'error', title: 'Couldn’t add the card', text: /duplicate/i.test(message) ? 'That card is already in the deck. Turn off Refuse duplicates in Settings → Your cards → Tags and duplicates to add it anyway.' : message })
+      else if (/not configured|not connected|auth/i.test(String(message))) await showAlert({ icon: 'warning', title: 'Saved locally', text: 'Not uploaded to KelmaSync yet. Try again when sync is available.' })
       else await showAlert({ icon: 'error', title: 'Upload failed', text: message })
     } finally {
       count()

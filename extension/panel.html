@@ -433,18 +433,63 @@
       <section id="card-mode-setting" class="settings-section" aria-labelledby="card-mode-title">
         <h2 id="card-mode-title" class="section-title">Who fills them in</h2>
         <div class="options" role="radiogroup" aria-labelledby="card-mode-title">
-          <label class="option">
-            <input type="radio" name="card-mode" value="auto">
+          <label class="option" id="writer-kelma-option">
+            <input type="radio" name="card-writer" value="kelma">
             <svg class="ico"><use href="#i-book"/></svg>
-            <span><strong>Filled in for you</strong><span id="card-mode-note" class="fine"></span></span>
+            <span><strong>Kelma</strong><span class="fine">Kelma writes the whole card, as on kelma.tech.</span></span>
           </label>
           <label class="option">
-            <input type="radio" name="card-mode" value="manual">
+            <input type="radio" name="card-writer" value="openrouter">
+            <svg class="ico"><use href="#i-key"/></svg>
+            <span><strong>Your OpenRouter key</strong><span id="writer-openrouter-note" class="fine">Kelma’s card writer on your own key: the same parts, on your credits.</span></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="card-writer" value="dictionary">
+            <svg class="ico"><use href="#i-globe"/></svg>
+            <span><strong>Your dictionary</strong><span id="card-mode-note" class="fine"></span></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="card-writer" value="you">
             <svg class="ico"><use href="#i-pencil"/></svg>
             <span><strong>You fill them in</strong><span class="fine">The line, its sound and picture are there; you write the meaning, as in asbplayer.</span></span>
           </label>
         </div>
-        <p class="fine">Either way, every card waits in Cards for you to check before it’s added.</p>
+        <div id="writer-openrouter-settings" class="stack" hidden>
+          <p id="writer-openrouter-status" class="message warning" hidden></p>
+          <details class="fold">
+            <summary><span>Audio and grammar</span><span id="writer-openrouter-summary" class="fine"></span></summary>
+            <div class="stack">
+              <div class="pair">
+                <label class="field">
+                  <span class="label">Speech model</span>
+                  <input id="card-voice-model" type="text" maxlength="200" spellcheck="false" placeholder="google/gemini-2.5-flash-tts">
+                </label>
+                <label class="field">
+                  <span class="label">Voice</span>
+                  <input id="card-voice" type="text" maxlength="64" spellcheck="false" placeholder="Kore">
+                </label>
+              </div>
+              <p class="fine">The word, its meaning and the example sentences are read aloud, as Kelma’s cards are. The word’s own recording comes from Wikimedia when it has one. Leave the model empty for no generated audio.</p>
+              <label class="switch-row">
+                <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-book"/></svg></span>
+                <span><strong>Grammar explanation</strong><span class="fine">On the back of each card, from your key.</span></span>
+                <input id="card-grammar" type="checkbox" role="switch">
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </details>
+        </div>
+        <p class="fine">Whoever fills them in, every card waits in Cards for you to check before it’s added.</p>
+      </section>
+
+      <section id="card-sides-setting" class="settings-section" aria-labelledby="card-sides-title">
+        <h2 id="card-sides-title" class="section-title">Each card</h2>
+        <label class="switch-row" id="card-both-row">
+          <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-retry"/></svg></span>
+          <span><strong>Both directions</strong><span id="card-both-note" class="fine">Also the reverse card: from the meaning to the word.</span></span>
+          <input id="card-both" type="checkbox" role="switch" checked>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
       </section>
 
       <section id="connect-settings" class="settings-section" aria-labelledby="connect-title" hidden>
@@ -452,6 +497,16 @@
         <div class="connect-head">
           <p id="connect-status" class="vault-status"><svg class="ico"><use href="#i-server"/></svg><span></span></p>
           <button id="connect-check" type="button" class="link small">Connect</button>
+        </div>
+        <div id="connect-format" class="options compact-options" role="radiogroup" aria-label="Card format" hidden>
+          <label class="option">
+            <input type="radio" name="connect-format" value="kelma">
+            <span><strong>Kelma’s card</strong><span class="fine">Front and back, as Kelma adds it to KelmaSync, with all its audio and pictures.</span></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="connect-format" value="fields">
+            <span><strong>Your note type</strong><span class="fine">Your own fields: the line, the word, its meaning… placed as you choose.</span></span>
+          </label>
         </div>
         <div id="connect-model-settings" class="stack" hidden>
           <label class="field">
