@@ -5,7 +5,7 @@ import { alignTranslations, createLineTranslator } from '../lib/line-translation
 import { createLiveEngine, liveQuality, whisperLanguage } from '../lib/live-subtitles.js'
 import { SiteAccessError, createOverlayBridge, hasSiteAccess, isPlayerPage, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
-import { pageSource, pdfAddress, pickPageTrack, playerSource, readPageSubtitles, readStreamingTracks, readYouTubeLanguages } from '../lib/page-subtitles.js'
+import { fetchYouTubeCaptions, pageSource, pdfAddress, pickPageTrack, playerSource, readPageSubtitles, readStreamingTracks, readYouTubeCaptions, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
 import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
@@ -1342,9 +1342,18 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (!pendingAccess) return
     const { origins, tab } = pendingAccess
     // Asked straight from the click, as browsers require.
-    const follow = pendingAccess.follow
-    void requestSiteAccess(origins).then(granted => {
+    const { follow, reload } = pendingAccess
+    void requestSiteAccess(origins).then(async granted => {
       if (!granted) return
+      $('site-access').hidden = true
+      // A site whose player loads its own subtitles: the page script must be there from the
+      // start, so the page loads again (YouTube's captions are read as they are).
+      if (reload && !page?.youtubeId && tab.id === tabId) {
+        await api.runtime.sendMessage({ type: 'lle-sync-page-scripts' }).catch(() => {})
+        trackStatus('Loading the page again so Kelma sees its subtitles…', 'busy')
+        await api.tabs.reload(tab.id).catch(() => {})
+        return
+      }
       if (follow) void followTab(tab, { force: true })
       else void showOnVideo(tab)
     })
@@ -1421,7 +1430,25 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const tracks = results.sort((a, b) => a.frameId - b.frameId).flatMap(result => (Array.isArray(result?.result) ? result.result : []))
     // A streaming service's own tracks for the episode playing.
     const streaming = await inPage(tab, readStreamingTracks, [], 'MAIN')
-    return [...tracks.slice(0, 12), ...(Array.isArray(streaming) ? streaming.slice(0, 40) : [])]
+    return [...await youtubeTracks(tab), ...tracks.slice(0, 12), ...(Array.isArray(streaming) ? streaming.slice(0, 40) : [])]
+  }
+  // YouTube's own captions, read in the page (written ones before automatic ones),
+  // and YouTube's translation into the language studied and the learner's own.
+  async function youtubeTracks(tab) {
+    if (!page?.youtubeId || !/(^|\.)youtube(-nocookie)?\.com$/.test(new URL(tab.url || 'about:blank').hostname)) return []
+    const found = await inPage(tab, readYouTubeCaptions, [page.youtubeId], 'MAIN')
+    const list = (Array.isArray(found?.tracks) ? found.tracks : []).filter(item => item?.url)
+      .sort((a, b) => Number(a.asr) - Number(b.asr))
+      .map(item => ({ ...item, youtube: true, service: 'youtube' }))
+    const has = code => list.some(item => languageCode(item.lang) === code)
+    const translatable = new Set((found?.translations || []).map(item => languageCode(item.lang)))
+    const source = list.find(item => !item.asr) || list[0]
+    for (const name of [study.from, study.to]) {
+      const code = languageCode(name)
+      if (!source || !code || has(code) || !translatable.has(code)) continue
+      list.push({ url: source.url, tlang: code, lang: code, label: `${languageName(code)} (translated by YouTube)`, youtube: true, service: 'youtube', translated: true })
+    }
+    return list
   }
 
   // A track's lines: its text or cues, or (a streaming service's) its file,
@@ -1436,10 +1463,31 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     return { text, url: response.url || url }
   }
   async function cuesOfTrack(item) {
-    if (!item.url) return (item.text ? parseSubtitles(item.text) : normalizeCues(item.cues)).slice(0, 10_000)
+    if (!item.url) return (item.text ? parseAnySubtitles(item.text) : normalizeCues(item.cues)).slice(0, 10_000)
+    // YouTube's captions are fetched by the page itself (with its token and cookies).
+    if (item.youtube) {
+      const text = tabId ? await inPage({ id: tabId }, fetchYouTubeCaptions, [item.url, item.tlang || ''], 'MAIN') : ''
+      const cues = text ? parseAnySubtitles(text).slice(0, 10_000) : []
+      if (!cues.length) throw new Error('YouTube didn’t send these captions. Let the video play a moment, then try again.')
+      return cues
+    }
     const origin = new URL(item.url).origin
     if (!(await hasSiteAccess(origin))) {
       throw new Error(`Kelma needs access to ${new URL(origin).hostname} to read these subtitles.`)
+    }
+    // Text segments (DASH): fetched a few at a time, joined.
+    if (Array.isArray(item.segments) && item.segments.length > 1) {
+      const lists = new Array(item.segments.length)
+      let next = 0
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (next < item.segments.length) {
+          const at = next++
+          lists[at] = parseAnySubtitles((await fetchSubtitleText(item.segments[at]).catch(() => ({ text: '' }))).text)
+        }
+      }))
+      const joined = joinCues(lists.filter(Boolean))
+      if (!joined.length) throw new Error('No subtitle lines were found in that track.')
+      return joined.slice(0, 10_000)
     }
     const file = await fetchSubtitleText(item.url)
     const pieces = subtitlePlaylistPieces(file.text, file.url)
@@ -1489,6 +1537,13 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       const savedCues = saved?.srt ? parseSubtitles(saved.srt) : []
       if (savedCues.length) return { cues: savedCues, title: `${study.from} · ${ORIGINS[saved.track?.source] || 'saved'}`, lang: code }
       if (page.youtubeId) {
+        // YouTube's own captions from the page first (saved with the video); Kelma's server when the page can't give them.
+        const direct = pickPageTrack(tracks.filter(item => item.youtube), code)
+        const directCues = direct ? await cuesOfTrack(direct).catch(() => []) : []
+        if (directCues.length) {
+          void kelma.saveSubtitles(page.sourceKey, cuesToSrt(directCues), { language: code, source: 'youtube' }).catch(() => {})
+          return { cues: directCues, title: youtubeTitle(direct), lang: code }
+        }
         const youtube = await kelma.youtubeSubtitles(page.youtubeId, code).catch(() => null)
         const cues = youtube ? parseSubtitles(youtube.srt) : []
         if (cues.length) {
@@ -1501,9 +1556,11 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const cues = own ? await cuesOfTrack(own).catch(() => []) : []
     if (!cues.length) return null
     const lang = languageCode(own.lang) || await detectTextLanguage(cues.slice(0, 80).map(cue => cue.text).join(' '))
-    const service = { netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+' }[own.service]
+    if (own.youtube) return { cues, title: youtubeTitle(own), lang }
+    const service = { netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+', jellyfin: 'Jellyfin', plex: 'Plex' }[own.service]
     return { cues, title: `${languageName(lang) || own.label || 'Subtitles'} · ${service ? `from ${service}` : 'from the page'}`, lang }
   }
+  const youtubeTitle = item => `${languageName(languageCode(item.lang)) || item.label} · YouTube captions${item.translated ? ' (translated)' : item.asr ? ' (automatic)' : ''}`
 
   // Kelma's player: a video file from this computer, in a new tab the panel follows.
   const openPlayer = () => void api.tabs.create({ url: api.runtime.getURL('player.html') })
@@ -1514,14 +1571,14 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   const pdfViewer = api.runtime.getURL('pdf.html')
   const viewedPdf = url => (String(url || '').startsWith(pdfViewer) ? new URL(url).searchParams.get('file') || '' : '')
 
-  async function followTab(tab, { force = false } = {}) {
+  async function followTab(tab, { force = false, reloaded = false } = {}) {
     // Kelma's own pages (the panel opened as a tab) aren't studied; its PDF view is read.
     const pdf = viewedPdf(tab?.url)
     const player = isPlayerPage(tab?.url)
     if (tab?.url?.startsWith(api.runtime.getURL('')) && !pdf && !player) return
     const next = pdf ? { ...pageSource(pdf), viewer: true } : player ? playerSource(tab.url) : pageSource(tab?.url)
-    if (!force && next && next.sourceKey === page?.sourceKey && tab.id === tabId) {
-      // The same page reloaded: put the line back on its video.
+    if (!force && next && next.sourceKey === page?.sourceKey && tab.id === tabId && (track || !reloaded)) {
+      // The same page reloaded: put the line back on its video (without subtitles yet: look again).
       if (track && !overlay.connected && tab.status === 'complete') await showOnVideo(tab)
       return
     }
@@ -1597,6 +1654,18 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       return
     }
 
+    // The page itself must be open to Kelma first (its subtitles, its video).
+    const origin = new URL(tab.url).origin
+    if (!(await hasSiteAccess(origin))) {
+      if (ticket !== following) return
+      const host = new URL(origin).hostname.replace(/^www\./, '')
+      pendingAccess = { origins: [origin], tab, follow: true, reload: true }
+      $('site-access').textContent = `Allow Kelma on ${host}`
+      $('site-access').hidden = false
+      $('track-title').textContent = page.youtubeId ? 'YouTube' : host
+      trackStatus(`Allow Kelma on ${host} to find its subtitles and show them on the video`, 'attention')
+      return
+    }
     trackStatus('Looking for subtitles…', 'busy')
     // A player in another site's frame: its video and subtitles need access there first.
     const frame = await videoFrame(tab.id).catch(() => null)
@@ -1639,7 +1708,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   })
   api.tabs.onUpdated.addListener((id, change, tab) => {
     if (!tab.active || (windowId !== undefined && tab.windowId !== windowId)) return
-    if (change.url || change.status === 'complete') void followTab(tab)
+    if (change.url || change.status === 'complete') void followTab(tab, { reloaded: change.status === 'complete' })
   })
   // Back in the panel (perhaps after clicking Kelma's toolbar button on a tab).
   window.addEventListener('focus', () => { if (session) void activeTab().then(tab => followTab(tab)) })

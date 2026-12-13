@@ -91,6 +91,42 @@ mining tool most learners know. What it does, and where Kelma stands.
 | Mark the hovered word's status from the keyboard | Done: 1–5 (New … Ignore), 0 none |
 | Yomitan: dictionary lookups (readings, frequency, pitch) | Done: the word panel can use Yomitan's dictionaries through its API (yomitan-api); or Wiktionary, your own OpenRouter prompt, or Kelma |
 | Known-word statistics for a video | Done: comprehension per video, with the change since the first time |
-| Online subtitle search (Jimaku, anime) | Not planned: Kelma makes subtitles from the speech or the picture instead |
-| Recipes (importable presets), WebSocket server, Android app | Not planned |
+| Online subtitle search (Jimaku, anime) | Not yet (Kelma makes subtitles from the speech or the picture meanwhile) |
+| Recipes (importable presets), WebSocket server, Android app | Not yet |
+| Up to three subtitle tracks on the video at once | Partly: the line and its translation line (a second track or translated) |
+| Image subtitles (PGS, VobSub) in local files | Not yet |
+| Embedded subtitles of a file on Plex (asbplayer asks Plex's transcoder) | Not yet: Plex's sidecar subtitle files are read |
 | Beyond asbplayer: live subtitles on the learner's computer, romanization, translation line, phrases, grammar and dialects, PDFs and any page, progress and streaks, review breaks, the assistant | Kelma only |
+
+### Sites
+
+asbplayer has a page script per site. Kelma reads YouTube from its player, the
+streaming services from their track lists, and every other site you allow from
+what its player loads (subtitle files, HLS and DASH tracks, subtitle links in its
+data). *Fixture* means checked end to end against a page that loads its
+subtitles the way that site does; *not yet checked* means it relies on the same
+mechanism but hasn't been tried on the real site.
+
+| Site | How Kelma finds its subtitles | Checked |
+| --- | --- | --- |
+| YouTube (and embeds) | The player's caption tracks (with YouTube's token), read in the page; YouTube's translation into your languages; Kelma's server as a fallback | Fixture; real site not yet checked |
+| Netflix | The playback manifest's text tracks; seeks through Netflix's player; audio tracks | Fixture |
+| Prime Video (and Amazon) | The playback resources' subtitle URLs | Not yet checked |
+| Disney+ | HLS subtitle renditions | Not yet checked |
+| Max | DASH text segments; seeks through Max's player | Fixture (DASH); real site not yet checked |
+| Crunchyroll | Subtitle links in its API answers; seeks through its timeline | Not yet checked |
+| Hulu | Its playlist's map of languages to WebVTT files | Fixture |
+| Hulu Japan, Bandai Channel, TVer, U-Next, Rutube, SVT Play, DR TV, NPO Start, Nijapanese | Subtitle links in their API answers | Not yet checked |
+| NRK TV | Its manifest's `webVtt` links | Fixture |
+| Bilibili | `subtitle_url` links and Bilibili's subtitle JSON | Fixture |
+| Viki, OSN+, iWantTFC, Disney+ apps | DASH text tracks (text segments; text inside MP4 boxes isn't read yet) | Fixture (DASH) |
+| Areena Yle, UR Play | HLS subtitle renditions | Not yet checked |
+| Jellyfin, Emby | Their API: the text subtitle streams of what's playing | Fixture |
+| Plex | Its API: the item's subtitle files | Not yet checked |
+| Stremio | The subtitle file its player loads (its add-ons' lists aren't read yet) | Not yet checked |
+| Archive.org, OK.ru, VK Video, Twitch, any page | The video's own tracks | Fixture (generic) |
+| Any other site | Subtitle files, HLS/DASH tracks and subtitle links its player loads (asbplayer's generic detection) | Fixture |
+| Files on your computer | Kelma's player, MKV/WebM text tracks | Fixture |
+
+The first time on a site Kelma asks for access to it; for sites whose player
+loads its own subtitles, the page then loads again so Kelma sees them.

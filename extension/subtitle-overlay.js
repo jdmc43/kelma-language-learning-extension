@@ -703,7 +703,8 @@
 
     // ---- The page's own player (page-player.js, in the page's world) ----
     // Netflix's player stops with an error when its video element is moved: it seeks itself.
-    const NETFLIX = /(^|\.)netflix\.com$/.test(location.hostname)
+    // (Max and Crunchyroll too: their players seek themselves, the element alone misleads them.)
+    const NETFLIX = /(^|\.)(netflix\.com|max\.com|hbomax\.com|crunchyroll\.com)$/.test(location.hostname)
     let asked = 0
     function askPage(type, extra = {}) {
       const id = `k${++asked}`

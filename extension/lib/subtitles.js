@@ -160,10 +160,48 @@ export function stripSoundNotes(cues) {
   return out
 }
 
-/** 'vtt' | 'srt' | 'ttml' | 'ass' | 'sbv' | null for text that looks like a subtitle file. */
+/**
+ * YouTube's caption JSON (json3): its events' pieces joined. Automatic captions
+ * show each line until the next begins: overlaps are cut there.
+ */
+export function parseYouTubeJson3(text) {
+  let data
+  try { data = JSON.parse(text) } catch { return [] }
+  const cues = []
+  for (const event of Array.isArray(data?.events) ? data.events : []) {
+    if (!Array.isArray(event?.segs) || !Number.isFinite(event.tStartMs)) continue
+    const body = event.segs.map(seg => String(seg?.utf8 ?? '')).join('').replace(/[ \t]+/g, ' ').split('\n').map(line => line.trim()).filter(Boolean).join('\n')
+    if (!body) continue
+    const start = event.tStartMs / 1000
+    cues.push({ start, end: start + (Number(event.dDurationMs) || 2000) / 1000, text: body })
+  }
+  cues.sort((a, b) => a.start - b.start)
+  for (let i = 0; i < cues.length - 1; i++) if (cues[i].end > cues[i + 1].start && cues[i + 1].start > cues[i].start) cues[i].end = cues[i + 1].start
+  return cues
+}
+
+/**
+ * Bilibili's subtitle JSON: { body: [{ from, to, content }] }.
+ */
+export function parseBilibiliJson(text) {
+  let data
+  try { data = JSON.parse(text) } catch { return [] }
+  return (Array.isArray(data?.body) ? data.body : [])
+    .map(item => ({ start: Number(item?.from), end: Number(item?.to), text: String(item?.content ?? '').trim() }))
+    .filter(cue => Number.isFinite(cue.start) && cue.end > cue.start && cue.text)
+    .sort((a, b) => a.start - b.start)
+}
+
+/** 'vtt' | 'srt' | 'ttml' | 'ass' | 'sbv' | 'json3' | 'bilibili' | null for text that looks like a subtitle file. */
 export function subtitleFormat(text) {
   const head = String(text || '').replace(/^\uFEFF/, '').trimStart().slice(0, 400)
   if (/^WEBVTT\b/.test(head)) return 'vtt'
+  if (/^\{/.test(head)) {
+    const start = String(text).slice(0, 3000)
+    if (/"events"\s*:\s*\[/.test(start) && /"tStartMs"|"wireMagic"/.test(start)) return 'json3'
+    if (/"body"\s*:\s*\[/.test(start) && /"from"\s*:/.test(start) && /"content"\s*:/.test(start)) return 'bilibili'
+    return null
+  }
   if (/^\[script info\]/i.test(head) || /^dialogue\s*:/im.test(String(text).slice(0, 20_000))) return 'ass'
   if (/^\d+:\d{2}:\d{2}\.\d{3},\d+:\d{2}:\d{2}\.\d{3}\s*\n/.test(head)) return 'sbv'
   if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<tt\b/.test(head) || (/^<\?xml/.test(head) && /<tt\b/.test(String(text).slice(0, 4000)))) return 'ttml'
@@ -177,6 +215,8 @@ export function parseAnySubtitles(text) {
   if (format === 'ttml') return parseTtml(text)
   if (format === 'ass') return parseAss(text)
   if (format === 'sbv') return parseSbv(text)
+  if (format === 'json3') return parseYouTubeJson3(text)
+  if (format === 'bilibili') return parseBilibiliJson(text)
   return format ? parseSubtitles(String(text)) : []
 }
 
