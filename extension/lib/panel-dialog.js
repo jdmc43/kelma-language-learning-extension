@@ -47,3 +47,55 @@ export function chooseAction({ title, detail, choices }) {
     dialog.showModal()
   })
 }
+
+/**
+ * A message with an OK button (kelma.tech's alerts: "Card uploaded!", "Saved to
+ * deck", "Upload failed"): icon 'success' | 'warning' | 'error' | 'question';
+ * link: { href, label } under the text. Resolves when it's closed.
+ */
+export function showAlert({ icon = '', title, text = '', link = null }) {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'alert notice'
+  if (icon) {
+    const mark = document.createElement('span')
+    mark.className = `alert-icon ${icon}`
+    mark.setAttribute('aria-hidden', 'true')
+    mark.textContent = { success: '✓', warning: '!', error: '✕', question: '?' }[icon] || ''
+    dialog.append(mark)
+  }
+  const heading = document.createElement('h2')
+  heading.textContent = title
+  dialog.append(heading)
+  if (text) {
+    const body = document.createElement('p')
+    body.textContent = text
+    dialog.append(body)
+  }
+  if (link?.href) {
+    const footer = document.createElement('p')
+    footer.className = 'alert-footer'
+    const a = document.createElement('a')
+    a.href = link.href
+    a.target = '_blank'
+    a.rel = 'noopener'
+    a.textContent = link.label || link.href
+    footer.append(a)
+    dialog.append(footer)
+  }
+  const actions = document.createElement('form')
+  actions.method = 'dialog'
+  actions.className = 'actions end'
+  const ok = document.createElement('button')
+  ok.type = 'submit'
+  ok.value = 'ok'
+  ok.className = 'button primary'
+  ok.textContent = 'OK'
+  actions.append(ok)
+  dialog.append(actions)
+  document.body.append(dialog)
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => { dialog.remove(); resolve() }, { once: true })
+    dialog.showModal()
+    ok.focus()
+  })
+}

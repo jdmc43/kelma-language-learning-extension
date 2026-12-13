@@ -22,8 +22,8 @@ export function createLookup({ kelma, study, words, openRouterSuggest, openRoute
     render()
   }
 
-  /** { chips, entries, text, source, link, empty } for a word in its line. */
-  async function lookup(word, context) {
+  /** { chips, entries, text, source, link, empty } for a word in its line (dialect: a card's, for OpenRouter). */
+  async function lookup(word, context, { dialect = '' } = {}) {
     const code = languageCode(study().from)
     const using = source()
     if (using === 'yomitan') {
@@ -48,7 +48,7 @@ export function createLookup({ kelma, study, words, openRouterSuggest, openRoute
       if (!token || !model) return wiktionary(token ? 'add a model in Settings for AI meanings' : 'unlock your OpenRouter key in Settings for AI meanings')
       const { from, to } = study()
       const [chips, text] = await Promise.all([
-        openRouterSuggest(word, context).catch(() => []),
+        openRouterSuggest(word, context, dialect).catch(() => []),
         preference.prompt.trim() ? explainWord({ token, model, prompt: preference.prompt, text: word, context, from, to }) : Promise.resolve('')
       ])
       return { chips, text, source: text ? 'Your prompt on OpenRouter' : '', empty: 'No suggestions for this one.' }

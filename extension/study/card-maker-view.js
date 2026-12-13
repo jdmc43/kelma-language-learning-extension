@@ -1,66 +1,49 @@
 // kelma.tech's Card Maker, as Study and the Media Helper showed it (PostCard,
 // compact, with its queues on top, and CardComponent): the header with the
 // queues, the counter (n/N), Flip, Redo, Reject and Accept; the card itself with
-// its two faces — the front (Base meaning, its sentences, the picture) and the
-// back (Learning word or phrase, its sentences with their audio, the scene,
-// forms, dialect, the reading blurred until tapped, the grammar explanation) —
-// and the progress of a card being written or added. The same view for every
-// account: Kelma's cards when kelma.tech's own Card Maker isn't there, and the
-// cards made from the learner's own sources (KelmaConnect, their sync server).
+// its two faces — the front (Base meaning, its sentences, the picture with
+// "Get another image") and the back (Learning word or phrase, its word audio and
+// where it comes from, its sentences with their audio, the scene, forms,
+// dialect, the reading blurred until tapped, the grammar explanation); the card
+// opened over the panel when tapped (the panel is narrow, as kelma.tech's phone
+// layout); the progress of a card being written or added; the word typed in,
+// with this card's dialect and the translations Kelma suggests (Auto On/Off);
+// and what happened (a plan's limit, an error, the free plan's cards left).
+// The same view for every account: Kelma's cards when kelma.tech's own Card
+// Maker isn't there, and the cards made from the learner's own sources.
 //
 // Cards have kelma.tech's shape: { id, english_word, english_sentences,
-// non_english_word, non_english_sentences, img_url, image_source, audio:
-// { frontWordUrl, backWordUrl, sentenceUrls, sceneVideoUrl }, forms,
-// dialect_word, dialect, dialect_primary, transliteration, ipa,
-// pronunciation_guide, grammar_explanation, generation_error, image_warning,
-// date, loading, uploading, progress: { label, step, total, pct } }.
+// non_english_word, non_english_sentences, img_url, image_source, image_side,
+// image_attribution, image_warning, audio: { frontWordUrl, backWordUrl,
+// backWordVideoUrl, sentenceUrls, sceneVideoUrl, sceneVideoPosterUrl },
+// scene_word_audio, scene_word_clip, forms, dialect_word, dialect_transliteration,
+// dialect, dialect_primary, transliteration, ipa, pronunciation_guide,
+// grammar_explanation, generation_error, date, loading, uploading, swappingImage,
+// progress: { label, step, total, pct } }.
+import { button, creditBlock, debounced, el, icon } from './card-dom.js'
+import { createDialectControls } from './card-dialect-controls.js'
+import { cardWordAudio } from './word-audio-dialog.js'
 
-const SVG = 'http://www.w3.org/2000/svg'
-// heroicons (24 solid), as kelma.tech's buttons
-const ICONS = {
-  flip: 'M15.97 2.47a.75.75 0 0 1 1.06 0l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 1 1-1.06-1.06l3.22-3.22H7.5a.75.75 0 0 1 0-1.5h11.69l-3.22-3.22a.75.75 0 0 1 0-1.06Zm-7.94 9a.75.75 0 0 1 0 1.06l-3.22 3.22H16.5a.75.75 0 0 1 0 1.5H4.81l3.22 3.22a.75.75 0 1 1-1.06 1.06l-4.5-4.5a.75.75 0 0 1 0-1.06l4.5-4.5a.75.75 0 0 1 1.06 0Z',
-  redo: 'M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z',
-  reject: 'M5.47 5.47a.75.75 0 0 1 1.06 0L12 10.94l5.47-5.47a.75.75 0 1 1 1.06 1.06L13.06 12l5.47 5.47a.75.75 0 1 1-1.06 1.06L12 13.06l-5.47 5.47a.75.75 0 0 1-1.06-1.06L10.94 12 5.47 6.53a.75.75 0 0 1 0-1.06Z',
-  accept: 'M19.916 4.626a.75.75 0 0 1 .208 1.04l-9 13.5a.75.75 0 0 1-1.154.114l-6-6a.75.75 0 0 1 1.06-1.06l5.353 5.353 8.493-12.74a.75.75 0 0 1 1.04-.207Z',
-  prev: 'M7.72 12.53a.75.75 0 0 1 0-1.06l7.5-7.5a.75.75 0 1 1 1.06 1.06L9.31 12l6.97 6.97a.75.75 0 1 1-1.06 1.06l-7.5-7.5Z',
-  next: 'M16.28 11.47a.75.75 0 0 1 0 1.06l-7.5 7.5a.75.75 0 0 1-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 0 1 1.06-1.06l7.5 7.5Z',
-  speaker: 'M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM18.584 5.106a.75.75 0 0 1 1.06 0c3.808 3.807 3.808 9.98 0 13.788a.75.75 0 0 1-1.06-1.06 8.25 8.25 0 0 0 0-11.668.75.75 0 0 1 0-1.06Z M15.932 7.757a.75.75 0 0 1 1.061 0 6 6 0 0 1 0 8.486.75.75 0 0 1-1.06-1.061 4.5 4.5 0 0 0 0-6.364.75.75 0 0 1 0-1.06Z',
-  stop: 'M4.5 7.5a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9Z'
-}
+export const CARD_WORD_MAX_LENGTH = 300
 
-function icon(name, size = 20) {
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('width', String(size))
-  svg.setAttribute('height', String(size))
-  svg.setAttribute('fill', 'currentColor')
-  svg.setAttribute('aria-hidden', 'true')
-  for (const d of ICONS[name].split(' M').map((part, i) => (i ? `M${part}` : part))) {
-    const path = document.createElementNS(SVG, 'path')
-    path.setAttribute('fill-rule', 'evenodd')
-    path.setAttribute('clip-rule', 'evenodd')
-    path.setAttribute('d', d)
-    svg.append(path)
-  }
-  return svg
-}
-
-const el = (tag, className, text) => {
-  const node = document.createElement(tag)
-  if (className) node.className = className
-  if (text !== undefined) node.textContent = text
-  return node
-}
-
-// kelma.tech's date: short date and time, 24-hour — the card's date is the
-// learner's local time written as if it were UTC (Kelma's server's way), shown back.
-function formattedDate(value) {
+// kelma.tech's date: short date and time, 24-hour, in the learner's time (Kelma's
+// server dates cards in UTC; toLocaleString shows them in local time).
+export function formattedDate(value) {
   const time = Date.parse(value || '')
   if (!Number.isFinite(time)) return ''
-  return new Date(time + new Date().getTimezoneOffset() * -60000).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'medium', hour12: false })
+  return new Date(time).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'medium', hour12: false })
 }
-/** Now, as Kelma's server dates a card (local time written as UTC). */
-export const kelmaNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString()
+/** Now, as Kelma's server dates a card. */
+export const kelmaNow = () => new Date().toISOString()
+
+// The card's words as reviewed (kelma.tech's utils/cardWords.js).
+const normalizeWord = value => String(value ?? '').replace(/\s+/g, ' ').trim()
+export const reviewedCardWords = card => ({ learningWord: normalizeWord(card?.non_english_word), baseWord: normalizeWord(card?.english_word) })
+export function reviewedCardWordsChanged(card) {
+  const words = reviewedCardWords(card)
+  return words.learningWord !== normalizeWord(card?.original_non_english_word ?? card?.non_english_word) ||
+    words.baseWord !== normalizeWord(card?.original_english_word ?? card?.english_word)
+}
 
 function normalizedForms(raw) {
   let list = []
@@ -74,38 +57,69 @@ function normalizedForms(raw) {
   }).filter(form => form.label)
 }
 
-const sameWord = (a, b) => String(a || '').normalize('NFC').replace(/[\u064B-\u0652\u0670]/g, '').trim().toLocaleLowerCase() ===
-  String(b || '').normalize('NFC').replace(/[\u064B-\u0652\u0670]/g, '').trim().toLocaleLowerCase()
+// A dialect form that is only spelled differently isn't flagged (kelma.tech's dialectWordDiffers).
+const compareForm = value => String(value || '').trim().toLowerCase()
+  .replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e8\u06ea-\u06ed]/g, '')
+  .replace(/\u0640/g, '').replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0649/g, '\u064a')
+  .replace(/\u0629/g, '\u0647').replace(/[\u0624\u0626]/g, '\u0621').replace(/\s+/g, ' ').trim()
+export function dialectWordDiffers(dialectWord, standardWord) {
+  const d = compareForm(dialectWord)
+  const std = compareForm(standardWord)
+  return Boolean(d && std && d !== std)
+}
+
+// kelma.tech's phone layout (the card opens over the page when tapped): a coarse
+// pointer, or narrower than 768px — always so in the panel.
+const mobileLike = () => window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768
 
 /**
  * The Card Maker in an element. queues: [{ value, label }]; cards(queue) gives
  * the queue's cards; editable(queue): their words can be edited and they can be
- * accepted; actions: { accept(card), reject(card), redo(card), queue(value) }.
- * prompt: { deck(), placeholder, chips(word) → Promise<string[]>, make(word) } or null.
+ * accepted; actions: { accept, reject, redo, queue(value), swapImage?, chooseWordAudio? }.
+ * prompt: { deck(), languages() → { from, to }, placeholder, makeTitle,
+ * translations(word) → Promise<string[]>, translationKey() (fetched again when it
+ * changes), make(word, { dialect, mode, guide }), dialect: { kelma(), guide, localVoice,
+ * source() → { dialect, mode } | null (the video's: locked) } } or null.
  */
-export function createCardMakerView(root, { queues, cards, editable = () => true, actions, prompt = null, emptyMessage = () => 'No cards yet. Make a card or switch view mode.', extras = () => [] }) {
+export function createCardMakerView(root, {
+  queues, cards, editable = () => true, actions, prompt = null,
+  emptyMessage = () => 'No cards yet. Make a card or switch view mode.', extras = () => [],
+  uploadingLabel = () => 'Uploading to KelmaSync…'
+}) {
   let queue = queues[0].value
   let index = 0
   let flipped = false
+  let modalOpen = false
+  let loading = false
   let player = null
   let playing = ''
   let currentKey = ''
+  const notes = { error: '', limit: '', free: null }
 
+  // (Revealed readings and opened grammar stay so while the card is shown again.)
+  const opened = new Set()
   const panel = el('div', 'cm-panel')
   const head = el('div', 'cm-head')
+  const headBar = el('div', 'cm-head-slot')
+  const headProgress = el('div', 'cm-head-slot')
+  const headRow = el('div', 'cm-head-row')
+  head.append(headBar, headProgress, headRow)
   const body = el('div', 'cm-body')
   panel.append(head, body)
+  const messages = el('div', 'cm-messages')
   root.replaceChildren(panel)
   let promptBox = null
+  let modal = null
 
   function stopAudio() {
     player?.pause()
     player = null
     playing = ''
-    root.querySelectorAll('video.cm-scene').forEach(video => video.pause())
+    for (const video of document.querySelectorAll('video.cm-scene')) video.pause()
   }
-  function play(url, key, render) {
+  function play(url, key) {
     if (!url) return
+    for (const video of document.querySelectorAll('video.cm-scene')) video.pause()
     if (player && playing === key) { stopAudio(); render(); return }
     stopAudio()
     const audio = new Audio(url)
@@ -119,77 +133,135 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
   const group = () => cards(queue) || []
   const current = () => group()[index] || null
   const keyOf = card => String(card?.id || card?.tempId || '')
+  const hasCurrent = () => Boolean(current() && !current().loading)
 
   function headButton(name, title, onClick, { tone = '', disabled = false } = {}) {
-    const button = el('button', `cm-icon${tone ? ` ${tone}` : ''}`)
-    button.type = 'button'
-    button.title = title
-    button.setAttribute('aria-label', title)
-    button.disabled = disabled
-    button.append(icon(name))
-    button.addEventListener('click', onClick)
-    return button
+    return button(`cm-icon${tone ? ` ${tone}` : ''}`, { title, icon: name, size: 20, disabled, onClick })
   }
+  const onFlip = () => { if (hasCurrent()) { flipped = !flipped; render() } }
+  const onRedo = () => { if (hasCurrent()) void actions.redo?.(current()) }
+  const onReject = () => { if (hasCurrent()) void actions.reject(current()) }
+  const onAccept = () => { const card = current(); if (card && !card.loading && !card.uploading) void actions.accept(card) }
+  const prev = () => { if (index > 0) { index--; render() } }
+  const next = () => { if (index < group().length - 1) { index++; render() } }
 
-  function renderHead() {
-    head.replaceChildren()
+  // The current card's progress: the bar along the header, its step and percent
+  // (patched in place, so the spinner and the stripe keep turning).
+  function renderProgress() {
     const card = current()
     const progress = card?.progress || null
     const busy = Boolean(card && (card.loading || card.uploading))
     if (progress || busy) {
-      const bar = el('div', 'cm-head-bar')
-      const fill = el('div', progress ? 'cm-head-fill' : 'cm-head-fill stripe')
-      if (progress) fill.style.width = `${progress.pct}%`
-      bar.append(fill)
-      head.append(bar)
-    }
+      let bar = headBar.firstElementChild
+      if (!bar) { bar = el('div', 'cm-head-bar'); bar.append(el('div')); headBar.append(bar) }
+      const fill = bar.firstElementChild
+      fill.className = progress ? 'cm-head-fill' : 'cm-head-fill stripe'
+      fill.style.width = progress ? `${progress.pct}%` : ''
+    } else headBar.replaceChildren()
     if (progress) {
-      const row = el('div', 'cm-progress')
-      row.append(el('span', 'cm-spin'), el('span', 'cm-progress-label', progress.label), el('span', 'cm-progress-steps', `Step ${progress.step}/${progress.total} · ${progress.pct}%`))
-      head.append(row)
+      let row = headProgress.firstElementChild
+      if (!row) {
+        row = el('div', 'cm-progress')
+        row.append(el('span', 'cm-spin'), el('span', 'cm-progress-label'), el('span', 'cm-progress-steps'))
+        headProgress.append(row)
+      }
+      row.children[1].textContent = progress.label
+      row.children[2].textContent = `Step ${progress.step}/${progress.total} · ${progress.pct}%`
+    } else headProgress.replaceChildren()
+  }
+  // A card's overlay (written, added, its image replaced), patched in place.
+  function patchOverlay(wrap, card) {
+    let box = wrap.querySelector(':scope > .kcard-overlay')
+    if (!(card.loading || card.uploading || card.swappingImage || card.progress)) { box?.remove(); return }
+    if (!box) {
+      box = el('div', 'kcard-overlay')
+      const bar = el('div', 'kcard-overlay-bar')
+      bar.append(el('div'))
+      box.append(bar, el('div', 'kcard-spinner'), el('span', 'kcard-overlay-label'), el('span', 'kcard-overlay-steps'))
+      wrap.append(box)
     }
-    const line = el('div', 'cm-head-row')
+    const fill = box.querySelector('.kcard-overlay-bar > div')
+    fill.className = card.progress ? 'kcard-overlay-fill' : 'kcard-overlay-fill stripe'
+    fill.style.width = card.progress ? `${card.progress.pct}%` : ''
+    box.querySelector('.kcard-overlay-label').textContent = card.progress?.label || (card.uploading ? uploadingLabel() : card.swappingImage ? 'Replacing image…' : 'Generating card…')
+    const steps = box.querySelector('.kcard-overlay-steps')
+    steps.textContent = card.progress ? `Step ${card.progress.step} of ${card.progress.total} · ${card.progress.pct}%` : ''
+    steps.hidden = !card.progress
+  }
+
+  function renderHead() {
+    renderProgress()
+    const line = headRow
+    line.replaceChildren()
     // The queues, beside the counter (Study's side panel).
     if (queues.length > 1) {
       const toggle = el('div', 'cm-queues')
       toggle.setAttribute('role', 'group')
       toggle.setAttribute('aria-label', 'Card queue')
       for (const item of queues) {
-        const button = el('button', '', item.label)
-        button.type = 'button'
-        button.setAttribute('aria-pressed', String(queue === item.value))
-        button.addEventListener('click', () => {
-          if (queue === item.value) return
-          queue = item.value
-          index = 0
-          flipped = false
-          stopAudio()
-          actions.queue?.(queue)
-          render()
+        const choice = button('', {
+          text: item.label,
+          onClick: () => {
+            if (queue === item.value) return
+            queue = item.value
+            index = 0
+            flipped = false
+            stopAudio()
+            actions.queue?.(queue)
+            render()
+          }
         })
-        toggle.append(button)
+        choice.setAttribute('aria-pressed', String(queue === item.value))
+        toggle.append(choice)
       }
       line.append(toggle)
     }
     const total = group().length
     const nav = el('div', 'cm-nav')
     nav.append(
-      headButton('prev', 'Previous', () => { if (index > 0) { index--; render() } }, { disabled: index <= 0 }),
+      headButton('prev', 'Previous', prev, { disabled: index <= 0 }),
       el('span', 'cm-count', `${total ? index + 1 : 0}/${total}`),
-      headButton('next', 'Next', () => { if (index < total - 1) { index++; render() } }, { disabled: index >= total - 1 })
+      headButton('next', 'Next', next, { disabled: index >= total - 1 })
     )
-    const has = Boolean(card && !card.loading)
+    const has = hasCurrent()
     const acts = el('div', 'cm-actions')
-    acts.append(headButton('flip', 'Flip', () => { flipped = !flipped; render() }, { disabled: !has }))
+    acts.append(headButton('flip', 'Flip', onFlip, { disabled: !has }))
     if (editable(queue)) {
       acts.append(
-        headButton('redo', 'Redo', () => { if (has) void actions.redo(card) }, { disabled: !has || !actions.redo }),
-        headButton('reject', 'Reject', () => { if (has) void actions.reject(card) }, { tone: 'danger', disabled: !has }),
-        headButton('accept', 'Accept', () => { if (has) void actions.accept(card) }, { tone: 'ok', disabled: !has || card.uploading })
+        headButton('redo', 'Redo', onRedo, { disabled: !has || !actions.redo }),
+        headButton('reject', 'Reject', onReject, { tone: 'danger', disabled: !has }),
+        headButton('accept', 'Accept', onAccept, { tone: 'ok', disabled: !has })
       )
     }
     line.append(nav, acts)
-    head.append(line)
+  }
+
+  // CardImage: the picture, its credit, and (on the side facing the learner) "Get another image".
+  function picture(card, canSwap) {
+    const box = el('div', 'kcard-image')
+    const frame = el('div', 'kcard-image-frame')
+    const img = el('img')
+    img.src = card.img_url
+    img.alt = ''
+    img.addEventListener('error', () => { img.replaceWith(el('div', 'kcard-image-missing', 'Image unavailable')) }, { once: true })
+    frame.append(img)
+    if (canSwap) {
+      const swap = button('kcard-swap', {
+        title: 'Choose a different cached, stock, or generated image',
+        label: 'Get another image',
+        icon: 'redo',
+        size: 16,
+        disabled: Boolean(card.swappingImage),
+        stop: true,
+        onClick: () => void actions.swapImage(card)
+      })
+      if (card.swappingImage) swap.classList.add('spinning')
+      frame.append(swap)
+    }
+    box.append(frame)
+    const credit = creditBlock(card.image_attribution)
+    if (credit) box.append(credit)
+    return box
   }
 
   // CardComponent: the two faces.
@@ -199,15 +271,16 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
     const sentenceUrls = Array.isArray(audio.sentenceUrls) ? audio.sentenceUrls : []
     const scenePicture = card.image_source === 'scene' || card.image_side === 'answer'
     const wrap = el('div', 'kcard')
+    wrap.cardRef = card
+    const cardKey = keyOf(card)
     const inner = el('div', `kcard-inner${flipped ? ' flipped' : ''}`)
-    const rerender = () => render()
 
-    const labelled = (text) => el('span', 'kcard-label', text)
+    const labelled = text => el('span', 'kcard-label', text)
     const wordInput = (field, label) => {
       const input = el('input', 'kcard-input')
       input.type = 'text'
       input.value = String(card[field] || '')
-      input.maxLength = 300
+      input.maxLength = CARD_WORD_MAX_LENGTH
       input.dir = 'auto'
       input.readOnly = !canEdit
       input.setAttribute('aria-label', label)
@@ -215,23 +288,7 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
       input.addEventListener('input', () => { card[field] = input.value })
       return input
     }
-    const smallButton = (text, onClick) => {
-      const button = el('button', 'kcard-small', text)
-      button.type = 'button'
-      button.addEventListener('click', event => { event.stopPropagation(); onClick() })
-      return button
-    }
-    const picture = () => {
-      const box = el('div', 'kcard-image')
-      const img = el('img')
-      img.src = card.img_url
-      img.alt = ''
-      img.addEventListener('error', () => { box.replaceChildren(el('div', 'kcard-image-missing', 'Image unavailable')) }, { once: true })
-      box.append(img)
-      const credit = card.image_attribution && (card.image_attribution.text || card.image_attribution.author)
-      if (credit) box.append(el('p', 'kcard-credit', String(credit)))
-      return box
-    }
+    const smallButton = (text, onClick, extra = {}) => button(`kcard-small${extra.className ? ` ${extra.className}` : ''}`, { text, stop: true, onClick, ...extra })
 
     // Front (in flow: its height is the card's)
     const front = el('div', 'kcard-face kcard-front')
@@ -242,9 +299,10 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
       error.setAttribute('role', 'alert')
       frontBody.append(error)
     }
-    if (audio.frontWordUrl) frontBody.append(smallButton(playing === 'front' ? 'Stop word audio' : 'Play word audio', () => play(audio.frontWordUrl, 'front', rerender)))
+    if (audio.frontWordUrl) frontBody.append(smallButton(playing === 'front' ? 'Stop word audio' : 'Play word audio', () => play(audio.frontWordUrl, 'front')))
     for (const sentence of card.english_sentences || []) if (sentence) frontBody.append(el('p', 'kcard-sentence', sentence))
-    if (card.img_url && !scenePicture) frontBody.append(picture())
+    // The picture is on the English side, except a scene's frame (with the answer).
+    if (card.img_url && !scenePicture) frontBody.append(picture(card, Boolean(actions.swapImage && canEdit && !flipped)))
     if (card.image_warning) frontBody.append(el('p', 'kcard-warning', card.image_warning))
     front.append(frontBody)
     const date = formattedDate(card.date)
@@ -256,7 +314,19 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
     backBody.append(labelled('Learning word or phrase'), wordInput('non_english_word', 'Learning card word or phrase'))
     if (audio.backWordUrl) {
       const row = el('div', 'kcard-row')
-      row.append(smallButton(playing === 'back' ? 'Stop word audio' : 'Play word audio', () => play(audio.backWordUrl, 'back', rerender)))
+      row.append(smallButton(playing === 'back' ? 'Stop word audio' : 'Play word audio', () => play(audio.backWordUrl, 'back')))
+      // The word's audio can be exchanged: the word as spoken in the video, or an AI voice.
+      if (actions.chooseWordAudio && canEdit) {
+        const wordAudio = cardWordAudio(card)
+        const choose = smallButton(wordAudio.label, () => { stopAudio(); render(); void actions.chooseWordAudio(card) }, {
+          className: 'kcard-word-audio',
+          title: wordAudio.hasClip ? 'Choose the word audio: from the video, or an AI voice' : 'Change the word’s AI voice'
+        })
+        choose.prepend(icon('flip', 14))
+        choose.dataset.cardWordAudio = ''
+        choose.dataset.cardWordAudioUse = wordAudio.use
+        row.append(choose)
+      }
       backBody.append(row)
     }
     let sceneVideo = null
@@ -266,28 +336,28 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
       const text = el('p', '', sentence)
       text.dir = 'auto'
       row.append(text)
-      const url = sentenceUrls[i] || (i === 0 && audio.sceneVideoUrl ? 'scene' : '')
-      if (url) {
+      if (sentenceUrls[i]) {
         const key = `sentence-${i}`
-        const button = el('button', 'kcard-speaker')
-        button.type = 'button'
         const on = playing === key
-        button.title = on ? 'Stop sentence audio' : `Play sentence ${i + 1} audio`
-        button.setAttribute('aria-label', button.title)
-        button.setAttribute('aria-pressed', String(on))
-        button.append(icon(on ? 'stop' : 'speaker', on ? 14 : 16))
-        button.addEventListener('click', event => {
-          event.stopPropagation()
-          if (i === 0 && sceneVideo) {
-            stopAudio()
-            if (!sceneVideo.paused) { sceneVideo.pause(); return }
-            sceneVideo.currentTime = 0
-            void sceneVideo.play().catch(() => {})
-            return
+        const speaker = button('kcard-speaker', {
+          title: on ? 'Stop sentence audio' : `Play sentence ${i + 1} audio`,
+          icon: on ? 'stop' : 'speaker',
+          size: on ? 14 : 16,
+          stop: true,
+          onClick: () => {
+            // The first line plays the scene's clip (picture and sound) when there is one.
+            if (i === 0 && sceneVideo) {
+              stopAudio()
+              if (!sceneVideo.paused) { sceneVideo.pause(); return }
+              sceneVideo.currentTime = 0
+              void sceneVideo.play().catch(() => {})
+              return
+            }
+            play(sentenceUrls[i], key)
           }
-          play(sentenceUrls[i], key, rerender)
         })
-        row.append(button)
+        speaker.setAttribute('aria-pressed', String(on))
+        row.append(speaker)
       }
       backBody.append(row)
     })
@@ -298,10 +368,11 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
       sceneVideo.controls = true
       sceneVideo.playsInline = true
       sceneVideo.preload = 'metadata'
+      sceneVideo.dataset.cardSceneClip = ''
       sceneVideo.addEventListener('click', event => event.stopPropagation())
       backBody.append(sceneVideo)
     }
-    if (card.img_url && scenePicture) backBody.append(picture())
+    if (card.img_url && scenePicture) backBody.append(picture(card, Boolean(actions.swapImage && canEdit && flipped)))
     const forms = normalizedForms(card.forms)
     if (forms.length) {
       const box = el('div', 'kcard-forms')
@@ -318,14 +389,14 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
     }
     if (card.dialect_word) {
       const row = el('div', 'kcard-dialect')
-      const differs = !sameWord(card.dialect_word, card.non_english_word)
+      const differs = dialectWordDiffers(card.dialect_word, card.non_english_word)
       const word = el('span', `kcard-dialect-word ${differs ? 'differs' : 'same'}`)
       if (differs) word.append(el('span', 'kcard-bang', '! '))
       word.append(card.dialect_word)
       row.append(word)
-      if (card.dialect_transliteration) row.append(blurred(card.dialect_transliteration, 'kcard-dialect-translit'))
-      if (card.dialect_primary) row.append(el('span', 'kcard-muted', ' (Standard)'))
-      else if (card.dialect) row.append(el('span', 'kcard-muted', ` (${card.dialect})`))
+      if (card.dialect_transliteration) row.append(blurred(card.dialect_transliteration, 'kcard-dialect-translit', `${cardKey}:dialect`))
+      if (card.dialect_primary) row.append(el('span', 'kcard-muted', '(Standard)'))
+      else if (card.dialect) row.append(el('span', 'kcard-muted', `(${card.dialect})`))
       backBody.append(row)
     }
     if (card.transliteration || card.ipa) {
@@ -333,16 +404,17 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
       const value = el('span', 'kcard-blur kcard-translit')
       if (card.transliteration) value.append(el('span', '', card.transliteration))
       if (card.ipa) value.append(el('span', card.transliteration ? 'kcard-ipa gap' : 'kcard-ipa', `[ ${card.ipa} ]`))
-      reveal(value)
+      reveal(value, `${cardKey}:reading`)
       row.append(value)
       backBody.append(row)
     }
     if (card.pronunciation_guide) backBody.append(el('p', 'kcard-guide', `Pronunciation guide: ${card.pronunciation_guide}`))
     if (card.grammar_explanation) {
       const details = el('details', 'kcard-grammar')
+      details.open = opened.has(`${cardKey}:grammar`)
+      details.addEventListener('toggle', () => { if (details.open) opened.add(`${cardKey}:grammar`); else opened.delete(`${cardKey}:grammar`) })
       details.addEventListener('click', event => event.stopPropagation())
-      const summary = el('summary', '', 'Grammar explanation')
-      details.append(summary, el('p', '', card.grammar_explanation))
+      details.append(el('summary', '', 'Grammar explanation'), el('p', '', card.grammar_explanation))
       backBody.append(details)
     }
     back.append(backBody)
@@ -351,133 +423,253 @@ export function createCardMakerView(root, { queues, cards, editable = () => true
     inner.append(front, back)
     wrap.append(inner)
 
-    // Loading / adding overlay with its progress
-    if (card.loading || card.uploading || card.progress) {
-      const overlay = el('div', 'kcard-overlay')
-      const bar = el('div', 'kcard-overlay-bar')
-      const fill = el('div', card.progress ? 'kcard-overlay-fill' : 'kcard-overlay-fill stripe')
-      if (card.progress) fill.style.width = `${card.progress.pct}%`
-      bar.append(fill)
-      overlay.append(bar, el('div', 'kcard-spinner'), el('span', 'kcard-overlay-label', card.progress?.label || (card.uploading ? 'Adding to your deck…' : 'Generating card…')))
-      if (card.progress) overlay.append(el('span', 'kcard-overlay-steps', `Step ${card.progress.step} of ${card.progress.total} · ${card.progress.pct}%`))
-      wrap.append(overlay)
-    }
+    // Loading / adding / replacing the image, with its progress
+    patchOverlay(wrap, card)
     return wrap
   }
-  function reveal(node) {
-    node.title = 'Tap to reveal'
-    node.addEventListener('click', () => {
-      const shown = node.classList.toggle('shown')
+  // Blurred until tapped (the Anki card's spoiler).
+  function reveal(node, key) {
+    const set = shown => {
+      node.classList.toggle('shown', shown)
       node.title = shown ? 'Tap to hide' : 'Tap to reveal'
+    }
+    set(opened.has(key))
+    node.addEventListener('click', () => {
+      if (opened.has(key)) opened.delete(key)
+      else opened.add(key)
+      set(opened.has(key))
     })
   }
-  function blurred(text, className) {
+  function blurred(text, className, key) {
     const node = el('span', `kcard-blur ${className}`, text)
-    reveal(node)
+    reveal(node, key)
     return node
+  }
+  // Rebuilding a card keeps the word being typed (its focus and caret) and where its back was scrolled.
+  function keepingFocus(container, rebuild) {
+    const focused = container.contains(document.activeElement) ? document.activeElement : null
+    const label = focused?.classList.contains('kcard-input') ? focused.getAttribute('aria-label') : ''
+    const caret = label ? [focused.selectionStart, focused.selectionEnd] : null
+    const scrolled = container.querySelector('.kcard-back')?.scrollTop || 0
+    const before = container.querySelector('.kcard')?.cardRef
+    rebuild()
+    const after = container.querySelector('.kcard')
+    if (!after || after.cardRef !== before) return
+    const back = after.querySelector('.kcard-back')
+    if (back && scrolled) back.scrollTop = scrolled
+    if (!label) return
+    const input = after.querySelector(`.kcard-input[aria-label="${label}"]`)
+    input?.focus()
+    try { input?.setSelectionRange(...caret) } catch {}
   }
 
   function renderBody() {
+    keepingFocus(body, fillBody)
+  }
+  function fillBody() {
     body.replaceChildren()
     const list = group()
     if (index >= list.length) index = Math.max(0, list.length - 1)
     const card = current()
+    // Every other card starts on its front (the picture's side), and the card over the panel closes.
+    if (keyOf(card) !== currentKey) { currentKey = keyOf(card); flipped = false; modalOpen = false }
+    if (loading) { body.append(el('p', 'cm-empty', 'Loading…')); return }
     if (!card) { body.append(el('p', 'cm-empty', emptyMessage(queue))); return }
-    // Every other card starts on its front, the picture's side.
-    if (keyOf(card) !== currentKey) { currentKey = keyOf(card); flipped = false }
-    body.append(renderCard(card))
+    const holder = el('div', 'cm-card-wrap')
+    // Tapped, the card opens over the panel (kelma.tech's phone layout).
+    holder.addEventListener('click', () => { if (mobileLike() && hasCurrent()) { modalOpen = true; renderModal() } })
+    holder.append(renderCard(card))
+    body.append(holder)
     // (KelmaConnect: Update last card, Open Add screen — asbplayer's, beside kelma.tech's.)
     const more = !card.loading && !card.uploading ? extras(card, queue) : []
     if (more.length) {
       const row = el('div', 'cm-extras')
-      for (const { label, run } of more) {
-        const button = el('button', 'cm-extra', label)
-        button.type = 'button'
-        button.addEventListener('click', () => void run(card))
-        row.append(button)
-      }
+      for (const { label, run } of more) row.append(button('cm-extra', { text: label, onClick: () => void run(card) }))
       body.append(row)
     }
+  }
+
+  // The card over the panel: its own Previous, Next, Refresh, Flip, Reject, Accept, and Close.
+  function renderModal() {
+    const card = hasCurrent() ? current() : null
+    if (!modalOpen || !card) {
+      modalOpen = false
+      modal?.remove()
+      modal = null
+      return
+    }
+    if (!modal) {
+      modal = el('div', 'cm-modal')
+      modal.addEventListener('click', event => { if (event.target === modal) closeModal() })
+      document.body.append(modal)
+    }
+    const box = el('div', 'cm-modal-box card-maker')
+    const tools = el('div', 'cm-modal-tools')
+    const tool = (name, title, onClick, { tone = '', disabled = false } = {}) => button(`cm-modal-tool${tone ? ` ${tone}` : ''}`, { title, icon: name, size: 16, disabled, onClick })
+    tools.append(
+      tool('prev', 'Previous', prev, { disabled: index <= 0 }),
+      tool('next', 'Next', next, { disabled: index >= group().length - 1 })
+    )
+    if (editable(queue)) tools.append(tool('redo', 'Refresh', onRedo, { disabled: !actions.redo }))
+    tools.append(tool('flip', 'Flip', onFlip))
+    if (editable(queue)) tools.append(tool('reject', 'Reject', onReject, { tone: 'danger' }), tool('accept', 'Accept', onAccept, { tone: 'ok', disabled: card.uploading }))
+    const preview = el('div', 'cm-modal-card')
+    preview.append(renderCard(card))
+    box.append(tools, preview, button('cm-modal-close', { text: 'Close', onClick: closeModal }))
+    keepingFocus(modal, () => modal.replaceChildren(box))
+  }
+  function closeModal() { modalOpen = false; renderModal() }
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && modalOpen && !document.querySelector('.cm-overlay')) closeModal() })
+
+  // ---- The prompt: a word typed in, this card's dialect, translations, Make card ----
+  const promptState = { word: '', translations: [], showAll: false, auto: true, key: '' }
+  let dialectControls = null
+  let fetchTicket = 0
+  const fetchTranslations = debounced(async () => {
+    if (!promptState.auto || !prompt?.translations) return
+    const word = promptState.word
+    const mine = ++fetchTicket
+    const list = word ? await prompt.translations(word).catch(() => []) : []
+    if (mine !== fetchTicket || word !== promptState.word) return
+    promptState.translations = list
+    renderPrompt()
+  }, 1000, 3000)
+  function setWord(text) {
+    promptState.word = text
+    promptState.translations = []
+    fetchTicket++
+    fetchTranslations()
+    renderPrompt()
   }
 
   function renderPrompt() {
     if (!prompt) return
     if (!promptBox) {
-      promptBox = el('form', 'cm-prompt')
+      promptBox = el('div', 'cm-prompt')
+      const field = el('div')
       const label = el('label', 'cm-prompt-label', 'Word or phrase')
       const input = el('input', 'cm-prompt-input')
       input.type = 'text'
       input.placeholder = prompt.placeholder || 'e.g., laufen / to run'
-      input.maxLength = 200
       input.dir = 'auto'
       input.autocomplete = 'off'
       input.spellcheck = false
       label.htmlFor = input.id = `cm-word-${Math.random().toString(36).slice(2, 8)}`
+      input.addEventListener('input', () => setWord(input.value))
       const deck = el('p', 'cm-prompt-deck')
+      field.append(label, input, deck)
+      if (prompt.dialect) {
+        dialectControls = createDialectControls({ kelma: prompt.dialect.kelma, guide: prompt.dialect.guide, localVoice: prompt.dialect.localVoice })
+        field.append(dialectControls.el)
+      }
       const chips = el('div', 'cm-chips')
-      const make = el('button', 'cm-make', 'Make card')
-      make.type = 'submit'
-      promptBox.append(label, input, deck, chips, make)
-      root.append(promptBox)
-      let ticket = 0
-      let timer = 0
-      input.addEventListener('input', () => {
-        make.disabled = !input.value.trim() || !prompt.deck()
-        clearTimeout(timer)
-        const word = input.value.trim()
-        if (!word || !prompt.chips) { chips.replaceChildren(); return }
-        timer = setTimeout(async () => {
-          const mine = ++ticket
-          const list = await prompt.chips(word).catch(() => [])
-          if (mine !== ticket) return
-          chips.replaceChildren()
-          if (!list.length) return
-          chips.append(el('p', 'cm-chips-title', `Translations (${list.length})`))
-          const row = el('div', 'cm-chip-row')
-          for (const text of list.slice(0, 4)) {
-            const chip = el('button', 'cm-chip', text)
-            chip.type = 'button'
-            chip.title = `Use: ${text}`
-            chip.addEventListener('click', () => { input.value = text; input.dispatchEvent(new Event('input')) })
-            row.append(chip)
-          }
-          chips.append(row)
-        }, 450)
+      field.append(chips)
+      const foot = el('div', 'cm-prompt-foot')
+      const auto = el('button', 'cm-auto')
+      auto.type = 'button'
+      auto.addEventListener('click', () => { promptState.auto = !promptState.auto; renderPrompt() })
+      const make = button('cm-make', {
+        text: 'Make card',
+        title: prompt.makeTitle || '',
+        onClick: () => {
+          const word = promptState.word
+          if (!word || !makeReady()) return
+          prompt.make(word, dialectControls?.state() || { dialect: '', mode: false, guide: '' })
+        }
       })
-      promptBox.addEventListener('submit', event => {
-        event.preventDefault()
-        const word = input.value.trim()
-        if (!word || !prompt.deck()) return
-        prompt.make(word)
-        input.value = ''
-        chips.replaceChildren()
-        make.disabled = true
-      })
-      make.disabled = true
+      foot.append(auto, make)
+      promptBox.append(field, foot)
+      root.append(promptBox, messages)
     }
-    const deck = promptBox.querySelector('.cm-prompt-deck')
-    deck.replaceChildren('Deck: ', el('span', '', prompt.deck() || '—'))
+    const input = promptBox.querySelector('.cm-prompt-input')
+    if (input.value !== promptState.word) input.value = promptState.word
+    promptBox.querySelector('.cm-prompt-deck').replaceChildren('Deck: ', el('span', '', prompt.deck() || '—'))
+    const { from } = prompt.languages?.() || {}
+    const source = prompt.dialect?.source?.() || null
+    dialectControls?.update({ language: from || '', text: promptState.word, deck: prompt.deck() || '', locked: Boolean(source?.dialect), dialect: source?.dialect || '', mode: source?.mode === true })
+    // Translations (chips): up to four, or all.
+    const chips = promptBox.querySelector('.cm-chips')
+    const unique = [...new Set((promptState.translations || []).map(text => String(text || '').trim()).filter(Boolean))]
+    const signature = JSON.stringify([unique, promptState.showAll])
+    if (chips.dataset.signature !== signature) chips.replaceChildren()
+    chips.dataset.signature = signature
+    if (unique.length && !chips.firstChild) {
+      const titleRow = el('p', 'cm-chips-title', 'Translations ')
+      titleRow.append(el('span', 'cm-chips-count', `(${unique.length})`))
+      const row = el('div', 'cm-chip-row')
+      for (const text of promptState.showAll ? unique : unique.slice(0, 4)) {
+        row.append(button('cm-chip', { text, title: `Use: ${text}`, onClick: () => setWord(text) }))
+      }
+      chips.append(titleRow, row)
+      if (unique.length > 4) chips.append(button('cm-show-all', { text: promptState.showAll ? 'Show less' : 'Show all', onClick: () => { promptState.showAll = !promptState.showAll; renderPrompt() } }))
+    }
+    const auto = promptBox.querySelector('.cm-auto')
+    if (auto.getAttribute('aria-pressed') !== String(promptState.auto)) {
+      auto.className = `cm-auto${promptState.auto ? ' on' : ''}`
+      auto.setAttribute('aria-pressed', String(promptState.auto))
+      auto.replaceChildren(icon(promptState.auto ? 'accept' : 'reject', 16), el('span', '', promptState.auto ? 'Auto On' : 'Auto Off'))
+    }
+    promptBox.querySelector('.cm-make').disabled = !promptState.word || !makeReady()
+  }
+  function makeReady() {
+    const { from, to } = prompt.languages?.() || {}
+    return Boolean(prompt.deck() && from && to)
+  }
+  // (Kelma suggests translations again when the video's dialect mode changes.)
+  function watchTranslationKey() {
+    const key = prompt?.translationKey?.() || ''
+    if (key !== promptState.key) { promptState.key = key; if (promptState.word) fetchTranslations() }
+  }
+
+  // What happened: a plan's limit (it says what to do), an error, the free plan's cards left today.
+  function renderMessages() {
+    messages.replaceChildren()
+    if (notes.limit) { const p = el('p', 'cm-limit', notes.limit); p.dataset.cardLimit = ''; messages.append(p) }
+    else if (notes.error) messages.append(el('p', 'cm-error', `Error: ${notes.error}`))
+    if (notes.free) {
+      const p = el('p', 'cm-free', `Free plan: ${Math.max(0, notes.free.limit - notes.free.used)} of ${notes.free.limit} cards left today`)
+      p.dataset.freeCards = ''
+      messages.append(p)
+    }
+    if (!prompt && !messages.isConnected) root.append(messages)
   }
 
   function render() {
     renderHead()
     renderBody()
     renderPrompt()
+    watchTranslationKey()
+    renderMessages()
+    renderModal()
+  }
+
+  // A card's progress moved on: only its bar, step and overlay change.
+  function progress(card) {
+    if (card === current()) renderProgress()
+    for (const wrap of document.querySelectorAll('.kcard')) if (wrap.cardRef === card) patchOverlay(wrap, card)
   }
 
   render()
   return {
     render,
+    progress,
     get queue() { return queue },
     /** Shows a queue (and its newest card, or a given one). */
-    show(next, card = null) {
-      if (next && next !== queue) { queue = next; flipped = false; stopAudio() }
+    show(nextQueue, card = null) {
+      if (nextQueue && nextQueue !== queue) { queue = nextQueue; flipped = false; stopAudio() }
       const list = group()
       if (card) { const at = list.indexOf(card); if (at >= 0) index = at }
       render()
     },
     focus(card) { const at = group().indexOf(card); if (at >= 0) { index = at; render() } },
-    stop: stopAudio
+    /** The word under Make card (a word tapped on the video, as kelma.tech's setWordFromSubtitle). */
+    setWord,
+    /** { error, limit, free } — any of them. */
+    note(next) { Object.assign(notes, next); renderMessages() },
+    setLoading(value) { loading = Boolean(value); render() },
+    /** The prompt's card dialect (for a card made from the word panel). */
+    dialect: () => dialectControls?.state() || { dialect: '', mode: false, guide: '' },
+    stop() { stopAudio(); closeModal() }
   }
 }
 
