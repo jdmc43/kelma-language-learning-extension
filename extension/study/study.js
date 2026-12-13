@@ -2099,7 +2099,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const dialects = decks.map(deck => [deck, deckDialect(deck)]).filter(([, value]) => value.name)
     $('language-summary').textContent = [
       `Romanization ${ROMAN_STYLE_NAMES[style]}`,
-      dialects.length ? dialects.map(([deck, value]) => `${value.name} for ${deck}`).slice(0, 2).join(', ') : ''
+      dialects.length ? `Dialect: ${dialects.map(([deck, value]) => `${value.name} for ${deck}`).slice(0, 2).join(', ')}` : decks.length ? 'Dialect: standard' : ''
     ].filter(Boolean).join(' · ')
   }
   for (const input of document.querySelectorAll('input[name="lang-roman-style"]')) {
