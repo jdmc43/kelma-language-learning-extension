@@ -273,7 +273,7 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
         ? { words: [{ form: card.non_english_word, description: '', translation: '' }], status: 'new', rootText: card.non_english_word || card.english_word || '', cardId, linkedDeck: cardDeck || '' }
         : null
       // The base link is certain: coloured before any network or model work.
-      if (linked) onAddedWords(linked)
+      if (linked) onAddedWords({ ...linked, pending: false })
       const linking = linked ? api.linkCardWord(card.non_english_word, cardId, { from: linkFrom, to: linkTo, deck: cardDeck, videoSettings }) : null
       card.progress = { label: 'Done', step: steps, total: steps, pct: 100 }
       view.progress(card)
@@ -283,7 +283,7 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
       // Linked: the forms the server added with the word get their colour too.
       linking?.then(data => {
         const forms = Array.isArray(data?.addedWords) ? data.addedWords.filter(word => word?.form) : []
-        onAddedWords({ ...linked, words: [...linked.words, ...forms] })
+        onAddedWords({ ...linked, words: [...linked.words, ...forms], pending: Boolean(data?.formsPending || data?.meaningPending) })
       }, () => {})
     } catch (err) {
       card.uploading = false

@@ -5,18 +5,22 @@ import { createWordList, wordKey } from './words.js'
 // meanings. A Kelma account keeps them on kelma.tech (shared with Kelma's apps);
 // a third-party sync account keeps them in this browser.
 
+// (Returns what changed: [key, patch or null].)
 function applyState(list, key, state) {
   const parts = key.split(' ')
   const now = new Date().toISOString()
+  const changes = []
+  const set = (k, patch) => { list.set(k, patch); changes.push([k, patch]) }
   if (state === null) {
-    list.set(key, null)
-    if (parts.length > 1) parts.forEach(part => list.set(part, null))
-    return
+    set(key, null)
+    if (parts.length > 1) parts.forEach(part => set(part, null))
+    return changes
   }
   const head = parts.length > 1 ? key : list.headOf(key)
-  list.set(key, { learnStatus: state, lastUpdated: now, cardId: 'manual', formOf: head })
+  set(key, { learnStatus: state, lastUpdated: now, cardId: 'manual', formOf: head })
   // A phrase colours each of its words too.
-  if (parts.length > 1) parts.forEach(part => list.set(part, { learnStatus: state, lastUpdated: now, cardId: 'manual', formOf: key }))
+  if (parts.length > 1) parts.forEach(part => set(part, { learnStatus: state, lastUpdated: now, cardId: 'manual', formOf: key }))
+  return changes
 }
 
 /**
@@ -24,7 +28,10 @@ function applyState(list, key, state) {
  * (kelma.tech's applyAddedWords), each pointing to the word (its lemma for the dots).
  * words: [{ form, description?, translation? }]; rootText: the card's word.
  */
-export function applyAddedWords(list, words, { status = 'new', rootText = '', cardId = '' } = {}) {
+export function applyAddedWords(list, words, options = {}) {
+  return addedChanges(list, words, options).map(([key]) => key)
+}
+function addedChanges(list, words, { status = 'new', rootText = '', cardId = '' } = {}) {
   const now = new Date().toISOString()
   const root = wordKey(rootText)
   const id = String(cardId || 'upload')
@@ -32,30 +39,68 @@ export function applyAddedWords(list, words, { status = 'new', rootText = '', ca
   for (const word of [...(words || []), ...(root ? [{ form: rootText }] : [])]) {
     const key = wordKey(word?.form)
     if (!key) continue
-    list.set(key, {
+    const patch = {
       learnStatus: status, lastUpdated: now, cardId: id, formOf: root || key,
       ...(word?.description ? { description: word.description } : {}),
       ...(word?.translation && !list.entry(key)?.meaning ? { meaning: word.translation } : {})
-    })
-    changed.push(key)
+    }
+    list.set(key, patch)
+    changed.push([key, patch])
   }
   return changed
 }
 
-export function kelmaWords(api, { from, to, videoSettings, extra = () => ({}) }) {
+// A change made here, until Kelma has it: a reload that began before Kelma saved
+// it (or, when when isn't known, within this long) keeps it, over what Kelma adds.
+const UNSAVED_MS = 30_000
+
+/**
+ * A Kelma account's words, on kelma.tech. videoSettings: the learner's kelma.tech
+ * settings (or a function giving the latest: Auto Forms and Auto Meaning are read
+ * when a word is saved). onPending(): Kelma is still writing a word's forms or meaning.
+ */
+export function kelmaWords(api, { from, to, videoSettings, extra = () => ({}), onPending = () => {} }) {
   let list = createWordList({}, from)
+  const settings = () => (typeof videoSettings === 'function' ? videoSettings() : videoSettings)
+  // key -> { patch (null: removed), at, savedBy }: savedBy, the loads begun before Kelma saved it
+  const unsaved = new Map()
+  let loads = 0
+  const remember = changes => {
+    const at = Date.now()
+    for (const [key, patch] of changes) {
+      const before = unsaved.get(key)
+      unsaved.set(key, { patch: patch && before?.patch && !before.savedBy ? { ...before.patch, ...patch } : patch, at, savedBy: 0 })
+    }
+    return changes.map(([key]) => key)
+  }
+  const saved = keys => { for (const key of keys) { const item = unsaved.get(key); if (item) item.savedBy = loads } }
+  const forget = keys => keys.forEach(key => unsaved.delete(key))
   return {
     get list() { return list },
     async load() {
-      list = createWordList(await api.knownWords(from), from)
+      const ticket = ++loads
+      const started = Date.now()
+      const next = createWordList(await api.knownWords(from), from)
+      for (const [key, { patch, at, savedBy }] of unsaved) {
+        if ((savedBy && ticket > savedBy) || started - at > UNSAVED_MS) { unsaved.delete(key); continue }
+        next.set(key, patch)
+      }
+      list = next
       return list
     },
     async setState(text, state) {
       const key = wordKey(text)
       if (!key) return
       const meaning = list.entry(list.headOf(key))?.meaning || ''
-      applyState(list, key, state)
-      const result = await api.setWordState(key, state, { from, to, videoSettings })
+      const keys = remember(applyState(list, key, state))
+      let result
+      try {
+        result = await api.setWordState(key, state, { from, to, videoSettings: settings() })
+      } catch (err) {
+        forget(keys)
+        throw err
+      }
+      saved(keys)
       if (state === null) return
       // The forms Kelma added with the word (its automatic forms) take its state.
       for (const added of Array.isArray(result?.addedWords) ? result.addedWords : []) {
@@ -67,15 +112,27 @@ export function kelmaWords(api, { from, to, videoSettings, extra = () => ({}) })
           meaning: meaning || list.entry(form)?.meaning || String(added.translation || '')
         })
       }
+      // Auto Forms and Auto Meaning: Kelma writes them after answering.
+      if (result?.formsPending || result?.meaningPending) onPending()
     },
     async setMeaning(text, meaning) {
       const head = list.headOf(text)
       if (!head) return
-      list.set(head, { meaning, lastUpdated: new Date().toISOString() })
-      await api.saveMeaning(head, meaning, { from, status: list.entry(head)?.learnStatus })
+      const patch = { meaning, lastUpdated: new Date().toISOString() }
+      list.set(head, patch)
+      const keys = remember([[head, patch]])
+      try {
+        await api.saveMeaning(head, meaning, { from, status: list.entry(head)?.learnStatus })
+      } catch (err) {
+        forget(keys)
+        throw err
+      }
+      saved(keys)
     },
-    // (Kelma links them on its side: here they show at once.)
-    applyAdded(words, options) { return applyAddedWords(list, words, options) },
+    // (Kelma links them on its side: here they show at once, and stay through a reload until it has.)
+    applyAdded(words, options) {
+      return remember(addedChanges(list, words, options))
+    },
     // (extra: the video's dialect and the deck, when there are.)
     suggestions: text => api.translations(text, { from, to, ...extra() })
   }

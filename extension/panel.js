@@ -27,7 +27,7 @@ function show(name) {
 
 // Settings: the home page (the account, your cards, a row for each of the rest)
 // and a page for each row.
-const SETTINGS_PAGES = ['home', 'cards', 'connection', 'language', 'lookup', 'key']
+const SETTINGS_PAGES = ['home', 'cards', 'connection', 'language', 'words', 'lookup', 'key']
 let settingsPage = 'home'
 function showSettingsPage(page) {
   settingsPage = SETTINGS_PAGES.includes(page) ? page : 'home'

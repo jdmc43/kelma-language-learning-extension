@@ -33,6 +33,25 @@
     return bytes
   }
 
+  // Words saved on either side load again on the other, with kelma.tech's own
+  // signal (useKnownWordsRefresh): a Kelma page saved some (the storage event its
+  // other tabs get) → the panel; the panel saved some → this page, as if another
+  // Kelma tab had. (The page's tab only: not frames, not the panel's own Kelma pages.)
+  const WORDS_SIGNAL = 'kelmaKnownWordsChangedAt'
+  let signalling = false
+  if (window.top === window) {
+    window.addEventListener('storage', event => {
+      if (event.key !== WORDS_SIGNAL || signalling) return
+      api.runtime.sendMessage({ type: 'kelma-words-changed' }).catch?.(() => {})
+    })
+    api.runtime.onMessage.addListener((message, sender) => {
+      if (sender.id !== api.runtime.id || message?.type !== 'lle-words-changed') return undefined
+      signalling = true
+      try { window.dispatchEvent(new StorageEvent('storage', { key: WORDS_SIGNAL, newValue: String(Date.now()) })) } finally { signalling = false }
+      return undefined
+    })
+  }
+
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== location.origin) return
     const message = event.data

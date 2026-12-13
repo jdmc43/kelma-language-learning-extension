@@ -53,9 +53,17 @@ export function kelmaStorageFull(value) {
 const localDay = (date = new Date()) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
-export function createKelmaApi(token, fetcher = fetch) {
+// The requests that save the learner's words (kelma.tech's isKnownWordsChange).
+const WORDS_SAVED = /^\/(?:insert_known_word|update_known_word|link_word_to_card|sync_recognition)(?:[/?#]|$)/
+
+/** Kelma's API on a session token. onWordsSaved(): a request saved the learner's words. */
+export function createKelmaApi(token, fetcher = fetch, { onWordsSaved = () => {} } = {}) {
   const get = (path, params) => kelmaRequest(params ? `${path}?${new URLSearchParams(params)}` : path, { token }, fetcher)
-  const post = (path, body, options = {}) => kelmaRequest(path, { token, body: JSON.stringify(body), ...options }, fetcher)
+  const post = async (path, body, options = {}) => {
+    const data = await kelmaRequest(path, { token, body: JSON.stringify(body), ...options }, fetcher)
+    if (WORDS_SAVED.test(path)) onWordsSaved()
+    return data
+  }
 
   return {
     videoSettings: () => get('/get-video-settings'),
@@ -174,6 +182,12 @@ export function createKelmaApi(token, fetcher = fetch) {
     uploadCard: (cardId, deckName) => post('/upload_card', { cardId, deckName, forceUpload: false }),
     deleteCard: id => post('/delete_card', { id }),
     linkCardWord: (word, cardId, { from, to, deck, videoSettings }) =>
-      post('/insert_known_word', { word, status: 'new', cardId, linkedDeck: deck, fromLanguage: from, toLanguage: to, videoSettings })
+      post('/insert_known_word', { word, status: 'new', cardId, linkedDeck: deck, fromLanguage: from, toLanguage: to, videoSettings }),
+    // The linker (kelma.tech's): the learner's cards as KelmaSync mirrors them, by deck,
+    // a mirror sync and its progress, and a word linked to one of the cards.
+    deckLinkCards: ({ decks, language }) => post('/deck_link_cards', { decks, deck: decks[0], language }),
+    syncDeckLinkCards: deck => post('/deck_link_cards/sync', { deck }),
+    deckLinkSync: jobId => get(`/deck_link_cards/sync/${encodeURIComponent(jobId)}`),
+    linkWordToCard: payload => post('/link_word_to_card', payload)
   }
 }

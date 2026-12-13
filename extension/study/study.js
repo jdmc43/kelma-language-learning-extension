@@ -32,6 +32,8 @@ import { createReviewBreaks } from './review-breaks.js'
 import { createProgressView } from './progress-view.js'
 import { recapParts, sessionRecap } from '../lib/progress.js'
 import { createInspector } from './inspector.js'
+import { createCardLinker } from './card-linker.js'
+import { KELMA_ORIGINS, kelmaPage } from '../lib/media-policy.js'
 import { createKelmaCardMaker } from './kelma-card-maker.js'
 import { createKelmaCards } from './kelma-cards.js'
 import { createSubtitlesSheet } from './subtitles-sheet.js'
@@ -101,6 +103,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   let lemmaMarks = new Map() // word key -> { lemma, added }, from Kelma, for the new-lemma dots
   let lemmaTimer = 0
   let lemmaTicket = 0
+  let cardLinker = null // Kelma accounts: a word linked to a card they already have
 
   // ---- Feedback ---------------------------------------------------------------
   let toastTimer = 0
@@ -366,6 +369,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   async function changeStudy(patch, { follow = true } = {}) {
     const before = study.from
     study = { ...study, ...patch }
+    if (patch.deck !== undefined) cardLinker?.deckChanged()
     if (patch.deck !== undefined && study.languages[study.deck]) {
       study.from = study.languages[study.deck].from || study.from
       study.to = study.languages[study.deck].to || study.to
@@ -439,13 +443,15 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   async function loadWords() {
     words = kelma
       ? kelmaWords(kelma, {
-        from: study.from, to: study.to, videoSettings: study.videoSettings,
+        // (Read when a word is saved: Auto Forms and Auto Meaning as they are now.)
+        from: study.from, to: study.to, videoSettings: () => study.videoSettings, onPending: wordsSoon,
         extra: () => ({ deck: study.deck, ...(videoDialect.mode && videoDialect.name ? { dialect: videoDialect.name } : {}) })
       })
       : connectCards.active()
         // Kelma Review or Anki on this computer: the states of the learner's cards, under their own marks.
         ? connectWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest, cardStates: options => connectCards.cardWordStates(options) })
         : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest })
+    wordsLoadedAt = Date.now()
     if (study.from) await words.load().catch(err => status(`Couldn’t load your words: ${err.message}`))
     repaintStates()
     inspector.refresh()
@@ -664,6 +670,47 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     progressSoon()
     repaintStates()
     if (dotsShown()) scheduleLemmas(true, 1200)
+    void cardLinker?.refresh()
+  }
+
+  // ---- A Kelma account's words stay fresh (kelma.tech's useKnownWordsRefresh) ----
+  // Loaded once, they'd miss a card made or a word marked elsewhere: they load again
+  // when the panel is back in view, every few minutes while it's open, soon after a
+  // Kelma page saved some, and once the forms and meaning Kelma writes are there.
+  let wordsLoadedAt = Date.now()
+  let wordsSignal = 0
+  let wordsSoonTimers = []
+  function freshWords(force = false) {
+    if (!kelma || !study.from || (!force && Date.now() - wordsLoadedAt < 30_000)) return
+    wordsLoadedAt = Date.now()
+    const store = words
+    void store.load().then(() => { if (words === store) { wordsChanged(); inspector.refresh() } }, () => {})
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') freshWords() })
+  window.addEventListener('focus', () => freshWords())
+  setInterval(() => { if (document.visibilityState === 'visible') freshWords() }, 5 * 60_000)
+  api.runtime.onMessage.addListener((message, sender) => {
+    if (message?.type !== 'kelma-words-changed' || sender.id !== api.runtime.id) return
+    let origin = ''
+    try { origin = new URL(sender.url || '').origin } catch {}
+    if (!kelmaPage(origin)) return
+    clearTimeout(wordsSignal)
+    wordsSignal = setTimeout(() => freshWords(true), 400)
+  })
+  // Kelma is writing a word's forms or meaning (Auto Forms, Auto Meaning, the linker's forms).
+  function wordsSoon() {
+    wordsSoonTimers.forEach(clearTimeout)
+    wordsSoonTimers = [4000, 12000].map(ms => setTimeout(() => freshWords(true), ms))
+  }
+  // Words saved here: Kelma's pages open in other tabs load them again.
+  let tellTimer = 0
+  function tellKelmaPages() {
+    clearTimeout(tellTimer)
+    tellTimer = setTimeout(() => {
+      void api.tabs.query({ url: KELMA_ORIGINS.map(origin => `${origin}/*`) }).then(tabs => {
+        for (const tab of tabs) void Promise.resolve(api.tabs.sendMessage(tab.id, { type: 'lle-words-changed' })).catch(() => {})
+      }, () => {})
+    }, 300)
   }
 
   function renderLemmas() {
@@ -2130,6 +2177,33 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       dialects.length ? `Dialect: ${dialects.map(([deck, value]) => `${value.name} for ${deck}`).slice(0, 2).join(', ')}` : decks.length ? 'Dialect: standard' : ''
     ].filter(Boolean).join(' · ')
   }
+  // ---- Settings → Your words (Kelma accounts): kelma.tech's Auto Forms, Auto Meaning, Auto Card Link ----
+  const WORD_SETTINGS = { 'words-auto-form': 'autoForm', 'words-auto-meaning': 'autoTranslate', 'words-auto-link': 'autoCardLink' }
+  function renderWordSettings() {
+    $('words-row').hidden = !kelma
+    if (!kelma) return
+    const settings = study.videoSettings || {}
+    // (Kelma's defaults: on.)
+    for (const [id, key] of Object.entries(WORD_SETTINGS)) $(id).checked = settings[key] !== false
+    const on = name => settings[name] !== false
+    $('words-summary').textContent = [
+      on('autoForm') ? 'Forms added' : 'No forms',
+      on('autoTranslate') ? 'meanings filled in' : 'no meanings',
+      on('autoCardLink') ? 'card words linked' : 'card words not linked'
+    ].join(' · ').replace(/^./, letter => letter.toUpperCase())
+  }
+  for (const [id, key] of Object.entries(WORD_SETTINGS)) {
+    $(id).addEventListener('change', async event => {
+      const on = event.target.checked
+      $('words-error').hidden = true
+      if (!(await setKelmaSetting({ [key]: on }))) {
+        $('words-error').textContent = 'Not saved. Check your connection and try again.'
+        $('words-error').hidden = false
+      }
+      renderWordSettings()
+    })
+  }
+
   for (const input of document.querySelectorAll('input[name="lang-roman-style"]')) {
     input.addEventListener('change', () => {
       if (!input.checked) return
@@ -2258,10 +2332,13 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const word = String(card?.non_english_word || '').trim()
     if (!kelma || !cardId || !word || !study.videoSettings?.autoCardLink || !study.from || !study.to) return
     const linked = { words: [{ form: word }], status: 'new', rootText: word, cardId: String(cardId) }
-    addedWords(linked)
-    // Linked: the forms Kelma adds with the word get their colour too.
+    addedWords({ ...linked, pending: false })
+    // Linked: the forms Kelma adds with the word get their colour too (now, or once written).
     void kelma.linkCardWord(word, String(cardId), { from: study.from, to: study.to, deck: study.deck, videoSettings: study.videoSettings })
-      .then(data => addedWords({ ...linked, words: [...linked.words, ...(Array.isArray(data?.addedWords) ? data.addedWords.filter(item => item?.form) : [])] }), () => {})
+      .then(data => addedWords({
+        ...linked, pending: Boolean(data?.formsPending || data?.meaningPending),
+        words: [...linked.words, ...(Array.isArray(data?.addedWords) ? data.addedWords.filter(item => item?.form) : [])]
+      }), () => {})
   }
   // Without a Kelma account: the card's word, and the form tapped on the video, are the learner's new words.
   function addedLocalCard(card) {
@@ -2488,7 +2565,15 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     onChange: view => overlay.inspector(view),
     dialect: () => videoDialect,
     onGrammarSetting: on => void setKelmaSetting({ grammarTips: on }),
-    onMakeCard: makeCard
+    onMakeCard: makeCard,
+    onLinkCard: word => void cardLinker?.open(word)
+  })
+  cardLinker = createCardLinker({
+    kelma: () => kelma,
+    study: () => study,
+    words: () => words,
+    onWords: () => { wordsChanged(); inspector.refresh() },
+    notice: text => status(text)
   })
   // ---- Kelma's Card Maker: kelma.tech's own in the panel, else the same here ----
   const wordsReload = () => void words.load().catch(() => {}).then(() => { wordsChanged(); inspector.refresh() })
@@ -2499,6 +2584,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     if (!payload || !words?.applyAdded) return
     void Promise.resolve(words.applyAdded(payload.words || [], { status: payload.status || 'new', rootText: payload.rootText || '', cardId: payload.cardId || '' }))
       .then(() => { wordsChanged(); inspector.refresh() }, () => {})
+    // Kelma writes the word's forms and meaning after linking it (Auto Forms, Auto
+    // Meaning): read once they're there. (kelma.tech's own page doesn't say: always.)
+    if (kelma && (payload.pending ?? true)) wordsSoon()
   }
   const cardsBadge = (count, message) => {
     $('cards-badge').textContent = String(count)
@@ -2699,7 +2787,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     progressView.set(null)
     session = token ? { owner: JSON.stringify([stored[KEYS.server], String(stored[KEYS.syncUser] || '').toLowerCase()]), server: stored[KEYS.server], token, kelmaToken }
       : connectOnly ? { owner: connectOwner, connectOwner, server: null, token: null, kelmaToken: null } : null
-    kelma = kelmaToken ? createKelmaApi(kelmaToken) : null
+    kelma = kelmaToken ? createKelmaApi(kelmaToken, undefined, { onWordsSaved: tellKelmaPages }) : null
+    cardLinker?.close()
+    cardLinker?.deckChanged()
     page = null
     tabId = undefined
     visited.clear()
@@ -2805,7 +2895,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   planReady = true
   return {
     /** Settings was opened: what the cards will be, as things are now. */
-    renderSettings: () => { renderCardPlan(); renderLanguage() },
+    renderSettings: () => { renderCardPlan(); renderLanguage(); renderWordSettings() },
     // The OpenRouter key was unlocked, locked or changed.
     updateAiControls() {
       editor.updateAiControls()

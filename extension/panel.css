@@ -1214,3 +1214,84 @@ kbd {
 .icon-button.small-speaker { width: 26px; height: 26px; align-self: center; color: var(--accent); }
 .icon-button.small-speaker .ico { width: 15px; height: 15px; }
 .icon-button.small-speaker[hidden] { display: none; }
+
+/* ---- The linker: a word linked to a card the learner already has (kelma.tech's LinkToCardModal) ---- */
+.linker { display: none; flex-direction: column; overflow: hidden; }
+.linker[open] { display: flex; }
+.linker .sheet-head { align-items: center; padding-bottom: 6px; }
+.linker-resync { color: var(--muted); }
+.linker-resync.spinning svg { animation: cmSpin 1s linear infinite; }
+.linker-body { flex: 1; min-height: 0; overflow-y: auto; gap: 16px; }
+.linker-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.linker-label-row .fine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.linker-count { font-variant-numeric: tabular-nums; }
+.linker-count.busy { color: var(--accent); }
+.linker-decks { display: grid; gap: 8px; max-height: 128px; overflow-y: auto; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+.linker-group-label { margin-bottom: 4px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.linker-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.linker-deck {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 999px;
+  background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.linker-deck:hover:not(:disabled) { background: var(--fill); }
+.linker-deck.on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); color: var(--accent-strong); }
+.linker-deck:disabled { opacity: .55; cursor: default; }
+.linker-deck-language { opacity: .65; font-weight: 500; }
+.linker-lines { display: flex; align-items: center; gap: 12px; padding-left: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--fill); }
+.linker-lines > div:first-child { flex: 1; min-width: 0; display: grid; padding: 7px 0; }
+.linker-lines strong { font-size: 12.5px; }
+.linker-lines .fine { font-size: 11.5px; }
+.stepper { display: flex; align-items: center; align-self: stretch; border-left: 1px solid var(--line); }
+.stepper button { width: 40px; height: 100%; min-height: 44px; border: 0; background: none; color: var(--ink-2); font-size: 18px; cursor: pointer; }
+.stepper button:hover:not(:disabled) { background: var(--fill-strong); }
+.stepper button:disabled { opacity: .35; cursor: default; }
+.stepper output { min-width: 22px; text-align: center; color: var(--accent); font-weight: 750; font-variant-numeric: tabular-nums; }
+.linker-search { position: relative; }
+.linker-search svg { position: absolute; top: 12px; left: 11px; color: var(--muted); pointer-events: none; }
+.linker-search input { padding-left: 34px !important; }
+.linker-sync { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-s); background: var(--accent-soft); color: var(--accent-strong); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.linker-sync[hidden] { display: none; }
+.linker-sync .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linker-sync .spin { animation: cmSpin 1s linear infinite; }
+.linker-results { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.linker-card {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 9px 11px; border: 0; border-bottom: 1px solid var(--line);
+  background: none; color: var(--ink); text-align: left; cursor: pointer;
+}
+.linker-card:last-child { border-bottom: 0; }
+.linker-card:hover { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
+.linker-card.on { background: var(--accent-soft); }
+.linker-badges { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: none; padding-top: 2px; }
+.linker-badge { padding: 1px 6px; border-radius: 4px; font-size: 9.5px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
+.linker-badge.strong { background: var(--accent); color: var(--accent-ink); }
+.linker-badge.match { background: color-mix(in srgb, #6366f1 16%, var(--surface)); color: #4f46e5; }
+.linker-badge.kind { background: color-mix(in srgb, var(--s-young) 16%, var(--surface)); color: var(--s-young); }
+.linker-badge.state { --state: var(--s-new); background: color-mix(in srgb, var(--state) 18%, var(--surface)); color: var(--state); font-size: 10px; }
+.linker-badge.state[data-state='learning'] { --state: var(--s-learning); }
+.linker-badge.state[data-state='young'] { --state: var(--s-young); }
+.linker-badge.state[data-state='mature'] { --state: var(--s-mature); }
+.linker-badge.state[data-state='ignore'] { --state: var(--s-ignore); }
+.linker-card-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.linker-card-body { overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.linker-card-body.full { overflow-wrap: anywhere; white-space: pre-wrap; }
+.linker-card-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--muted); font-size: 11px; }
+.linker-card-meta .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.linker-card-meta .linked-here { color: var(--accent); font-weight: 600; }
+.linker-loading { padding: 22px 12px 8px; text-align: center; color: var(--ink-2); font-size: 13px; }
+.linker-progress { overflow: hidden; height: 6px; max-width: 220px; margin: 4px auto 8px; border-radius: 999px; background: var(--fill-strong); }
+.linker-progress > div { height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s var(--ease); }
+.linker-progress > .indeterminate { width: 33%; animation: pulse 1.2s ease-in-out infinite; }
+.linker-results .center { padding: 0 12px 16px; text-align: center; font-size: 11px; }
+.linker-empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
+.linker-fallback { padding: 6px 11px; border-bottom: 1px solid var(--line); background: var(--fill); color: var(--muted); font-size: 11.5px; }
+.linker-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px var(--gutter) max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+.linker-foot .button { flex: 1; }
+@media (min-width: 520px) { .linker-foot .button { flex: none; } }
+
+/* The word panel: Make card and the linker side by side; a form's word. */
+.make-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.make-row .icon-button.outlined { width: 40px; height: 40px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--muted); }
+.make-row .icon-button.outlined:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.make-row .icon-button.outlined[hidden] { display: none; }
+.form-of { margin-top: 2px; color: var(--muted); font-size: 12px; }
+.form-of .link { padding: 0; font-size: 12px; }
