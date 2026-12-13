@@ -441,6 +441,24 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .skeleton span:nth-child(4) { width: 70%; }
 .skeleton p { color: var(--muted); font-size: 12.5px; }
 .made-card.failed { display: grid; gap: 8px; padding: 12px 14px; box-shadow: none; }
+/* Cards to review (without Kelma's card writer): the same card, every part editable */
+.made-card.review .made-card-picture { display: grid; place-items: center; overflow: hidden; color: var(--muted); font-size: 12.5px; }
+.made-card.review .made-card-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.made-card.review textarea, .made-card.review .card-line-translation {
+  width: 100%; min-height: 0 !important; padding: 2px 6px !important; margin-left: -7px; resize: none; overflow: hidden;
+  border: 1px solid transparent !important; border-radius: var(--radius-s); background: transparent !important; color: inherit; font: inherit;
+}
+.made-card.review textarea:hover, .made-card.review .card-line-translation:hover { border-color: var(--line) !important; }
+.made-card.review textarea:focus, .made-card.review .card-line-translation:focus { border-color: var(--accent) !important; outline: none; }
+.made-card.review .card-sentences li > span { display: grid; gap: 2px; min-width: 0; }
+.made-card.review .card-line { font-size: 13.5px; line-height: 1.45; }
+.made-card.review .card-line-translation { color: var(--muted); font-size: 12.5px !important; }
+.card-more { margin-top: 4px; font-size: 13px; }
+.card-more summary { cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.card-more[open] { display: grid; gap: 8px; }
+.card-more .field { gap: 2px; }
+.card-more input, .card-more textarea { margin-left: 0 !important; border-color: var(--line) !important; }
+.card-extra { display: flex; justify-content: flex-end; gap: 14px; margin-top: 2px; }
 
 .writer { margin-top: 18px; border-top: 1px solid var(--line); }
 .cards:empty + .empty + .message + .writer, .cards:empty + .empty + .writer { margin-top: 4px; }

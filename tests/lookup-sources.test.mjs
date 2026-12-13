@@ -35,7 +35,7 @@ test('Yomitan’s entries: one per headword, senses by dictionary, the best rank
     term: '分かる', reading: 'わかる', frequency: 85, pitch: [2], tags: ['v5'],
     senses: [{ dictionary: 'Jitendex', glosses: ['to understand; to comprehend', 'to know'] }, { dictionary: 'JMdict', glosses: ['to be found out'] }]
   })
-  assert.deepEqual(glossChips(entries), ['to understand'])
+  assert.deepEqual(glossChips(entries), ['to understand', 'to be found out'])
 })
 
 test('Wiktionary: the language’s entries; a lower-case miss tries the capitalized title', async () => {
@@ -89,4 +89,15 @@ test('Arabic: the forms a dictionary may have; Wiktionary is the open default', 
   const entries = await wiktionaryLookup('قلبك', 'ar', fetcher)
   assert.equal(entries[0].senses[0].glosses[0], 'heart')
   assert.equal(asked.at(-1), 'قلب')
+})
+
+test('chips: real meanings before a form’s pointer', async () => {
+  const { glossChips } = await import('../extension/lib/lookup-sources.js')
+  const entries = [
+    { term: 'بحر', senses: [{ dictionary: 'Wiktionary · Noun', glosses: ['verbal noun of بَحَرَ (baḥara)', 'sea', 'large river'] }] },
+    { term: 'بحر', senses: [{ dictionary: 'Wiktionary · Verb', glosses: ['to travel by sea, to make a voyage'] }] },
+    { term: 'بحر', senses: [{ dictionary: 'Wiktionary · Noun', glosses: ['verbal noun of بَحِرَ (baḥira)'] }] }
+  ]
+  assert.deepEqual(glossChips(entries), ['sea', 'to travel by sea, to make a voyage'])
+  assert.deepEqual(glossChips([{ senses: [{ glosses: ['dative singular of Haus'] }] }]), ['dative singular of Haus'])
 })

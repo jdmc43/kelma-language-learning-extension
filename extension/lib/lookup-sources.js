@@ -114,18 +114,22 @@ export function yomitanEntries(answer, { limit = 6 } = {}) {
   return out.filter(row => row.senses.length).slice(0, limit)
 }
 
-/** Short meanings for the chips: the first gloss of each entry's first sense. */
+/**
+ * Short meanings for the chips: each entry's first real meaning — a form's pointer
+ * ("verbal noun of بحر", "plural of Haus") only when there's nothing else.
+ */
 export function glossChips(entries, max = 4) {
-  const chips = []
+  const clean = gloss => String(gloss || '').replace(/^•\s*/, '').replace(/^\([^)]*\)\s*/, '').split(/[;；]/)[0].trim()
+  const meanings = []
+  const pointers = []
   for (const entry of entries || []) {
     for (const sense of entry.senses || []) {
-      const first = String(sense.glosses?.[0] || '').replace(/^•\s*/, '').replace(/^\(\w[^)]*\)\s*/, '').split(/[;；]/)[0].trim()
-      if (first && first.length <= 80 && !chips.includes(first)) chips.push(first)
-      break
+      const glosses = (sense.glosses || []).map(clean).filter(gloss => gloss && gloss.length <= 80)
+      const meaning = glosses.find(gloss => !formOf(gloss))
+      if (meaning) { if (!meanings.includes(meaning)) meanings.push(meaning) } else if (glosses[0] && !pointers.includes(glosses[0])) pointers.push(glosses[0])
     }
-    if (chips.length >= max) break
   }
-  return chips
+  return (meanings.length ? meanings : pointers).slice(0, max)
 }
 
 export function createYomitan({ url = YOMITAN_DEFAULT_URL, fetcher = (...args) => fetch(...args) } = {}) {
@@ -178,7 +182,8 @@ export function wiktionaryEntries(answer, language, term) {
 
 /** The headword a form's definition points to ("dative singular of Haus" → Haus), or ''. */
 export function formOf(gloss) {
-  const match = /(?:singular|plural|form|participle|tense|case|person|comparative|superlative|spelling|imperative|infinitive|gerund|diminutive|feminine|masculine|neuter)\b[^.;:]*?\bof ([\p{L}\p{M}'’-]+(?: [\p{L}\p{M}'’-]+)?)\s*$/u.exec(String(gloss || '').trim())
+  const text = String(gloss || '').replace(/&nbsp;|\u00a0/g, ' ').trim().replace(/\s*\([^)]*\)\s*$/, '')
+  const match = /(?:singular|plural|form|participle|tense|case|person|comparative|superlative|spelling|imperative|infinitive|gerund|diminutive|feminine|masculine|neuter|verbal noun|noun|abbreviation|initialism|romanization|transliteration|misspelling)\b[^.;:]*?\bof ([\p{L}\p{M}'’-]+(?: [\p{L}\p{M}'’-]+)?)\s*$/u.exec(text)
   return match ? match[1] : ''
 }
 
@@ -200,7 +205,9 @@ export async function wiktionaryLookup(term, language, fetcher = (...args) => fe
     return []
   }
   // Titles are case-sensitive: as written, then lower case, then capitalized (German nouns).
-  const tries = [...new Set([word, word.toLocaleLowerCase(), word[0].toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()])]
+  // (Arabic titles are written without vowel marks: "verbal noun of بَحَرَ" is at بحر.)
+  const bare = String(language || '').split('-')[0] === 'ar' ? word.replace(ARABIC_MARKS, '') : word
+  const tries = [...new Set([word, bare, word.toLocaleLowerCase(), word[0].toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()])]
   for (const title of tries) {
     const response = await fetcher(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(title.replace(/ /g, '_'))}`, {
       credentials: 'omit', headers: { 'Api-User-Agent': 'KelmaLanguageLearningExtension/2 (https://github.com/jdmc43/kelma-language-learning-extension)' },
