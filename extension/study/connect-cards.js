@@ -143,9 +143,11 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
 
   // ---- Settings ----
   function renderSettings() {
-    $('connect-toggle-row').hidden = connectOnly
-    $('connect-on').checked = config.on
+    // Where cards go (Settings → Your cards); without an account, only here.
+    $('card-destination').hidden = connectOnly
+    for (const radio of document.querySelectorAll('input[name="card-destination"]')) radio.checked = (radio.value === 'connect') === active()
     $('connect-settings').hidden = !active()
+    $('connect-address-summary').textContent = (() => { try { return new URL(config.url).host } catch { return config.url } })()
     if (document.activeElement !== $('connect-url')) $('connect-url').value = config.url
     if (document.activeElement !== $('connect-key')) $('connect-key').value = config.key
     const state = $('connect-status')
@@ -158,6 +160,9 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     select.replaceChildren(...models.map(name => new Option(name, name, false, name === config.model)))
     $('connect-make-model').hidden = models.includes(KELMA_NOTE_TYPE)
     const current = mapping()
+    const placed = CARD_PARTS.filter(([part]) => current[part]).length
+    $('connect-fields').hidden = reachable !== true
+    $('connect-mapping-summary').textContent = `${placed} of ${CARD_PARTS.length} parts placed`
     const box = $('connect-mapping')
     box.replaceChildren()
     for (const [part, label] of CARD_PARTS) {
@@ -173,6 +178,9 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     }
     if (document.activeElement !== $('connect-tags')) $('connect-tags').value = config.tags
     $('connect-no-duplicates').checked = config.noDuplicates
+    $('connect-extras-summary').textContent = [config.tags || 'No tags', config.noDuplicates ? 'no duplicates' : 'duplicates allowed'].join(' · ')
+    $('connect-colours').hidden = reachable !== true
+    $('connect-colours-summary').textContent = config.wordField ? `From ${config.wordField}` : 'Off'
     const wordFields = [...new Set([...fieldNames, ...allFields, ...(config.wordField ? [config.wordField] : [])])]
     $('connect-word-field').replaceChildren(new Option('None (only your own marks)', ''), ...wordFields.map(field => new Option(field, field, false, field === config.wordField)))
     $('connect-word-deck').replaceChildren(new Option('All decks', ''), ...decks.map(deck => new Option(deck, deck, false, deck === config.wordDeck)))
@@ -186,13 +194,18 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     renderSettings()
   }
 
-  $('connect-on').addEventListener('change', event => void guarded(async () => {
-    const on = event.target.checked
-    if (on && !(await askConnectAccess(config.url))) { event.target.checked = false; throw new Error('Kelma needs your permission to reach Kelma Review or Anki on this computer.') }
-    await save({ on })
-    if (on) await check()
-    onChange()
-  }))
+  for (const radio of document.querySelectorAll('input[name="card-destination"]')) {
+    radio.addEventListener('change', () => { if (radio.checked) void setOn(radio.value === 'connect') })
+  }
+  /** Cards go to Kelma Review or Anki on this computer (on), or to KelmaSync. */
+  function setOn(on) {
+    return guarded(async () => {
+      if (on && !(await askConnectAccess(config.url))) throw new Error('Kelma needs your permission to reach Kelma Review or Anki on this computer.')
+      await save({ on })
+      if (on) await check()
+      onChange()
+    })
+  }
   $('connect-check').addEventListener('click', () => void guarded(async () => {
     const url = normalizeConnectUrl($('connect-url').value) || CONNECT_DEFAULT_URL
     if (!(await askConnectAccess(url))) throw new Error('Kelma needs your permission to reach that address.')
@@ -264,6 +277,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     load,
     active,
     get connectOnly() { return connectOnly },
+    setOn,
     get config() { return config },
     check,
     renderSettings,
@@ -276,7 +290,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     /** The card reviewed, added: its note's id. */
     async addNow(values, captured) {
       if (!deckName()) throw new Error('Choose a deck at the top first.')
-      if (!config.model) throw new Error('Choose a note type in Settings → Cards.')
+      if (!config.model) throw new Error('Choose a note type in Settings → Your cards.')
       const id = await client().addNote(buildNote({
         deck: deckName(), model: config.model, mapping: mapping(), values, media: sceneMedia(captured),
         tags: config.tags.split(/[\s,]+/), allowDuplicate: !config.noDuplicates

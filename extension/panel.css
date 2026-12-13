@@ -505,6 +505,62 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .vault-status[data-state='unlocked'] .ico { color: var(--accent); }
 .about { padding-top: 18px; border-top: 1px solid var(--line); }
 
+/* Settings: a home page of a few rows, and a page for each. */
+.settings-page { display: grid; gap: 24px; }
+.settings-page[hidden] { display: none; }
+.page-head { display: grid; gap: 6px; }
+.section-title { color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.settings-section { display: grid; gap: 10px; }
+.settings-section[hidden] { display: none; }
+.account-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; }
+.account-card > div { min-width: 0; overflow-wrap: anywhere; }
+.account-card .link { color: var(--muted); font-weight: 600; }
+.account-card .link:hover { color: var(--danger); }
+.settings-list { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); }
+.settings-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+.settings-row + .settings-row { border-top: 1px solid var(--line); }
+.settings-row:hover { background: var(--fill); }
+.settings-row[hidden] { display: none; }
+.row-text strong { display: block; font-size: 13.5px; font-weight: 650; }
+.row-text .fine { display: block; margin-top: 1px; }
+.ico.go { width: 16px; height: 16px; color: var(--muted); transform: rotate(-90deg); }
+
+/* Your cards: who fills them in, where they go, what's on them (and what isn't). */
+.card-plan { position: relative; display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow); }
+.card-plan.linked { transition: border-color .15s; }
+.card-plan.linked:hover { border-color: var(--line-strong); }
+.plan-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.plan-head { cursor: pointer; }
+button.plan-head::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+button.plan-head:focus-visible { outline: none; }
+.card-plan.linked:has(.plan-head:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-icon.plain { background: var(--fill); color: var(--ink-2); }
+.plan-text { display: grid; gap: 1px; min-width: 0; }
+.plan-writer { font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; }
+.plan-destination { color: var(--muted); font-size: 12.5px; }
+.plan-parts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.part { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 12.5px; font-weight: 600; line-height: 1.2; }
+.part .ico { width: 13px; height: 13px; flex: none; }
+.part.some { background: var(--warn-soft); color: var(--warn); }
+.part { align-items: flex-start; }
+.part .ico { margin-top: 1px; }
+.part-text { min-width: 0; }
+.part-note { font-weight: 500; opacity: .8; }
+.plan-missing { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.plan-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 10px; border-top: 1px dashed var(--line); color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.connect-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.connect-head .vault-status { min-width: 0; }
+
+/* A fold: rarely needed settings, one line until opened. */
+.fold { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.fold[hidden] { display: none; }
+.fold > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 11px 14px; font-size: 13.5px; font-weight: 650; list-style: none; cursor: pointer; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ''; width: 7px; height: 7px; margin: -3px 2px 0 0; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.fold[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.fold > summary .fine { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.fold > :not(summary) { padding: 0 14px 14px; }
+
 /* ---- Sheets and dialogs ---- */
 dialog { padding: 0; border: 0; color: var(--ink); background: var(--surface); box-shadow: var(--shadow-lift); }
 dialog::backdrop { background: rgb(9 16 13 / 45%); }

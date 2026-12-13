@@ -155,7 +155,7 @@ export function createReviewCards({ root, study, add, redo, makeTyped, chips, on
       timeline.fail()
       card.uploading = false
       view.render()
-      const text = /duplicate/i.test(err.message) ? 'That card is already in the deck (its first field matches). Turn off Refuse duplicates in Settings → Cards to add it anyway.' : err.message || 'The card couldn’t be added.'
+      const text = /duplicate/i.test(err.message) ? 'That card is already in the deck (its first field matches). Turn off Refuse duplicates in Settings → Your cards → Tags and duplicates to add it anyway.' : err.message || 'The card couldn’t be added.'
       void showAlert({ icon: 'error', title: failedTitle(), text })
     }
   }
