@@ -29,7 +29,8 @@ import { createReviewBreaks } from './review-breaks.js'
 import { createProgressView } from './progress-view.js'
 import { recapParts, sessionRecap } from '../lib/progress.js'
 import { createInspector } from './inspector.js'
-import { createMadeCards } from './made-cards.js'
+import { createKelmaCardMaker } from './kelma-card-maker.js'
+import { createKelmaCards } from './kelma-cards.js'
 import { createSubtitlesSheet } from './subtitles-sheet.js'
 
 const api = globalThis.browser ?? globalThis.chrome
@@ -236,7 +237,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       $(`panel-${tab}`).hidden = !on
     }
     if (name === 'transcript') scrollToPlaying()
-    if (name === 'cards' && kelma) void madeCards.show()
+    if (name === 'cards' && kelma && !connectCards.active() && !kelmaCardMaker.ready) void kelmaCards.show(kelmaCards.queue || 'ready')
     if (name === 'assistant') assistant.open()
   }
   for (const tab of TABS) $(`tab-${tab}`).addEventListener('click', () => selectTab(tab))
@@ -258,7 +259,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     chip.classList.toggle('empty-state', !ready)
     chip.title = study.deck ? `New cards go to ${study.deck}` : 'What you study'
     renderDecks()
-    madeCards?.relabel()
+    cardMakerSettings()
     for (const [id, value] of [['study-from', study.from], ['study-to', study.to]]) {
       const select = $(id)
       if (select.options.length <= 1) select.append(...LANGUAGES.filter(item => item.name !== 'Classical Greek' || id === 'study-from').map(item => new Option(item.name)))
@@ -1863,8 +1864,17 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
           ...(dialectWord ? { dialectWord, dialectFor: text } : {})
         } : {})
       }
+      // kelma.tech's own Card Maker writes it, as Study did (the scene follows when it's taken).
+      if (kelmaCardMaker.ready) {
+        kelmaCardMaker.make({
+          text, suggestedTranslation: meaning, pronunciationContext: context, grammarExplanation: grammar,
+          ...(videoDialect.name ? { fromDialect: videoDialect.name, dialectMode: videoDialect.mode, ...(dialectWord ? { dialectWord, dialectFor: text } : {}) } : {})
+        }, scene)
+        inspector.status(`Making a card for “${text}” — it’s in Cards.`)
+        return
+      }
       try {
-        await madeCards.make(text, body, scene)
+        await kelmaCards.make(text, body, scene)
         inspector.status(`Your card for “${text}” is ready in Cards.`)
       } catch (err) {
         inspector.status('')
@@ -1890,48 +1900,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
   }
 
-  // ---- Cards made at once: the list of this session's, with how each went ----
+  // ---- Make card without Kelma's card writer: filled in for the learner, or by them ----
   const CARD_MODE = 'lle.cardMode'
   let cardMode = 'auto'
-  const recentCards = []
-  function renderRecent() {
-    const list = $('recent-cards')
-    list.hidden = !recentCards.length || (kelma && !connectCards.active())
-    list.replaceChildren(...recentCards.slice(0, 12).map(card => {
-      const item = document.createElement('li')
-      const title = document.createElement('strong')
-      title.dir = 'auto'
-      title.textContent = card.label
-      const detail = document.createElement('p')
-      detail.className = 'fine'
-      detail.dir = 'auto'
-      detail.textContent = card.detail || ' '
-      const state = document.createElement('p')
-      state.className = 'state'
-      state.textContent = `Added to ${card.deck}`
-      item.append(title, detail, state)
-      if (card.noteId) {
-        const actions = document.createElement('span')
-        actions.className = 'actions'
-        for (const [label, act] of [['Open', () => connectCards.open(card.noteId)], ['Remove', async () => {
-          await connectCards.remove(card.noteId)
-          recentCards.splice(recentCards.indexOf(card), 1)
-          renderRecent()
-          renderCardsMode()
-          status('Removed from your deck.')
-        }]]) {
-          const button = document.createElement('button')
-          button.type = 'button'
-          button.className = 'link small'
-          button.textContent = label
-          button.addEventListener('click', () => void act().catch(err => status(err.message || 'That didn’t work.')))
-          actions.append(button)
-        }
-        item.append(actions)
-      }
-      return item
-    }))
-  }
   function renderCardMode() {
     renderCardsMode()
     $('card-mode-setting').hidden = Boolean(kelma) && !connectCards.active()
@@ -2004,24 +1975,36 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     onGrammarSetting: on => void setKelmaSetting({ grammarTips: on }),
     onMakeCard: makeCard
   })
-  const madeCards = createMadeCards({
+  // ---- Kelma's Card Maker: kelma.tech's own in the panel, else the same here ----
+  const wordsReload = () => void words.load().catch(() => {}).then(() => { wordsChanged(); inspector.refresh() })
+  const cardsBadge = (count, message) => {
+    $('cards-badge').textContent = String(count)
+    $('cards-badge').hidden = !count
+    if (message) status(message)
+  }
+  const kelmaCardMaker = createKelmaCardMaker({ onReady: () => renderCardsMode(), onAddedWords: wordsReload })
+  // The deck and languages studied, for kelma.tech's Card Maker.
+  function cardMakerSettings() {
+    if (!kelma) return
+    kelmaCardMaker.settings({ deck: study.deck, from: study.from, to: study.to, dialect: videoDialect.name || '', dialectMode: videoDialect.mode === true })
+    kelmaCards?.relabel()
+    reviewCards?.render()
+  }
+  // What /post_card takes for a word (typed, or made again).
+  const typedCard = text => ({
+    text, word: text, deckName: study.deck, translateFrom: study.from, translateTo: study.to,
+    includeGrammar: study.videoSettings?.grammarTips === true,
+    ...(videoDialect.name ? { fromDialect: videoDialect.name, dialectMode: videoDialect.mode } : {})
+  })
+  const kelmaCards = createKelmaCards({
+    root: $('card-maker-kelma'),
     kelma: () => kelma,
     study: () => study,
-    onCount(count, message) {
-      $('cards-badge').textContent = String(count)
-      $('cards-badge').hidden = !count
-      const ready = !kelma || document.querySelector('input[name="card-queue"]:checked')?.value === 'ready'
-      if (ready) {
-        $('cards-empty').hidden = count > 0
-        $('cards-empty-text').textContent = kelma
-          ? 'No cards waiting. Make one from the Word tab, or type a word above.'
-          : 'Make a card from the Word tab, or write one below. It syncs to your server.'
-      }
-      if (message) status(message)
-    },
-    onAdded() {
-      void words.load().catch(() => {}).then(() => { wordsChanged(); inspector.refresh() })
-    }
+    onCount: cardsBadge,
+    onAdded: wordsReload,
+    status,
+    chips: word => (kelma && study.from && study.to ? kelma.translations(word, { from: study.from, to: study.to, deck: study.deck }) : Promise.resolve([])),
+    typedCard
   })
 
   // ---- Cards through KelmaConnect or AnkiConnect (Kelma Review or Anki on this computer) ----
@@ -2032,18 +2015,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     onWords: () => { if (connectCards.active() && !kelma) void words.load().then(() => { wordsChanged(); inspector.refresh() }, () => {}) },
     onChange: () => { renderCardsMode(); void refreshDecks(); if (!kelma) void loadWords() }
   })
+  // Which Card Maker the Cards tab shows: kelma.tech's (Kelma accounts, once it's
+  // there), the panel's with Kelma's cards, or the panel's with the learner's own.
   function renderCardsMode() {
-    const connect = connectCards.active()
-    const waiting = reviewCards.size
-    $('panel-cards').classList.toggle('via-connect', connect)
-    $('connect-empty').hidden = !connect || waiting > 0 || recentCards.length > 0
-    $('connect-empty-text').textContent = cardMode === 'auto'
-      ? 'Tap a word and Make card, or press Ctrl Shift X on a line: the card waits here filled in, for you to review, edit and add.'
-      : 'Tap a word and Make card, or press Ctrl Shift X on a line: the card waits here with the line, its picture and audio, for you to finish and add.'
-    if (!kelma && !connect) {
-      $('cards-empty').hidden = waiting > 0 || recentCards.length > 0
-      $('cards-empty-text').textContent = 'Make a card from the Word tab: it waits here, filled in, to review and add. Or write one below.'
-    }
+    const local = connectCards.active() || !kelma
+    const embedded = !local && kelmaCardMaker.ready
+    $('card-maker-frame').hidden = !embedded
+    $('card-maker-kelma').hidden = local || embedded
+    $('card-maker-local').hidden = !local
+    $('write-card').hidden = Boolean(kelma) || connectCards.active()
   }
 
   // ---- Cards to review (without Kelma's card writer): filled in, edited, then added ----
@@ -2052,71 +2032,45 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     back: [values.meaning, values.reading && values.reading !== values.meaning ? values.reading : '', values.word ? values.sentence : '', values.translation, values.notes].filter(Boolean).join('\n')
   })
   const reviewCards = createReviewCards({
+    root: $('card-maker-local'),
     study: () => study,
-    via: () => (connectCards.active() ? 'connect' : 'sync'),
     add: async (values, captured) => {
       if (connectCards.active()) return { noteId: await connectCards.addNow(values, captured) }
       await editor.saveNow({ ...syncCardText(values), captured })
       return {}
     },
-    // KelmaConnect: the card added last (one Yomitan made, say), or the app's own Add screen.
-    extras: () => (connectCards.active() ? [
-      ['Update last card', async draft => {
-        if (draft.taking) await draft.scene
-        const { word } = await connectCards.updateLast(draft.values, draft.captured)
-        return `The card added last${word ? ` (“${word}”)` : ''} has this line now.`
-      }],
-      ['Open Add screen', async draft => {
-        if (draft.taking) await draft.scene
-        await connectCards.openAddScreen(draft.values, draft.captured)
-        status('The Add screen has the card: finish it there.')
-        return ''
-      }]
-    ] : []),
-    onCount: count => {
-      $('cards-badge').textContent = String(count)
-      $('cards-badge').hidden = !count
-      renderCardsMode()
+    addLabel: () => (connectCards.active() ? 'Adding to Kelma Review or Anki' : 'Uploading to KelmaSync'),
+    // Redo: filled in again from the learner's sources (the scene stays).
+    redo: values => ({ values: cardValues({ text: values.word || values.sentence, context: values.word ? values.sentence : values.sentence, cueIndex: values.cueIndex ?? -1, fill: true }).then(next => ({ ...values, ...next })) }),
+    makeTyped: word => ({ label: word, values: typedValues(word) }),
+    chips: word => lookups.lookup(word, '').then(found => found.chips || [], () => []),
+    // KelmaConnect: the card added last (one Yomitan made, say), the app's own Add
+    // screen; and for one added, open it there or take it out.
+    extras: (card, queue, { values, drop }) => {
+      if (!connectCards.active()) return []
+      if (queue === 'inserted') {
+        return card.noteId ? [
+          { label: 'Open in Kelma Review or Anki', run: () => connectCards.open(card.noteId).catch(err => status(err.message)) },
+          { label: 'Remove from the deck', run: async () => { try { await connectCards.remove(card.noteId); drop(); status('Removed from your deck.') } catch (err) { status(err.message) } } }
+        ] : []
+      }
+      return [
+        { label: 'Update last card', run: async () => { try { const { word } = await connectCards.updateLast(values(), card.captured); drop(); status(`The card added last${word ? ` (“${word}”)` : ''} has this line now.`) } catch (err) { status(err.message) } } },
+        { label: 'Open Add screen', run: async () => { try { await connectCards.openAddScreen(values(), card.captured); status('The Add screen has the card: finish it there.') } catch (err) { status(err.message) } } }
+      ]
     },
-    onAdded: card => {
-      recentCards.unshift(card)
-      if (recentCards.length > 30) recentCards.pop()
-      renderRecent()
-      renderCardsMode()
-      // Its word now has a card: coloured as new.
-      void words.load().catch(() => {}).then(() => { wordsChanged(); inspector.refresh() })
-    },
+    onCount: count => cardsBadge(count),
+    // Its word now has a card: coloured as new.
+    onAdded: () => wordsReload(),
     status
   })
+  // A word typed in the Card Maker (no line): its meaning and reading from the learner's sources.
+  async function typedValues(word) {
+    const fill = cardMode === 'auto'
+    const found = fill ? await lookups.lookup(word, '').catch(() => null) : null
+    return { word, sentence: '', meaning: found?.chips?.[0] || '', translation: '', reading: fill ? (found?.entries?.[0]?.reading || romanOf(word) || '') : '', source: '', url: '', notes: '' }
+  }
 
-  // ---- The Card Maker: a word typed, and the queues (Kelma accounts) ----
-  async function makeTypedCard(text) {
-    const error = $('card-prompt-error')
-    error.hidden = true
-    if (!study.from || !study.to || !study.deck) {
-      setupOpen(true)
-      error.textContent = 'Choose a deck and its languages at the top first.'
-      error.hidden = false
-      return
-    }
-    $('card-prompt-text').value = ''
-    const queueReady = document.querySelector('input[name="card-queue"][value="ready"]')
-    if (!queueReady.checked) { queueReady.checked = true; void madeCards.show('ready') }
-    const body = {
-      text, word: text, deckName: study.deck, translateFrom: study.from, translateTo: study.to,
-      includeGrammar: study.videoSettings?.grammarTips === true,
-      ...(videoDialect.name ? { fromDialect: videoDialect.name, dialectMode: videoDialect.mode } : {})
-    }
-    await madeCards.make(text, body, null).catch(() => {}) // (the card says what went wrong)
-  }
-  $('card-prompt').addEventListener('submit', event => {
-    event.preventDefault()
-    const text = $('card-prompt-text').value.replace(/\s+/g, ' ').trim()
-    if (text) void makeTypedCard(text)
-  })
-  for (const input of document.querySelectorAll('input[name="card-queue"]')) {
-    input.addEventListener('change', () => { if (input.checked) void madeCards.show(input.value) })
-  }
   const sheet = createSubtitlesSheet({
     state: () => ({
       kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, embedded: localEmbedded,
@@ -2198,7 +2152,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     visited.clear()
     dismissed.clear()
     sheet.cancel()
-    madeCards.clear()
+    kelmaCards.clear()
+    kelmaCardMaker.reset()
     assistant.reset()
     reviewBreaks.reset()
     if (kelmaToken) reviewBreaks.load()
@@ -2207,22 +2162,14 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     clearTrack()
     selectTab('inspector')
     setupOpen(false)
-    $('cards-empty-text').textContent = kelma
-      ? 'No cards waiting. Make one from the Word tab, or type a word above.'
-      : 'Make a card from the Word tab, or write one below. It syncs to your server.'
-    // The Card Maker's typed word and queues (Kelma accounts); cards waiting from
-    // kelma.tech or the apps count at once.
-    $('card-prompt').hidden = !kelma
-    $('card-queue').hidden = !kelma
+    // The Card Maker: kelma.tech's for a Kelma account (the panel's own until it's
+    // there), the panel's for every other.
+    if (kelma) kelmaCardMaker.load()
+    reviewCards.clear()
     renderCardsMode()
     lookups.render()
-    recentCards.length = 0
-    reviewCards.clear()
-    renderRecent()
     renderCardMode()
-    $('card-prompt-error').hidden = true
-    document.querySelector('input[name="card-queue"][value="ready"]').checked = true
-    if (kelma) void madeCards.show('ready')
+    if (kelma) void kelmaCards.show('ready')
     renderTimer()
     if (!session) return
     lemmaMarks = new Map()
