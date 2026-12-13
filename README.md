@@ -117,7 +117,19 @@ the tab you're on.
   words whose lemma you don't have yet.
 - **Inspector:** the word, its romanization, pronunciation, your meaning and
   suggestions, its state (New, Learning, Young, Mature, Ignore), and with a
-  Kelma account its grammar and its form in the video's dialect.
+  Kelma account its grammar and its form in the video's dialect. A form of a
+  word you have says so ("Form of haus (dative singular)", tap it for the word)
+  and shares its meaning and state.
+- **Word forms** (Kelma account, your kelma.tech settings, in Settings → Your
+  words): marking a word adds its forms (Auto Forms) and its meaning (Auto
+  Meaning); a card's word is tracked from its card (Auto Card Link). What Kelma
+  writes after answering shows up on its own, and your words stay in step with
+  Kelma's pages open in other tabs.
+- **Linker** (Kelma account): the link button next to Make card links the word
+  to a card you already have, as on kelma.tech: your decks as KelmaSync has
+  them (synced the first time), kelma.tech's fuzzy search over the first lines
+  of each card, several decks at once, and optionally the word's forms linked
+  to the same card. The word takes the card's state at once.
 - **Make card.** With a Kelma account, Kelma writes the card (meaning,
   sentences, audio, a picture) and **Use this scene** adds the video's picture
   and the line's own audio; review it in **Cards** and add it to your deck.

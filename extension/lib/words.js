@@ -112,7 +112,10 @@ export function createWordList(raw = {}, language = '') {
     const key = wordKey(rawKey)
     if (!key) continue
     const entry = value && typeof value === 'object' ? value : {}
-    entries.set(key, { ...entries.get(key), ...entry, formOf: wordKey(entry.formOf || rawKey) || key })
+    const normalized = { ...entry, formOf: wordKey(entry.formOf || rawKey) || key }
+    const current = entries.get(key)
+    // Two spellings of one key (kelma.tech's mergeKnownWordEntry): the one linked to a card wins.
+    entries.set(key, !current ? normalized : linkedCard(current) && !linkedCard(normalized) ? { ...normalized, ...current } : { ...current, ...normalized })
   }
   let arabic = null
   let phrases = new Map() // the learner's phrases (several words): key -> state

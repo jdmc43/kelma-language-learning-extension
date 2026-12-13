@@ -44,6 +44,7 @@
     <symbol id="i-retry" viewBox="0 0 20 20" fill="currentColor"><path d="M15.312 11.424a5.5 5.5 0 0 1-9.201 2.466l-.312-.311h2.433a.75.75 0 0 0 0-1.5H3.989a.75.75 0 0 0-.75.75v4.242a.75.75 0 0 0 1.5 0v-2.43l.31.31a7 7 0 0 0 11.712-3.138.75.75 0 0 0-1.449-.39Zm1.23-3.723a.75.75 0 0 0 .219-.53V2.929a.75.75 0 0 0-1.5 0V5.36l-.31-.31A7 7 0 0 0 3.239 8.188a.75.75 0 1 0 1.448.389A5.5 5.5 0 0 1 13.89 6.11l.311.31h-2.432a.75.75 0 0 0 0 1.5h4.243a.75.75 0 0 0 .53-.219Z" fill-rule="evenodd" clip-rule="evenodd"/></symbol>
     <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 1 0 0 6h13.5a3 3 0 1 0 0-6m-16.5-3a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 0a4.5 4.5 0 0 1 .9-2.7L5.737 5.1a3.375 3.375 0 0 1 2.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 0 1 .9 2.7m0 0a3 3 0 0 1-3 3m0 3h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Z"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244"/></symbol>
   </svg>
 
   <!-- Welcome -->
@@ -220,6 +221,7 @@
             <input id="inspector-meaning" type="text" maxlength="500" dir="auto" placeholder="What it means to you">
             <span id="inspector-meaning-status" class="saved" aria-live="polite"></span>
           </div>
+          <p id="inspector-form-of" class="form-of" hidden></p>
           <div id="inspector-suggestions" class="suggestions" aria-label="Suggested meanings"></div>
         </div>
 
@@ -251,7 +253,10 @@
 
         <div class="make">
           <label id="scene-option" class="check" hidden><input id="use-scene" type="checkbox" checked><span>Include the scene from the video</span></label>
-          <button id="make-card" type="button" class="button primary block">Make card</button>
+          <div class="make-row">
+            <button id="make-card" type="button" class="button primary block">Make card</button>
+            <button id="link-card" type="button" class="icon-button outlined" aria-label="Link to a card you already have" title="Link to a card you already have" hidden><svg class="ico"><use href="#i-link"/></svg></button>
+          </div>
           <button id="ask-assistant" type="button" class="link small" hidden>Ask the assistant about it</button>
         </div>
         <p id="inspector-status" class="note" role="status"></p>
@@ -394,6 +399,11 @@
           <button type="button" class="settings-row" data-page="language">
             <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-language"/></svg></span>
             <span class="row-text"><strong>Language and dialects</strong><span id="language-summary" class="fine"></span></span>
+            <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <button id="words-row" type="button" class="settings-row" data-page="words" hidden>
+            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-list"/></svg></span>
+            <span class="row-text"><strong>Your words</strong><span id="words-summary" class="fine"></span></span>
             <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
           </button>
           <button type="button" class="settings-row" data-page="lookup">
@@ -646,6 +656,40 @@
     </div>
 
     <!-- Looking up words -->
+    <!-- Your words (Kelma accounts): what Kelma adds when a word or a card is saved, as kelma.tech's settings. -->
+    <div id="settings-words" class="settings-page" hidden>
+      <div class="page-head">
+        <h1>Your words</h1>
+        <p class="fine">What Kelma adds for you. The same settings as on kelma.tech.</p>
+      </div>
+      <section class="settings-section" aria-labelledby="words-saved-title">
+        <h2 id="words-saved-title" class="section-title">When you mark a word</h2>
+        <label class="switch-row">
+          <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-list"/></svg></span>
+          <span><strong>Its forms too</strong><span class="fine">Kelma adds its common forms (plural, tenses, gender) to your words, so they’re coloured wherever they come up. Auto Forms on kelma.tech.</span></span>
+          <input id="words-auto-form" type="checkbox" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="switch-row">
+          <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-book"/></svg></span>
+          <span><strong>Its meaning</strong><span class="fine">Kelma fills in a meaning when the word has none. Auto Meaning on kelma.tech.</span></span>
+          <input id="words-auto-meaning" type="checkbox" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+      <section class="settings-section" aria-labelledby="words-cards-title">
+        <h2 id="words-cards-title" class="section-title">When you add a card</h2>
+        <label class="switch-row">
+          <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-link"/></svg></span>
+          <span><strong>Its word becomes a new word</strong><span class="fine">Linked to the card, so it changes colour as you review the card. Auto Card Link on kelma.tech.</span></span>
+          <input id="words-auto-link" type="checkbox" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <p class="fine">For a card you already have: tap the word, then the link button next to Make card.</p>
+      </section>
+      <p id="words-error" class="message error" role="alert" hidden></p>
+    </div>
+
     <div id="settings-lookup" class="settings-page" hidden>
       <div class="page-head">
         <h1>Looking up words</h1>

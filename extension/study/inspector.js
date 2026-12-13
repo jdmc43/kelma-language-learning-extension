@@ -7,7 +7,7 @@ const RIGHT_TO_LEFT = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'dv', 'ckb', 
 
 // The word inspector: a word or phrase from the video or the transcript, its
 // meaning and learning state, and Make card.
-export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {}, lookup, localVoice, localDialectWord = null, voice = null }) {
+export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onLinkCard = null, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {}, lookup, localVoice, localDialectWord = null, voice = null }) {
   let current = null // { text, context, cueIndex }
   let extras = { dialectWord: '', grammar: '' } // the word's dialect (or standard) form and grammar, for its card
   let sequence = 0
@@ -50,7 +50,30 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       button.title = STATE_LABELS[button.dataset.state]
     }
     $('state-clear').hidden = !state
+    renderFormOf()
     changed()
+  }
+
+  // A form of another word, as kelma.tech says it ("Form of haus (plural)"): its
+  // headword (tapped, it shows here) and which form it is; a phrase's word, its phrase.
+  const PLAIN_DESCRIPTIONS = new Set(['linked form', 'linked to anki card', 'phrase'])
+  function renderFormOf() {
+    const line = $('inspector-form-of')
+    const key = current ? wordKey(current.text) : ''
+    const entry = key ? words().list.entry(key) : null
+    const root = entry?.formOf && entry.formOf !== key ? entry.formOf : ''
+    line.replaceChildren()
+    line.hidden = !root
+    if (!root) return
+    const head = document.createElement('button')
+    head.type = 'button'
+    head.className = 'link'
+    head.dir = 'auto'
+    head.textContent = root
+    head.addEventListener('click', () => void open({ ...current, text: root }))
+    line.append(root.includes(' ') ? 'Part of ' : 'Form of ', head)
+    const description = String(entry.description || '').trim()
+    if (description && !PLAIN_DESCRIPTIONS.has(description.toLowerCase())) line.append(` (${description})`)
   }
 
   function renderLine() {
@@ -311,6 +334,8 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     $('inspector-speak').hidden = !kelma() && !voice?.available() && !localVoice.canSpeak()
     $('ask-assistant').hidden = !kelma()
     $('make-card').disabled = false
+    // Kelma accounts: the word linked to a card they already have (kelma.tech's linker).
+    $('link-card').hidden = !kelma() || !onLinkCard
     renderStates()
     renderLine()
 
@@ -395,6 +420,10 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       useScene: !$('scene-option').hidden && $('use-scene').checked,
       ...extras
     })
+  })
+
+  $('link-card').addEventListener('click', () => {
+    if (current && onLinkCard) onLinkCard(cleanSelection($('inspector-word').value) || current.text)
   })
 
   // The inspector inside the page (fullscreen) acts through these.
