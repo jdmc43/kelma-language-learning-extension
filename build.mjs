@@ -11,6 +11,8 @@ for (const browser of ['chrome', 'firefox']) {
     delete config.sidebar_action
     delete config.background.scripts
     delete config.browser_specific_settings
+    // A copy-protected video's sound for its cards: asked when the learner turns it on.
+    config.optional_permissions = [...new Set([...(config.optional_permissions || []), 'tabCapture'])]
   } else {
     delete config.side_panel
     delete config.background.service_worker

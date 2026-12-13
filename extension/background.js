@@ -60,20 +60,27 @@ api.storage.onChanged.addListener((changes, area) => {
   if (changes[KELMA_TOKEN].newValue) void refreshBadge({ force: true })
   else void api.storage.local.remove([BADGE_KEY, FETCHED_AT]).catch(() => {}).then(() => showBadge(badgeFor(null)))
 })
-// ---- Streaming services' subtitle tracks ----
-// streaming-tracks.js in their pages from the start, in the page's own world,
-// only on the services the learner gave Kelma access to (no new permission): it
-// notes each episode's subtitle tracks for the panel. Prime Video also plays on
-// Amazon's own sites.
+// ---- The subtitle tracks pages load ----
+// streaming-tracks.js in pages from the start, in the page's own world, only on
+// the sites the learner gave Kelma access to (no new permission): it notes the
+// subtitle tracks their players load, for the panel. Prime Video also plays on
+// Amazon's own sites (named here so access to one covers them).
 const STREAMING_SITES = [
   'https://www.netflix.com/*', 'https://www.disneyplus.com/*', 'https://www.primevideo.com/*',
   ...['com', 'co.uk', 'de', 'fr', 'es', 'it', 'ca', 'co.jp', 'com.au', 'com.mx', 'com.br', 'in', 'nl'].map(tld => `https://www.amazon.${tld}/*`)
 ]
 const STREAMING_SCRIPT = 'lle-streaming-tracks'
+const KELMA_HOSTS = /^https:\/\/(?:[\w-]+\.)?(?:kelma\.tech|openrouter\.ai)\//
 async function syncStreamingTracks() {
   if (!api.scripting?.registerContentScripts) return
   const allowed = []
   for (const site of STREAMING_SITES) if (await api.permissions.contains({ origins: [site] }).catch(() => false)) allowed.push(site)
+  // Every other site the learner allowed (Jellyfin or Plex on this computer too), not Kelma's own.
+  const granted = (await api.permissions.getAll().catch(() => ({}))).origins || []
+  for (const origin of granted) {
+    if (!/^https?:\/\//.test(origin) || KELMA_HOSTS.test(origin) || allowed.includes(origin)) continue
+    allowed.push(origin)
+  }
   await api.scripting.unregisterContentScripts({ ids: [STREAMING_SCRIPT] }).catch(() => {})
   if (allowed.length) {
     await api.scripting.registerContentScripts([{

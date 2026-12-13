@@ -740,6 +740,16 @@
 
       <section class="option-group">
         <h3>This video</h3>
+        <label id="record-tab-setting" class="switch-row" hidden>
+          <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-mic"/></svg></span>
+          <span><strong>Record the tab’s sound</strong><span id="record-tab-note" class="fine"></span></span>
+          <input id="record-tab" type="checkbox" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label id="audio-track-setting" class="setting" hidden>
+          <span><strong>Audio</strong><span class="fine">Its original language, or a dub in the one you learn</span></span>
+          <select id="audio-track"></select>
+        </label>
         <div class="timing">
           <span><strong>Timing</strong><span id="offset-value" class="fine" aria-live="polite">In sync with the video</span></span>
           <div class="actions">

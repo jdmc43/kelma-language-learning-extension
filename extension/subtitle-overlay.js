@@ -701,8 +701,39 @@
       noticeTimer = setTimeout(() => notice.classList.add('gone'), 1500)
     }
 
+    // ---- The page's own player (page-player.js, in the page's world) ----
+    // Netflix's player stops with an error when its video element is moved: it seeks itself.
+    const NETFLIX = /(^|\.)netflix\.com$/.test(location.hostname)
+    let asked = 0
+    function askPage(type, extra = {}) {
+      const id = `k${++asked}`
+      return new Promise(resolve => {
+        const timer = setTimeout(() => { removeEventListener('message', answer); resolve(null) }, 1500)
+        function answer(event) {
+          if (event.source !== window || event.data?.kelma !== 'player-reply' || event.data.id !== id) return
+          clearTimeout(timer)
+          removeEventListener('message', answer)
+          resolve(event.data)
+        }
+        addEventListener('message', answer)
+        window.postMessage({ kelma: 'player', type, id, ...extra }, location.origin)
+      })
+    }
+    // (Netflix, wherever it plays: the page's player says so.)
+    let pageSeeks = NETFLIX
+    void askPage('caps').then(reply => { if (reply?.seeks) pageSeeks = true })
+    function moveTo(time) {
+      if (!video) return
+      if (pageSeeks) void askPage('seek', { time }).then(reply => { if (!reply?.ok && video) video.currentTime = time })
+      else video.currentTime = time
+    }
+    async function sendAudioTracks() {
+      const reply = await askPage('audio-tracks')
+      send({ type: 'audio-tracks', tracks: Array.isArray(reply?.tracks) ? reply.tracks.slice(0, 30) : [] })
+    }
+
     // ---- Moving through the lines (the subtitles' own times; the video is offset later) ----
-    const seekVideo = time => { if (video && Number.isFinite(time)) { autoPausedAt = -1; video.currentTime = Math.max(0, time + options.offset) } }
+    const seekVideo = time => { if (video && Number.isFinite(time)) { autoPausedAt = -1; moveTo(Math.max(0, time + options.offset)) } }
     const now = () => (video ? video.currentTime - options.offset : 0)
     // The first line starting after a time, else -1.
     function nextCue(at) {
@@ -795,10 +826,23 @@
     }
 
     function report() {
-      const state = video ? `${video.paused}|${Math.round(video.currentTime)}` : 'none'
+      const state = video ? `${video.paused}|${Math.round(video.currentTime)}|${Boolean(video.mediaKeys)}` : 'none'
       if (state === lastState) return
       lastState = state
-      send({ type: 'player', found: Boolean(video), paused: video ? video.paused : true, time: video?.currentTime || 0 })
+      send({ type: 'player', found: Boolean(video), paused: video ? video.paused : true, time: video?.currentTime || 0, drm: Boolean(video?.mediaKeys) })
+    }
+
+    // When each moment played (wall clock, media time, rate; 0 while paused): a
+    // copy-protected video's line is then cut out of the tab's recorded sound.
+    const timeline = []
+    let lastSample = 0
+    function sample(force = false) {
+      if (!video) return
+      const now = Date.now()
+      if (!force && now - lastSample < 200) return
+      lastSample = now
+      timeline.push([now, video.currentTime, video.paused || video.seeking ? 0 : video.playbackRate])
+      if (timeline.length > 1000) timeline.splice(0, timeline.length - 1000)
     }
 
     // The page's main video (it can change), followed by the scene buffer.
@@ -823,6 +867,7 @@
         if (wantListening && video && listening?.element !== video) startListening()
         report()
       }
+      sample()
       const at = video ? video.currentTime - options.offset : 0
       const cue = cues[index]
       if (video && !video.paused && cue && at >= cue.end - 0.08) {
@@ -958,7 +1003,7 @@
     function seek(time) {
       if (!video || !Number.isFinite(time)) return
       autoPausedAt = -1
-      video.currentTime = Math.max(0, time + options.offset)
+      moveTo(Math.max(0, time + options.offset))
     }
     function navigate(offset) {
       const target = index + offset
@@ -979,7 +1024,16 @@
     async function scene({ id, start, end, tap }) {
       let result
       if (!video) result = { error: 'No video on the page.' }
-      else if (video.mediaKeys) result = { skipped: 'protected' }
+      else if (video.mediaKeys) {
+        // What the panel needs to take it from the tab instead: when the line played, and where the picture is.
+        sample(true)
+        const rect = pictureRect(video)
+        result = {
+          skipped: 'protected',
+          timeline: timeline.slice(),
+          rect: window.top === window ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height, scale: devicePixelRatio } : null
+        }
+      }
       else if (video.closest?.('.ad-showing, .ad-interrupting')) result = { skipped: 'ad' }
       else {
         result = await KelmaSceneBuffer.takeLine(Number(start) + options.offset, Number(end) + options.offset, { tap: tap !== false }).catch(() => null)
@@ -989,6 +1043,11 @@
     }
 
     port.onMessage.addListener(message => {
+      if (message?.type === 'audio-tracks') { void sendAudioTracks(); return }
+      if (message?.type === 'set-audio-track' && typeof message.track === 'string') {
+        void askPage('set-audio-track', { track: message.track }).then(() => new Promise(resolve => setTimeout(resolve, 600))).then(sendAudioTracks)
+        return
+      }
       // (Animation frames don't run in a hidden tab: commands find the video themselves.)
       if (['seek', 'pause', 'play', 'scene'].includes(message?.type)) ensureVideo()
       if (message?.type === 'track' && Array.isArray(message.cues)) {
