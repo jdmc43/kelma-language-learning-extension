@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Kelma Language Learning Extension",
-  "version": "0.1.0",
-  "description": "Study any video with Kelma: subtitles you can tap, word meanings, and cards that sync to your KelmaSync server.",
+  "version": "2.0.0",
+  "description": "Learn languages from videos and pages: tap words in subtitles, see meanings and romanization, make cards that sync to Kelma Review.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -29,18 +29,45 @@
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
   },
-  "permissions": ["storage", "sidePanel"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://kelma.tech/*",
+        "https://www.kelma.tech/*",
+        "https://rolling.kelma.tech/*"
+      ],
+      "js": [
+        "kelma-bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "activeTab",
+    "scripting",
+    "declarativeNetRequestWithHostAccess"
+  ],
   "host_permissions": [
     "https://sync2.kelma.tech/*",
     "https://kelma.tech/*",
     "https://www.kelma.tech/*",
-    "https://api.openrouter.ai/*"
+    "https://rolling.kelma.tech/*",
+    "https://openrouter.ai/*"
   ],
-  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
   "browser_specific_settings": {
     "gecko": {

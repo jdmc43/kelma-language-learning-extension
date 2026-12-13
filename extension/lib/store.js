@@ -1,6 +1,4 @@
-// chrome.storage.local, promised. Session state and the OpenRouter key never
-// leave the device except to their own services (the chosen KelmaSync server,
-// api.openrouter.ai). See README for what that storage does and doesn't encrypt.
+// Persistent extension storage. The OpenRouter vault contains ciphertext only.
 const api = globalThis.browser ?? globalThis.chrome
 
 export async function storeGet(keys) {
@@ -24,5 +22,5 @@ export const KEYS = {
   clientId: 'lle.clientId',
   kelmaToken: 'lle.kelmaToken',
   kelmaUser: 'lle.kelmaUser',
-  openRouterKey: 'lle.openRouterKey'
+  openRouterVault: 'lle.openRouterVault'
 }

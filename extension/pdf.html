@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF · Kelma</title>
+  <link rel="stylesheet" href="pdf-view.css">
+</head>
+<body>
+  <!-- Kelma's PDF view: the PDF's pages (pdf.js) with a text layer, so reading
+       mode (page-words.js) colours and taps its words. -->
+  <header class="bar" data-kelma-ui>
+    <img src="icons/icon-48.png" alt="" width="20" height="20">
+    <p id="title" class="title">PDF</p>
+    <span id="count" class="muted"></span>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button id="zoom-out" type="button" title="Smaller" aria-label="Smaller">−</button>
+      <button id="zoom-fit" type="button" title="Fit the width">Fit</button>
+      <button id="zoom-in" type="button" title="Larger" aria-label="Larger">+</button>
+    </div>
+    <a id="original" class="original" href="#" title="Open the PDF in the browser’s own viewer">Original</a>
+  </header>
+  <main id="pages" aria-live="polite"></main>
+  <section id="message" class="message" hidden data-kelma-ui>
+    <p id="message-text"></p>
+    <button id="allow" type="button" hidden>Allow Kelma to open it</button>
+  </section>
+  <script src="page-words.js"></script>
+  <script type="module" src="pdf-view.js"></script>
+</body>
+</html>
