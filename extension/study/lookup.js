@@ -6,7 +6,6 @@ import { explainWord } from '../lib/study-ai.js'
 
 const api = globalThis.browser ?? globalThis.chrome
 const $ = id => document.getElementById(id)
-const WIKTIONARY = 'https://en.wiktionary.org/*'
 
 const access = async pattern => (await api.permissions.contains({ origins: [pattern] }).catch(() => false)) ||
   api.permissions.request({ origins: [pattern] }).catch(() => false)
@@ -14,9 +13,9 @@ const access = async pattern => (await api.permissions.contains({ origins: [patt
 // The word panel's source: Kelma, the learner's OpenRouter key (and their own
 // prompt), Yomitan's dictionaries, or Wiktionary. Also the pronunciation the
 // browser can give when Kelma's isn't there.
-export function createLookup({ kelma, study, words, openRouterSuggest, openRouter }) {
+export function createLookup({ kelma, study, words, openRouterSuggest, openRouter, openRouterReady = () => false }) {
   let preference = lookupPreference(null)
-  const source = () => activeSource(preference, { kelma: Boolean(kelma()) })
+  const source = () => activeSource(preference, { kelma: Boolean(kelma()), openRouter: openRouterReady() })
   const save = async patch => {
     preference = lookupPreference({ ...preference, ...patch })
     await storeSet({ [LOOKUP_KEY]: preference })
@@ -31,19 +30,22 @@ export function createLookup({ kelma, study, words, openRouterSuggest, openRoute
       const entries = await createYomitan({ url: preference.yomitanUrl }).lookup(word)
       return { chips: glossChips(entries), entries, source: 'Your Yomitan dictionaries', empty: 'Not in your Yomitan dictionaries.' }
     }
-    if (using === 'wiktionary') {
+    // Wiktionary: open, free, no AI (Wikimedia lets any page read it).
+    const wiktionary = async (hint = '') => {
       const entries = await wiktionaryLookup(word, code)
       const term = entries[0]?.term || word
       const language = languageName(code) || study().from || ''
       return {
-        chips: glossChips(entries), entries, source: 'Wiktionary (CC BY-SA)',
+        chips: glossChips(entries), entries, source: `Wiktionary (CC BY-SA)${hint ? ` · ${hint}` : ''}`,
         link: `https://en.wiktionary.org/wiki/${encodeURIComponent(term.replace(/ /g, '_'))}${language ? `#${encodeURIComponent(language.replace(/ /g, '_'))}` : ''}`,
-        empty: `Not on Wiktionary in ${language || 'this language'}.`
+        empty: `Not on Wiktionary in ${language || 'this language'}.${hint ? ` ${hint}.` : ''}`
       }
     }
+    if (using === 'wiktionary') return wiktionary()
     if (using === 'openrouter') {
       const { token, model } = await openRouter()
-      if (!token || !model) return { chips: [], empty: 'Add your OpenRouter key and a model in Settings to get meanings.' }
+      // (Chosen, but the key is locked or there's no model: Wiktionary meanwhile.)
+      if (!token || !model) return wiktionary(token ? 'add a model in Settings for AI meanings' : 'unlock your OpenRouter key in Settings for AI meanings')
       const { from, to } = study()
       const [chips, text] = await Promise.all([
         openRouterSuggest(word, context).catch(() => []),
@@ -91,7 +93,6 @@ export function createLookup({ kelma, study, words, openRouterSuggest, openRoute
       if (!input.checked) return
       const next = input.value
       say('')
-      if (next === 'wiktionary' && !(await access(WIKTIONARY))) { say('Kelma needs your permission to reach Wiktionary.'); render(); return }
       if (next === 'yomitan' && !(await access(sitePattern(new URL(preference.yomitanUrl).origin)))) { say('Kelma needs your permission to reach Yomitan on this computer.'); render(); return }
       await save({ source: next })
       if (next === 'yomitan') void checkYomitan()

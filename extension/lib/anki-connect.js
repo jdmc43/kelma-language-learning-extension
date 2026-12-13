@@ -108,7 +108,8 @@ export function createConnect({ url, key = '', fetcher = (...args) => fetch(...a
     updateNoteFields: (id, fields, media = {}) => invoke('updateNoteFields', { note: { id, fields, ...media } }, { wait: 60_000 }),
     storeMediaFile: (filename, data) => invoke('storeMediaFile', { filename, data }, { wait: 60_000 }),
     guiAddCards: note => invoke('guiAddCards', { note }),
-    guiBrowse: query => invoke('guiBrowse', { query })
+    guiBrowse: query => invoke('guiBrowse', { query }),
+    deleteNotes: notes => invoke('deleteNotes', { notes })
   }
 }
 

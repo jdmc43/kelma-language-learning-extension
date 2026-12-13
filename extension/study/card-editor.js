@@ -154,6 +154,20 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
   })
 
   return {
+    /** A card saved at once (no checking): front and back, with the scene. */
+    async saveNow({ front, back, captured }) {
+      const media = {}
+      const image = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/.exec(String(captured?.image || ''))?.[1]
+      if (image) media.image = image
+      if (captured?.audio && /^audio\/wav/.test(captured.audioMime || '')) Object.assign(media, { audio: captured.audio, audioExt: 'wav' })
+      await withPendingLock(async (row, session) => {
+        if (row) throw new Error('A card is still waiting to sync: try it again or discard it in Cards first.')
+        const card = createStudyCard({ deck: getStudy().deck, front, back, scene: media })
+        const entry = { owner: session.owner, card }
+        await storeSet({ [PENDING]: entry })
+        await sendPending(entry, session)
+      })
+    },
     render,
     refreshPending,
     updateAiControls,

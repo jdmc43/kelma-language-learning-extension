@@ -283,6 +283,7 @@
           <button id="discard-card" type="button" class="button small quiet danger">Discard</button>
         </div>
       </div>
+      <ul id="recent-cards" class="recent-cards" aria-label="Cards made" hidden></ul>
       <form id="connect-card" class="connect-card" hidden>
         <header class="connect-card-head">
           <h3>New card</h3>
@@ -413,6 +414,13 @@
     </section>
     <section id="cards-group" class="group" aria-labelledby="cards-title">
       <h2 id="cards-title">Cards</h2>
+      <div id="card-mode-setting" class="setting">
+        <span><strong>Make card</strong><span id="card-mode-note" class="fine"></span></span>
+        <div class="segmented compact" role="radiogroup" aria-label="Make card">
+          <label><input type="radio" name="card-mode" value="auto"><span>Adds it right away</span></label>
+          <label><input type="radio" name="card-mode" value="check"><span>Lets me check it first</span></label>
+        </div>
+      </div>
       <label id="connect-toggle-row" class="switch-row">
         <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-cards"/></svg></span>
         <span><strong>Add cards to Kelma Review or Anki on this computer</strong><span class="fine">Through KelmaConnect or AnkiConnect, with your own note type and fields, as asbplayer does.</span></span>
@@ -494,7 +502,7 @@
         <label class="option">
           <input type="radio" name="lookup-source" value="wiktionary">
           <svg class="ico"><use href="#i-globe"/></svg>
-          <span><strong>Wiktionary</strong><span class="fine">English definitions of words in most languages. No AI, no account.</span></span>
+          <span><strong>Wiktionary</strong><span class="fine">Open and free: English definitions of words in most languages. No AI, no account. Used when there's no other.</span></span>
         </label>
       </div>
       <div id="lookup-yomitan" class="stack" hidden>

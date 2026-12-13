@@ -1782,11 +1782,18 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     : captured?.skipped === 'ad' ? 'An ad was playing, so the card has no scene.'
       : captured?.missing && !captured.audio && !captured.tapAudio ? 'The line hadn’t played yet, so the card gets a picture and a generated voice.' : ''
 
-  // What a card through KelmaConnect holds, for a word (or a whole line) in a cue.
-  async function connectValues({ text, meaning = '', context = '', cueIndex = -1, dialectWord = '', grammar = '', reading = '' }) {
+  // What a card holds (KelmaConnect, or the learner's own sync server), for a word
+  // (or a whole line) in a cue: filled in as far as the learner's sources go.
+  async function cardValues({ text, meaning = '', context = '', cueIndex = -1, dialectWord = '', grammar = '', reading = '' }) {
     const cue = track?.cues[cueIndex]
     if (cue && !translator.get(cueIndex)) await translator.request(cueIndex, cueIndex + 1).catch(() => {})
     const wholeLine = !context || text === context
+    // No meaning yet: the word panel's source (Kelma, OpenRouter, Yomitan or Wiktionary).
+    if (!wholeLine && !meaning) {
+      const found = await lookups.lookup(text, context).catch(() => null)
+      meaning = found?.chips?.[0] || ''
+      reading ||= found?.entries?.[0]?.reading || ''
+    }
     let url = page?.page || ''
     if (cue && page?.youtubeId) url = `https://www.youtube.com/watch?v=${page.youtubeId}&t=${Math.floor(cue.start + offset)}s`
     return {
@@ -1803,11 +1810,18 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
 
   async function makeCard({ text, meaning, context, cueIndex, useScene, dialectWord = '', grammar = '', reading = '' }) {
     const cue = useScene ? track?.cues[cueIndex] : null
+    // Without Kelma's card writer (KelmaConnect, or the learner's own sync server), Make
+    // card adds it at once, filled in (as the old Media Helper did), unless they check first.
+    if (cardMode === 'auto' && (connectCards.active() || !kelma)) {
+      if (!study.deck) { setupOpen(true); inspector.error('Choose a deck at the top first.'); return }
+      void autoCard({ via: connectCards.active() ? 'connect' : 'sync', scene: cue ? lineScene(cue, { tap: false }) : null, values: cardValues({ text, meaning, context, cueIndex, dialectWord, grammar, reading }), label: text })
+      return
+    }
     // Through KelmaConnect: the card to check in Cards, then Add (or Update last card).
     if (connectCards.active()) {
       if (!study.deck) { setupOpen(true); inspector.error('Choose a deck at the top first.'); return }
       const scene = cue ? lineScene(cue, { tap: false }) : null
-      const values = await connectValues({ text, meaning, context, cueIndex, dialectWord, grammar, reading })
+      const values = await cardValues({ text, meaning, context, cueIndex, dialectWord, grammar, reading })
       selectTab('cards')
       const captured = await connectCards.fill({ values, scene })
       const notice = captured?.missing && !captured.audio ? 'The line hadn’t played yet, so the card has its picture only. Play the line, then make the card again for its audio.' : sceneNotice(captured)
@@ -1873,6 +1887,89 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
   }
 
+  // ---- Cards made at once: the list of this session's, with how each went ----
+  const CARD_MODE = 'lle.cardMode'
+  let cardMode = 'auto'
+  const recentCards = []
+  function renderRecent() {
+    const list = $('recent-cards')
+    list.hidden = !recentCards.length || (kelma && !connectCards.active())
+    list.replaceChildren(...recentCards.slice(0, 12).map(card => {
+      const item = document.createElement('li')
+      const title = document.createElement('strong')
+      title.dir = 'auto'
+      title.textContent = card.label
+      const detail = document.createElement('p')
+      detail.className = 'fine'
+      detail.dir = 'auto'
+      detail.textContent = card.detail || ' '
+      const state = document.createElement('p')
+      state.className = `state${card.error ? ' bad' : ''}`
+      state.textContent = card.error ? `Not added: ${card.error}` : card.done ? `Added to ${card.deck}` : 'Making it…'
+      item.append(title, detail, state)
+      if (card.noteId) {
+        const actions = document.createElement('span')
+        actions.className = 'actions'
+        for (const [label, act] of [['Open', () => connectCards.open(card.noteId)], ['Remove', async () => {
+          await connectCards.remove(card.noteId)
+          recentCards.splice(recentCards.indexOf(card), 1)
+          renderRecent()
+          status('Removed from your deck.')
+        }]]) {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'link small'
+          button.textContent = label
+          button.addEventListener('click', () => void act().catch(err => status(err.message || 'That didn’t work.')))
+          actions.append(button)
+        }
+        item.append(actions)
+      }
+      return item
+    }))
+  }
+  async function autoCard({ via, scene, values, label }) {
+    const card = { label: String(label || '').slice(0, 80), detail: '', deck: study.deck, done: false, error: '', noteId: null }
+    recentCards.unshift(card)
+    if (recentCards.length > 30) recentCards.pop()
+    selectTab('cards')
+    renderRecent()
+    try {
+      const [filled, captured] = await Promise.all([values, scene])
+      card.detail = filled.meaning || filled.translation || ''
+      renderRecent()
+      if (via === 'connect') {
+        card.noteId = await connectCards.addNow(filled, captured)
+      } else {
+        const front = filled.word || filled.sentence
+        const back = [filled.meaning, filled.reading && filled.reading !== filled.meaning ? filled.reading : '', filled.word ? filled.sentence : '', filled.translation, filled.notes].filter(Boolean).join('\n')
+        await editor.saveNow({ front, back, captured })
+      }
+      card.done = true
+      const notice = captured?.missing && !captured.audio ? ' (the line hadn’t played: picture only)' : ''
+      status(`Added to ${card.deck}: “${card.label.slice(0, 40)}”${notice}`)
+    } catch (err) {
+      card.error = /duplicate/i.test(err.message) ? 'it’s already in the deck' : err.message || 'it couldn’t be added'
+    }
+    renderRecent()
+  }
+  function renderCardMode() {
+    renderCardsMode()
+    $('card-mode-setting').hidden = Boolean(kelma) && !connectCards.active()
+    for (const input of document.querySelectorAll('input[name="card-mode"]')) input.checked = input.value === cardMode
+    $('card-mode-note').textContent = cardMode === 'auto'
+      ? 'Filled in with what Kelma can find for you: the meaning (Kelma, your OpenRouter key, Yomitan or Wiktionary), the line’s translation, the reading, the picture and the line’s audio.'
+      : 'Each card opens in Cards for you to check and edit before it’s added, as in asbplayer.'
+  }
+  for (const input of document.querySelectorAll('input[name="card-mode"]')) {
+    input.addEventListener('change', () => {
+      if (!input.checked) return
+      cardMode = input.value === 'check' ? 'check' : 'auto'
+      void storeSet({ [CARD_MODE]: cardMode }).catch(() => {})
+      renderCardMode()
+    })
+  }
+
   // Ctrl Shift U (asbplayer's Update last card): the line, its picture and audio on
   // the card added last — one Yomitan just made, say. KelmaConnect only.
   async function updateLastCard(index) {
@@ -1882,7 +1979,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     status('Updating the card added last…')
     try {
       const text = cue.text.replace(/\s+/g, ' ').trim()
-      const [captured, values] = await Promise.all([lineScene(cue, { tap: false }), connectValues({ text, context: text, cueIndex: index })])
+      const [captured, values] = await Promise.all([lineScene(cue, { tap: false }), cardValues({ text, context: text, cueIndex: index })])
       const { word } = await connectCards.updateLast(values, captured)
       status(`The card added last${word ? ` (“${word}”)` : ''} has this line now.`)
     } catch (err) {
@@ -1907,7 +2004,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     study: () => study,
     words: () => words,
     openRouterSuggest,
-    openRouter: async () => ({ token: getOpenRouterKey(), model: (await storeGet(TEXT_MODEL))[TEXT_MODEL] || textModel })
+    openRouter: async () => ({ token: getOpenRouterKey(), model: (await storeGet(TEXT_MODEL))[TEXT_MODEL] || textModel }),
+    openRouterReady: () => Boolean(getOpenRouterKey() && textModel)
   })
   const inspector = createInspector({
     lookup: (word, context) => lookups.lookup(word, context),
@@ -1960,6 +2058,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('panel-cards').classList.toggle('via-connect', connect)
     if (connect) { $('cards-badge').hidden = true }
     connectCards.render()
+    const auto = cardMode === 'auto'
+    $('connect-empty-text').textContent = auto
+      ? 'Tap a word and Make card, or press Ctrl Shift X on a line: it’s added to your deck at once, filled in for you.'
+      : 'Tap a word and Make card, or press Ctrl Shift X on a line. You check the card here, then add it.'
+    if (!kelma && !connect) {
+      $('cards-empty-text').textContent = auto
+        ? 'Make card adds it to your deck at once, filled in for you. Or write one below.'
+        : 'Make a card from the Word tab, or write one below. It syncs to your server.'
+    }
   }
 
   // ---- The Card Maker: a word typed, and the queues (Kelma accounts) ----
@@ -2089,6 +2196,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('card-queue').hidden = !kelma
     renderCardsMode()
     lookups.render()
+    recentCards.length = 0
+    renderRecent()
+    renderCardMode()
     $('card-prompt-error').hidden = true
     document.querySelector('input[name="card-queue"][value="ready"]').checked = true
     if (kelma) void madeCards.show('ready')
@@ -2121,6 +2231,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     if (changes['lle.pendingStudyCard'] || changes[KEYS.syncToken]) void editor.refreshPending().then(render, () => {})
     if (changes[KEYS.syncToken] || changes[KEYS.kelmaToken] || changes[KEYS.server] || changes[CONNECT_ONLY]) void refreshSession()
+    if (changes[CARD_MODE]) { cardMode = changes[CARD_MODE].newValue === 'check' ? 'check' : 'auto'; renderCardMode() }
   })
   void editor.refreshPending().then(render, () => {})
   void storeGet([TEXT_MODEL, ROMANIZATION_KEY, PLAYBACK]).then(stored => {
@@ -2148,12 +2259,15 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       hideNotes: saved.hideNotes === true,
       recordTab: saved.recordTab === true
     }
-  }, () => {}).then(() => lookups.load()).catch(() => {}).then(refreshSession)
+  }, () => {}).then(() => lookups.load()).then(async () => {
+    cardMode = (await storeGet(CARD_MODE))[CARD_MODE] === 'check' ? 'check' : 'auto'
+  }).catch(() => {}).then(refreshSession)
 
   return {
     // The OpenRouter key was unlocked, locked or changed.
     updateAiControls() {
       editor.updateAiControls()
+      lookups.render()
       render()
       if (!kelma && romanSource()) { romanizer.retry(); romanizeTrack() }
     },
