@@ -1191,3 +1191,8 @@ kbd {
 .alert-icon.question { color: #64748b; }
 .alert-footer { margin-top: -6px; font-size: 13px; }
 .alert-footer a { color: var(--accent, #2563eb); font-weight: 600; }
+/* Choices without icons (Kelma's card / Your note type) */
+.compact-options .option { grid-template-columns: minmax(0, 1fr); }
+.compact-options[hidden] { display: none; }
+#writer-openrouter-settings[hidden] { display: none; }
+#writer-openrouter-status[hidden] { display: none; }

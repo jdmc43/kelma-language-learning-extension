@@ -10,9 +10,25 @@ import { showAlert } from '../lib/panel-dialog.js'
 import { cardTimeline, createCardMakerView, kelmaNow } from './card-maker-view.js'
 
 const QUEUES = [{ value: 'active', label: 'Active' }, { value: 'inserted', label: 'Inserted' }]
-const wavUrl = audio => `data:audio/${audio.ext === 'wav' ? 'wav' : audio.ext};base64,${audio.data}`
+const MIME = { wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', webm: 'audio/webm', mp4: 'video/mp4', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
+/** A file ({ data, ext }) to show or play in the panel. */
+export const fileUrl = file => (file?.data ? `data:${MIME[file.ext] || 'application/octet-stream'};base64,${file.data}` : '')
+const wavUrl = fileUrl
+/** A card's files, played and shown in the Card Maker. */
+export function shownMedia(files = {}) {
+  return {
+    img_url: fileUrl(files.image),
+    audio: {
+      frontWordUrl: fileUrl(files.frontWord), backWordUrl: fileUrl(files.backWord),
+      sentenceUrls: (files.sentences || []).map(fileUrl), sceneFrameUrl: fileUrl(files.sceneFrame)
+    }
+  }
+}
 
-/** values ({ word, sentence, meaning, translation, reading, notes, dialectWord, dialect, dialectMode, pronunciationGuide }) as kelma.tech's card. */
+/**
+ * values ({ word, sentence, meaning, translation, reading, notes, dialectWord, dialect,
+ * dialectMode, pronunciationGuide }) as kelma.tech's card; its files are on .files.
+ */
 export function asCard(values = {}, media = {}) {
   const word = String(values.word || '').trim()
   const card = word
@@ -34,7 +50,9 @@ export function asCard(values = {}, media = {}) {
     img_url: media.picture ? `data:image/jpeg;base64,${media.picture.data}` : '',
     image_source: media.picture ? 'scene' : '',
     // The line's own audio plays from its sentence (the first): kelma.tech's scene audio.
-    audio: media.audio ? { sentenceUrls: [wavUrl(media.audio)], ...(word ? {} : { frontWordUrl: '', backWordUrl: wavUrl(media.audio) }) } : {}
+    audio: media.audio ? { sentenceUrls: [wavUrl(media.audio)], ...(word ? {} : { frontWordUrl: '', backWordUrl: wavUrl(media.audio) }) } : {},
+    // (As a note: the scene's frame is the card's picture, with the answer.)
+    files: { image: media.picture || null, sentences: word && media.audio ? [media.audio] : [], backWord: !word && media.audio ? media.audio : null }
   }
 }
 
@@ -100,11 +118,15 @@ export function createReviewCards({ root, study, add, redo, makeTyped, chips, on
     ], () => view.progress(card))
     try {
       const [filled, captured] = await Promise.all([values, scene])
-      card.values = filled
+      const { card: written, files, ...plain } = filled
+      card.values = plain
       card.captured = captured || null
       card.media = sceneMedia(captured)
-      card.wordCard = Boolean(String(filled.word || '').trim())
-      Object.assign(card, asCard(filled, card.media))
+      card.wordCard = Boolean(String(plain.word || '').trim())
+      // Written in full (Kelma's card writer on the learner's key): its parts and files as they are.
+      if (written) Object.assign(card, written, shownMedia(files), { files, wordCard: true })
+      else Object.assign(card, asCard(plain, card.media))
+      card.id ||= `lle${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
       card.loading = false
       timeline.done()
       return captured
@@ -131,6 +153,8 @@ export function createReviewCards({ root, study, add, redo, makeTyped, chips, on
   async function refill(card) {
     const next = redo(valuesOf(card), card)
     if (!next) return
+    // (Made again: its words and parts afresh; the scene stays.)
+    for (const field of ['english_sentences', 'non_english_sentences', 'forms', 'ipa', 'transliteration', 'grammar_explanation', 'image_attribution', 'audio_attributions', 'files']) delete card[field]
     await fill(card, { values: next.values, scene: Promise.resolve(card.captured), sceneMedia: () => card.media || {} })
   }
 
@@ -141,7 +165,7 @@ export function createReviewCards({ root, study, add, redo, makeTyped, chips, on
     view.render()
     const timeline = cardTimeline(card, [{ key: 'upload', label: addLabel() }], () => view.progress(card))
     try {
-      const result = await add(values, card.captured)
+      const result = await add(values, card.captured, card)
       timeline.done()
       card.uploading = false
       remove(card)

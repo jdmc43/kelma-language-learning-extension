@@ -3,6 +3,7 @@ import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeRemove, storeSet } from '../lib/store.js'
 import { generateStudyAi } from '../lib/study-ai.js'
 import { createStudyCard } from '../lib/study-card.js'
+import { kelmaNotes, kelmaSyncCard } from '../lib/kelma-note.js'
 import { syncStudyCard } from '../lib/sync-client.js'
 
 const $ = id => document.getElementById(id)
@@ -68,6 +69,7 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
     const result = await syncStudyCard(session.server, session.token, row.card)
     await storeRemove(PENDING)
     status(`Saved to ${result.deck_name || row.card.deck_name}.`)
+    return result
   }
 
   const withPendingLock = work => navigator.locks.request(PENDING, async () => {
@@ -166,6 +168,26 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
         const entry = { owner: session.owner, card }
         await storeSet({ [PENDING]: entry })
         await sendPending(entry, session)
+      })
+    },
+    /**
+     * Kelma's card, as Kelma adds it to KelmaSync: its note in Kelma's note type with
+     * its files, and the reverse card when the deck is studied both ways. The cards' ids.
+     */
+    async saveKelmaCard({ card, files, bothSides = true }) {
+      const notes = kelmaNotes(card, files, { bothSides })
+      const deck = getStudy().deck
+      if (!deck) throw new Error('Choose a deck at the top first.')
+      const bodies = [notes.front, notes.reverse].filter(Boolean).map(note => kelmaSyncCard({ deck, note, createdAt: card.date }))
+      return withPendingLock(async (row, session) => {
+        if (row) throw new Error('A card is still waiting to sync: try it again or discard it in Cards first.')
+        const ids = []
+        for (const body of bodies) {
+          const entry = { owner: session.owner, card: body }
+          await storeSet({ [PENDING]: entry })
+          ids.push((await sendPending(entry, session))?.card_id ?? null)
+        }
+        return ids
       })
     },
     render,

@@ -42,6 +42,18 @@ the reading, the picture and the line's own audio — and Accept adds it to Kelm
 Review or Anki, or your sync server. To write the meaning yourself, as in
 asbplayer, choose **You fill them in** in Settings → Your cards.
 
+**Every card is Kelma's card.** Who fills it in is yours to choose (Settings →
+Your cards): **Kelma** (the default with a Kelma account), **your OpenRouter key**
+(the default when you have one, without a Kelma account: Kelma's own card prompt
+on your key — the word and its meaning, three example sentences each way, its
+forms, IPA and transliteration; the line first with its translation and its own
+sound; the word's human recording from Wikimedia, else a voice; the meaning and
+sentences read aloud by a speech model; a picture from Wikimedia Commons;
+grammar when asked for), **your dictionary**, or **you**. Wherever it goes —
+KelmaSync, your own server, or Kelma Review or Anki on this computer — it goes in
+as the note Kelma adds (Front and Back, its audio and pictures, the reverse card
+when the deck is studied both ways), or into your own note type if you choose.
+
 **Settings → Your cards says what your cards will have**: who fills them in
 (Kelma, your sources, or you), where they go (KelmaSync, your own server, or
 Kelma Review or Anki on this computer), the parts on them and the parts that
@@ -190,7 +202,9 @@ add-on ID.
   `word-audio-dialog.js`, `pronunciation-button.js`, `card-dialect-controls.js`;
   `kelma-card-maker.js`, kelma.tech's own page in the panel), the card editor,
   the Subtitles sheet, the assistant and review breaks.
-- `extension/lib/` — KelmaSync and Kelma API clients, words and states,
+- `extension/lib/` — KelmaSync and Kelma API clients; `kelma-note.js` (a card
+  as the note Kelma adds), `card-writer.js` (Kelma's card writer on an OpenRouter
+  key), `free-media.js` (Wikimedia recordings and pictures); words and states,
   subtitles and their formats, romanization, translations, the study timer,
   live subtitles, page detection, the key vault, and the links to pages.
 - In pages: `subtitle-overlay.js` (the line, the fullscreen inspector, live

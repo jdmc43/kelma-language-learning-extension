@@ -2,6 +2,7 @@ import {
   CARD_PARTS, CONNECT_DEFAULT_URL, KELMA_NOTE_MAPPING, KELMA_NOTE_TYPE, buildNote, cleanMapping, createConnect, guessFields,
   kelmaNoteType, latestNote, normalizeConnectUrl, partHtml, wordQuery, wordStates
 } from '../lib/anki-connect.js'
+import { KELMA_NOTE_TYPE as KELMA_CARD_TYPE, kelmaNoteModel, kelmaNotes } from '../lib/kelma-note.js'
 import { sitePattern } from '../lib/overlay-bridge.js'
 import { storeGet, storeSet } from '../lib/store.js'
 import { wordKey } from '../lib/words.js'
@@ -25,9 +26,13 @@ export function connectConfig(raw) {
     tags: typeof value.tags === 'string' ? value.tags : 'kelma',
     noDuplicates: value.noDuplicates !== false,
     wordField: typeof value.wordField === 'string' ? value.wordField : '',
-    wordDeck: typeof value.wordDeck === 'string' ? value.wordDeck : ''
+    wordDeck: typeof value.wordDeck === 'string' ? value.wordDeck : '',
+    // 'kelma': Kelma's card (Front and Back, as Kelma adds it to KelmaSync); 'fields': your note type.
+    format: value.format === 'fields' ? 'fields' : 'kelma'
   }
 }
+// Kelma's note type is KelmaSync's (Anki_Upload_API_Basic); made as "Kelma Basic" when it isn't there yet.
+const KELMA_BASIC = 'Kelma Basic'
 
 /** Kelma may call this address: asked from the learner's click. */
 export async function askConnectAccess(url) {
@@ -74,6 +79,14 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     connectOnly = stored[CONNECT_ONLY] === true
     wordCache = stored[WORDS_KEY] || null
     renderSettings()
+  }
+
+  // Kelma's note type in the learner's collection: KelmaSync's, else the one made here.
+  async function kelmaModel(connect) {
+    const names = await connect.modelNames()
+    if (names.includes(KELMA_CARD_TYPE)) return KELMA_CARD_TYPE
+    if (!names.includes(KELMA_BASIC)) await connect.createModel(kelmaNoteModel(KELMA_BASIC))
+    return KELMA_BASIC
   }
 
   // ---- Talking to it ----
@@ -155,13 +168,15 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     state.querySelector('span').textContent = reachable === true ? `Connected · ${models.length} note type${models.length === 1 ? '' : 's'}, ${decks.length} deck${decks.length === 1 ? '' : 's'}`
       : reachable ? reachable.message : 'Not connected yet.'
     $('connect-check').textContent = reachable === true ? 'Check again' : 'Connect'
-    $('connect-model-settings').hidden = reachable !== true
+    for (const radio of document.querySelectorAll('input[name="connect-format"]')) radio.checked = radio.value === config.format
+    $('connect-format').hidden = reachable !== true
+    $('connect-model-settings').hidden = reachable !== true || config.format !== 'fields'
     const select = $('connect-model')
     select.replaceChildren(...models.map(name => new Option(name, name, false, name === config.model)))
     $('connect-make-model').hidden = models.includes(KELMA_NOTE_TYPE)
     const current = mapping()
     const placed = CARD_PARTS.filter(([part]) => current[part]).length
-    $('connect-fields').hidden = reachable !== true
+    $('connect-fields').hidden = reachable !== true || config.format !== 'fields'
     $('connect-mapping-summary').textContent = `${placed} of ${CARD_PARTS.length} parts placed`
     const box = $('connect-mapping')
     box.replaceChildren()
@@ -214,6 +229,9 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     await check()
     onChange()
   }))
+  for (const radio of document.querySelectorAll('input[name="connect-format"]')) {
+    radio.addEventListener('change', () => { if (radio.checked) void guarded(async () => { await save({ format: radio.value }); onChange() }) })
+  }
   $('connect-model').addEventListener('change', event => void guarded(async () => {
     await save({ model: event.target.value })
     await refreshModel()
@@ -288,17 +306,52 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     },
     createDeck: name => client().createDeck(name),
     /** The card reviewed, added: its note's id. */
-    async addNow(values, captured) {
+    async addNow(values, captured, media = sceneMedia(captured)) {
       if (!deckName()) throw new Error('Choose a deck at the top first.')
       if (!config.model) throw new Error('Choose a note type in Settings → Your cards.')
       const id = await client().addNote(buildNote({
-        deck: deckName(), model: config.model, mapping: mapping(), values, media: sceneMedia(captured),
+        deck: deckName(), model: config.model, mapping: mapping(), values, media,
         tags: config.tags.split(/[\s,]+/), allowDuplicate: !config.noDuplicates
       }))
       const key = wordKey(values.word || '')
       if (key && wordCache?.states && !wordCache.states[key]) { wordCache.states[key] = 'new'; onWords() }
       return id
     },
+    /**
+     * Kelma's card, as Kelma adds it: its note (and the reverse card when the deck is
+     * studied both ways) in Kelma's note type, with its files. { noteId, noteIds, cardId }.
+     */
+    async addKelmaCard(card, files, { bothSides = true } = {}) {
+      const deck = deckName()
+      if (!deck) throw new Error('Choose a deck at the top first.')
+      const connect = client()
+      const model = await kelmaModel(connect)
+      const notes = kelmaNotes(card, files, { bothSides })
+      for (const file of notes.front.mediaFiles) await connect.storeMediaFile(file.filename, file.dataBase64)
+      const tags = [...new Set(config.tags.split(/[\s,]+/).map(tag => tag.trim()).filter(Boolean))]
+      const noteIds = []
+      for (const note of [notes.front, notes.reverse].filter(Boolean)) {
+        noteIds.push(await connect.addNote({
+          deckName: deck, modelName: model, fields: { Front: note.front, Back: note.back }, tags: note.reverse ? [...tags, 'reverse'] : tags,
+          options: { allowDuplicate: !config.noDuplicates, duplicateScope: 'deck', duplicateScopeOptions: { deckName: deck, checkChildren: false } }
+        }))
+      }
+      const [cardId] = await connect.findCards(`nid:${noteIds[0]}`).catch(() => [])
+      const key = wordKey(card.non_english_word || '')
+      if (key && wordCache?.states && !wordCache.states[key]) { wordCache.states[key] = 'new'; onWords() }
+      return { noteId: noteIds[0], noteIds, cardId: cardId ?? null }
+    },
+    /** Kelma's card on the app's own Add screen (its files stored first). */
+    async openKelmaAddScreen(card, files) {
+      const connect = client()
+      const model = await kelmaModel(connect)
+      const { front } = kelmaNotes(card, files, { bothSides: false })
+      for (const file of front.mediaFiles) await connect.storeMediaFile(file.filename, file.dataBase64)
+      await connect.guiAddCards({ deckName: deckName(), modelName: model, fields: { Front: front.front, Back: front.back }, tags: config.tags.split(/[\s,]+/).filter(Boolean) })
+    },
+    cardsOf: noteId => client().findCards(`nid:${noteId}`),
+    /** 'kelma' (Kelma's card) or 'fields' (your note type). */
+    format: () => config.format,
     open: id => client().guiBrowse(`nid:${id}`),
     remove: id => client().deleteNotes([id]),
     /** Ctrl Shift U: the line and its scene on the card added last (no checking). */
@@ -310,7 +363,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
       })
       await client().guiAddCards({ ...rest, ...(audio ? { audio } : {}), ...(picture ? { picture } : {}) })
     },
-    /** Whether a note type and the line or word are set up. */
-    ready: () => Boolean(config.model && (mapping().sentence || mapping().word))
+    /** Whether cards can be added: Kelma's card, or a note type with the line or word placed. */
+    ready: () => config.format === 'kelma' || Boolean(config.model && (mapping().sentence || mapping().word))
   }
 }

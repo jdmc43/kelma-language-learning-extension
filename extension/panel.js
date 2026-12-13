@@ -249,6 +249,7 @@ async function loadVault() {
 // ---- Wiring ----------------------------------------------------------------------
 const study = wireStudyPanel({
   getOpenRouterKey: () => unlockedKey,
+  hasOpenRouterKey: () => Boolean(vault),
   openKeySettings: () => {
     show('settings')
     showSettingsPage('key')
@@ -280,9 +281,13 @@ $('vault-form').addEventListener('submit', event => {
     if (vault) {
       unlockedKey = await decryptKey(vault, password)
     } else {
-      const encrypted = await encryptKey($('openrouter-key').value.trim(), password)
+      const key = $('openrouter-key').value.trim()
+      const encrypted = await encryptKey(key, password)
       await storeSet({ [KEYS.openRouterVault]: encrypted })
       vault = encrypted
+      // Just typed with its password: unlocked until the panel closes.
+      unlockedKey = key
+      addingKey = false
     }
   })
 })
