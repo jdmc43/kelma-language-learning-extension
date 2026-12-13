@@ -71,8 +71,10 @@ function encode(bytes) {
 
 // Up to three short translations of a word as used in its line, on the
 // learner's own OpenRouter key (the inspector's suggestions).
-export async function suggestTranslations({ token, model, text, context = '', from, to, signal }, fetcher = fetch) {
+export async function suggestTranslations({ token, model, text, context = '', from, to, dialect = '', signal }, fetcher = fetch) {
   if (!token || !model?.trim() || !text?.trim() || !from || !to) return []
+  // (A card's dialect: the word read as that dialect, not the standard language.)
+  if (dialect) from = `${from} (as spoken in the ${dialect} dialect)`
   const response = await post(fetcher, `${OPENROUTER}/chat/completions`, token, {
     model: model.trim(),
     max_tokens: 120,
@@ -105,6 +107,30 @@ export async function explainWord({ token, model, prompt, text, context = '', fr
   }, 'OpenRouter', signal)
   const content = (await json(response))?.choices?.[0]?.message?.content
   return typeof content === 'string' ? content.replace(/\*\*|__|^#+\s*/gm, '').trim().slice(0, 2000) : ''
+}
+
+// A dialect's Latin-letter pronunciation guide for a word, on the learner's own
+// OpenRouter key (Kelma's own prompt, for learners without a Kelma account).
+export async function pronunciationGuideAi({ token, model, text, context = '', from, dialect = '', signal }, fetcher = fetch) {
+  const clean = String(text || '').trim()
+  if (!token || !model?.trim() || !clean || !from) return ''
+  const variety = dialect ? `the ${dialect} dialect of ${from}` : from
+  const response = await post(fetcher, `${OPENROUTER}/chat/completions`, token, {
+    model: model.trim(),
+    max_tokens: 120,
+    messages: [
+      {
+        role: 'system',
+        content: `Create a concise Latin-letter phonetic pronunciation guide for the provided word or short phrase in ${variety}. ` +
+          'Represent how a native speaker actually says it, restoring vowels omitted by the original writing system and avoiding standard-language pronunciation when a dialect is specified. ' +
+          'Use the sentence context only to resolve the intended reading. Return only the pronunciation of the selected input, never surrounding words or a translation. ' +
+          'Optimize the spelling as guidance for a multilingual speech model: use Latin letters and simple apostrophes or hyphens, never Arabizi digits, explanations, IPA slashes, or alternatives. Reply with the guide only.'
+      },
+      { role: 'user', content: JSON.stringify({ text: clean.slice(0, 200), context: String(context).replace(/\s+/g, ' ').trim().slice(0, 700) }) }
+    ]
+  }, 'OpenRouter', signal)
+  const content = (await json(response))?.choices?.[0]?.message?.content
+  return typeof content === 'string' ? content.replace(/^["'`\s]+|["'`\s]+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 160) : ''
 }
 
 // The model's JSON array, even when it wraps it in prose, a code fence or an object.

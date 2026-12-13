@@ -30,7 +30,10 @@ update to it). What the Media Helper did, and where this stands, is in
 **Cards are reviewed in kelma.tech's Card Maker**, as in the Media Helper: a
 card with its front (the base meaning, its sentences, the picture) and back (the
 word, its sentences with their audio, the scene, forms, the reading, grammar),
-the counter, Flip, Redo, Reject and Accept, the queues, and a word typed in.
+the counter, Flip, Redo, Reject and Accept, the queues, another picture (Kelma's
+image cache or a generator), the word's audio (from the video or an AI voice,
+made again with another voice), the card's dialect and its pronunciation guide,
+and a word typed in with Kelma's translations.
 With a Kelma account it is kelma.tech's own Card Maker in the Cards tab (Kelma
 writes the card; another picture, the word's audio); without one the same Card
 Maker is filled in from your sources — the meaning (your OpenRouter key, Yomitan

@@ -14,13 +14,40 @@ export async function kelmaRequest(path, { token, body, signal, raw = false, tim
   })
   if (raw && response.ok) return response
   const data = await response.json().catch(() => null)
-  if (response.status === 401) throw new Error('Kelma sign-in expired. Sign out and sign back in.')
-  if (response.status === 402 || response.status === 403) throw new Error('This Kelma feature requires eligible paid or granted access.')
-  if (!response.ok) {
-    const message = typeof data?.error === 'string' ? data.error : typeof data?.message === 'string' ? data.message : ''
-    throw new Error(message ? message.replaceAll(token, '[redacted]').slice(0, 300) : `Kelma request failed (${response.status}).`)
-  }
+  const fail = message => Object.assign(new Error(message), { status: response.status, code: String(data?.code || ''), data })
+  if (response.status === 401) throw fail('Kelma sign-in expired. Sign out and sign back in.')
+  const message = typeof data?.error === 'string' ? data.error : typeof data?.message === 'string' ? data.message : ''
+  const clean = message ? message.replaceAll(token, '[redacted]').slice(0, 300) : ''
+  // An AI limit (the free plan's cards today, a plan's credit) says what to do, in Kelma's words.
+  const limit = aiLimit(response.status, data)
+  if (limit) throw Object.assign(fail(limit.message), { limit })
+  if (response.status === 402 || response.status === 403) throw fail(clean || 'This Kelma feature requires eligible paid or granted access.')
+  if (!response.ok) throw fail(clean || `Kelma request failed (${response.status}).`)
   return data
+}
+
+/** Kelma's AI limits come back as 402/503 with an AI_CREDIT_* code and a sentence for the learner (kelma.tech's aiLimitFromError). */
+export function aiLimit(status, data) {
+  const code = String(data?.code || '')
+  if (!(status === 402 || status === 503) || !/^AI_CREDIT_/.test(code)) return null
+  const message = String(data?.error || data?.message || '').trim()
+  return { code, message: message || 'Kelma AI is unavailable for this account right now.' }
+}
+
+/**
+ * A full KelmaSync storage (a card saved, but not synced): its sentence, and the
+ * plans page (kelma.tech's kelmaStorageFull).
+ */
+export function kelmaStorageFull(value) {
+  if (value?.code !== 'KELMA_STORAGE_FULL') return null
+  const gb = bytes => { const n = (Number(bytes) || 0) / (1024 * 1024 * 1024); return `${n >= 10 ? n.toFixed(0) : n.toFixed(1)} GB` }
+  const used = Number(value.usedBytes) || 0
+  const quota = Number(value.quotaBytes) || 0
+  const usage = quota > 0 ? ` (${gb(used)} of ${gb(quota)} used)` : ''
+  return {
+    text: `KelmaSync storage is full${usage}. Studying keeps syncing; delete media to add more.`,
+    plansUrl: /^https:\/\//.test(String(value.plansUrl || '')) ? value.plansUrl : ''
+  }
 }
 
 const localDay = (date = new Date()) =>
@@ -57,6 +84,20 @@ export function createKelmaApi(token, fetcher = fetch) {
       const response = await post('/pronunciation-audio', { text, from, deck, context }, { raw: true, signal })
       return response.blob()
     },
+    // kelma.tech's pronunciation button: the audio with where it came from (its
+    // headers), the sources it can be made again from, and making it again.
+    pronunciationAudio: async (body, signal) => {
+      const response = await post('/pronunciation-audio', body, { raw: true, signal })
+      return { blob: await response.blob(), headers: response.headers }
+    },
+    pronunciationSources: body => post('/pronunciation-sources', body),
+    regeneratePronunciation: async body => {
+      const response = await post('/regenerate-pronunciation-audio', body, { raw: true, timeoutMs: 180_000 })
+      return { blob: await response.blob(), headers: response.headers }
+    },
+    // A dialect's phonetic guide for a word (the card's audio is spoken from it).
+    pronunciationGuide: async ({ text, from, dialect, context = '', deck = '' }) =>
+      String((await post('/pronunciation-guide', { text, from, dialect, context, deck }))?.guide || '').trim(),
 
     subtitles: async (sourceKey, language) => {
       const data = await get('/get-video-subtitles', { sourceKey, ...(language ? { language } : {}) })
@@ -119,6 +160,17 @@ export function createKelmaApi(token, fetcher = fetch) {
     // Writing the card, its audio and finding its picture take a while.
     postCard: (card, signal) => post('/post_card', card, { signal, timeoutMs: 180_000 }),
     updateCardWords: (cardId, learningWord, baseWord) => post('/update_ready_card_words', { cardId, learningWord, baseWord }),
+    // Whether KelmaSync is set up (else Accept saves the card to the deck, for later).
+    syncAvailable: async () => {
+      const data = await get('/get_sync_status')
+      return Boolean(data?.syncAvailable ?? data?.uriExists)
+    },
+    // Another picture for a card: Kelma's image cache, a free stock one, or a generator.
+    imageGenerationOptions: deck => get('/image-generation-options', { deck: String(deck || '').trim() }),
+    imageCacheSearch: ({ cardId, query, limit = 80 }) => post('/image-cache-search', { cardId, query, limit }),
+    swapCardImage: payload => post('/swap_card_image', payload, { timeoutMs: 180_000 }),
+    // The card's word audio: the word as spoken in the video, or an AI voice.
+    cardWordAudio: payload => post('/card_word_audio', payload, { timeoutMs: 120_000 }),
     uploadCard: (cardId, deckName) => post('/upload_card', { cardId, deckName, forceUpload: false }),
     deleteCard: id => post('/delete_card', { id }),
     linkCardWord: (word, cardId, { from, to, deck, videoSettings }) =>

@@ -12,7 +12,7 @@ import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeSet } from '../lib/store.js'
 import { syncDecks } from '../lib/sync-client.js'
-import { romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
+import { pronunciationGuideAi, romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
 import { createStudyTimer } from '../lib/study-timer.js'
 import { allowTabAudio, createTabAudio, playedWindow, tabAudioSupported } from '../lib/tab-audio.js'
@@ -418,11 +418,18 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   })
 
   // ---- The learner's words -------------------------------------------------------------
-  async function openRouterSuggest(text, context) {
+  async function openRouterSuggest(text, context, dialect = '') {
     const token = getOpenRouterKey()
     const model = (await storeGet(TEXT_MODEL))[TEXT_MODEL]
     if (!token || !model) return []
-    return suggestTranslations({ token, model, text, context, from: study.from, to: study.to })
+    return suggestTranslations({ token, model, text, context, from: study.from, to: study.to, dialect })
+  }
+  // A dialect's pronunciation guide for a word, on the learner's OpenRouter key (without Kelma).
+  async function openRouterGuide({ text, from, dialect }) {
+    const token = getOpenRouterKey()
+    const model = (await storeGet(TEXT_MODEL))[TEXT_MODEL]
+    if (!token || !model) return ''
+    return pronunciationGuideAi({ token, model, text, from, dialect })
   }
 
   async function loadWords() {
@@ -1873,6 +1880,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         inspector.status(`Making a card for “${text}” — it’s in Cards.`)
         return
       }
+      // (The word goes under Make card, as kelma.tech's Card Maker does with a word tapped.)
+      kelmaCards.setWord(text)
       try {
         await kelmaCards.make(text, body, scene)
         inspector.status(`Your card for “${text}” is ready in Cards.`)
@@ -1996,14 +2005,20 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     includeGrammar: study.videoSettings?.grammarTips === true,
     ...(videoDialect.name ? { fromDialect: videoDialect.name, dialectMode: videoDialect.mode } : {})
   })
+  // Whether the account's KelmaSync is set up (else Accept saves cards to the deck, for later).
+  let kelmaSync = true
   const kelmaCards = createKelmaCards({
     root: $('card-maker-kelma'),
     kelma: () => kelma,
     study: () => study,
+    syncAvailable: () => kelmaSync,
+    dialect: () => videoDialect,
     onCount: cardsBadge,
-    onAdded: wordsReload,
-    status,
-    chips: word => (kelma && study.from && study.to ? kelma.translations(word, { from: study.from, to: study.to, deck: study.deck }) : Promise.resolve([])),
+    onAddedWords: wordsReload,
+    // Kelma's suggestions for a word typed in (in the video's dialect, when it's studied directly).
+    chips: word => (kelma && study.from && study.to
+      ? kelma.translations(word, { from: study.from, to: study.to, deck: study.deck, dialect: videoDialect.mode ? videoDialect.name : '' })
+      : Promise.resolve([])),
     typedCard
   })
 
@@ -2040,9 +2055,13 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       return {}
     },
     addLabel: () => (connectCards.active() ? 'Adding to Kelma Review or Anki' : 'Uploading to KelmaSync'),
+    addedTitle: () => (connectCards.active() ? 'Card added!' : 'Card uploaded!'),
+    failedTitle: () => (connectCards.active() ? 'Couldn’t add the card' : 'Upload failed'),
+    // This card's dialect: its pronunciation guide from the learner's OpenRouter key; the browser's voice.
+    dialect: { kelma: () => kelma, guide: request => openRouterGuide(request), localVoice: { speak: text => lookups.speak(text) } },
     // Redo: filled in again from the learner's sources (the scene stays).
     redo: values => ({ values: cardValues({ text: values.word || values.sentence, context: values.word ? values.sentence : values.sentence, cueIndex: values.cueIndex ?? -1, fill: true }).then(next => ({ ...values, ...next })) }),
-    makeTyped: word => ({ label: word, values: typedValues(word) }),
+    makeTyped: (word, choice) => ({ label: word, values: typedValues(word, choice) }),
     chips: word => lookups.lookup(word, '').then(found => found.chips || [], () => []),
     // KelmaConnect: the card added last (one Yomitan made, say), the app's own Add
     // screen; and for one added, open it there or take it out.
@@ -2061,14 +2080,18 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     },
     onCount: count => cardsBadge(count),
     // Its word now has a card: coloured as new.
-    onAdded: () => wordsReload(),
-    status
+    onAdded: () => wordsReload()
   })
-  // A word typed in the Card Maker (no line): its meaning and reading from the learner's sources.
-  async function typedValues(word) {
+  // A word typed in the Card Maker (no line): its meaning and reading from the learner's
+  // sources, in this card's dialect when one is chosen (asked of the learner's OpenRouter key).
+  async function typedValues(word, { dialect = '', mode = false, guide = '' } = {}) {
     const fill = cardMode === 'auto'
-    const found = fill ? await lookups.lookup(word, '').catch(() => null) : null
-    return { word, sentence: '', meaning: found?.chips?.[0] || '', translation: '', reading: fill ? (found?.entries?.[0]?.reading || romanOf(word) || '') : '', source: '', url: '', notes: '' }
+    const found = fill ? await lookups.lookup(word, '', { dialect }).catch(() => null) : null
+    const notes = [dialect && `${dialect}${mode ? ' (studied directly)' : ''}`, mode && guide ? `Pronunciation guide: ${guide}` : ''].filter(Boolean).join('\n')
+    return {
+      word, sentence: '', meaning: found?.chips?.[0] || '', translation: '', reading: fill ? (found?.entries?.[0]?.reading || romanOf(word) || '') : '',
+      source: '', url: '', notes, dialect, dialectMode: mode, pronunciationGuide: guide
+    }
   }
 
   const sheet = createSubtitlesSheet({
@@ -2165,6 +2188,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     // The Card Maker: kelma.tech's for a Kelma account (the panel's own until it's
     // there), the panel's for every other.
     if (kelma) kelmaCardMaker.load()
+    kelmaSync = true
+    if (kelma) { const api = kelma; void api.syncAvailable().then(value => { if (kelma === api) kelmaSync = value }, () => { if (kelma === api) kelmaSync = false }) }
     reviewCards.clear()
     renderCardsMode()
     lookups.render()
