@@ -429,7 +429,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         extra: () => ({ deck: study.deck, ...(videoDialect.mode && videoDialect.name ? { dialect: videoDialect.name } : {}) })
       })
       : connectCards.active()
-        // Kelma Review through KelmaConnect: the states of the learner's cards, under their own marks.
+        // Kelma Review or Anki on this computer: the states of the learner's cards, under their own marks.
         ? connectWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest, cardStates: options => connectCards.cardWordStates(options) })
         : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest })
     if (study.from) await words.load().catch(err => status(`Couldn’t load your words: ${err.message}`))
@@ -1794,7 +1794,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   async function updateLastCard(index) {
     const cue = track?.cues[index]
     if (!cue) return
-    if (!connectCards.active()) { status('Update last card works with KelmaConnect: turn it on in Settings → Cards.'); return }
+    if (!connectCards.active()) { status('Update last card works with Kelma Review or Anki on this computer: turn it on in Settings → Cards.'); return }
     status('Updating the card added last…')
     try {
       const text = cue.text.replace(/\s+/g, ' ').trim()
@@ -1863,7 +1863,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
   })
 
-  // ---- Cards through KelmaConnect (Kelma Review on this computer, or Anki) ----
+  // ---- Cards through KelmaConnect or AnkiConnect (Kelma Review or Anki on this computer) ----
   const connectCards = createConnectCards({
     getStudy: () => study,
     status,
@@ -1963,7 +1963,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     const token = stored[KEYS.syncToken]
     const kelmaToken = stored[KEYS.server] === DEFAULT_SERVER ? stored[KEYS.kelmaToken] || null : null
     await connectCards.load()
-    // Without an account: Kelma Review on this computer, through KelmaConnect.
+    // Without an account: Kelma Review or Anki on this computer.
     const connectOnly = !token && stored[CONNECT_ONLY] === true
     const connectOwner = connectOnly ? JSON.stringify(['connect', connectCards.config.url]) : ''
     if (session?.token === token && session?.kelmaToken === kelmaToken && (session?.connectOwner || '') === connectOwner) return

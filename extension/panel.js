@@ -26,12 +26,12 @@ function show(name) {
 
 async function refresh() {
   const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.syncUser, KEYS.kelmaToken, CONNECT_ONLY, CONNECT_KEY])
-  // Without an account: Kelma Review on this computer, through KelmaConnect.
+  // Without an account: Kelma Review or Anki on this computer, through KelmaConnect or AnkiConnect.
   if (!stored[KEYS.syncToken] && stored[CONNECT_ONLY] === true) {
     $('main-extras').hidden = true
-    $('settings-account').textContent = 'Kelma Review on this computer'
-    $('settings-server').textContent = `Through KelmaConnect · ${new URL(connectConfig(stored[CONNECT_KEY]).url).host} · no account`
-    $('signout-button').textContent = 'Stop using KelmaConnect'
+    $('settings-account').textContent = 'Kelma Review or Anki on this computer'
+    $('settings-server').textContent = `Through KelmaConnect or AnkiConnect · ${new URL(connectConfig(stored[CONNECT_KEY]).url).host} · no account`
+    $('signout-button').textContent = 'Disconnect'
     show('main')
     return
   }
@@ -138,12 +138,12 @@ async function signOut() {
   }
 }
 
-// ---- Kelma Review on this computer, without an account (KelmaConnect) ----------
+// ---- Kelma Review or Anki on this computer, without an account ----------
 function showConnectSignin(on) {
   $('signin-form').hidden = on
   $('connect-signin').hidden = !on
   $('server-switch').hidden = on
-  $('connect-switch').textContent = on ? 'Sign in with an account instead' : 'Use Kelma Review on this computer, without an account'
+  $('connect-switch').textContent = on ? 'Sign in with an account instead' : 'Use Kelma Review or Anki on this computer, without an account'
   if (on) { $('connect-signin-url').value ||= '127.0.0.1:8765'; $('connect-signin-submit').focus() }
 }
 async function connectWithoutAccount() {
@@ -154,8 +154,8 @@ async function connectWithoutAccount() {
   const button = $('connect-signin-submit')
   button.disabled = true
   try {
-    if (!(await askConnectAccess(url))) throw new Error('Kelma needs your permission to reach KelmaConnect on this computer.')
-    note.textContent = 'Connecting… if Kelma Review asks whether to let this extension in, choose Allow.'
+    if (!(await askConnectAccess(url))) throw new Error('Kelma needs your permission to reach Kelma Review or Anki on this computer.')
+    note.textContent = 'Connecting… if Kelma Review or Anki asks whether to let this extension in, choose Allow.'
     const connect = createConnect({ url })
     await connect.requestPermission()
     await connect.deckNames()
@@ -165,7 +165,7 @@ async function connectWithoutAccount() {
     await refresh()
   } catch (err) {
     note.textContent = ''
-    error.textContent = err.message || 'Couldn’t connect to Kelma Review.'
+    error.textContent = err.message || 'Couldn’t connect to Kelma Review or Anki.'
     error.hidden = false
   } finally {
     button.disabled = false

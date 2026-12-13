@@ -22,10 +22,10 @@ update to it). What the Media Helper did, and where this stands, is in
   panel. Everything runs on that server and in your browser; Kelma's services
   are never contacted. Meanings, romanization and the translation line can come
   from your own OpenRouter key.
-- **No account: Kelma Review on this computer.** Cards go to Kelma Review
-  through its [KelmaConnect](https://github.com/jdmc43/kelma-connect) plugin
-  (or to Anki with Anki-Connect), with your own note type, as asbplayer sends
-  them. Word colours come from your cards.
+- **No account: Kelma Review or Anki on this computer.** Cards go to Kelma
+  Review through its [KelmaConnect](https://github.com/jdmc43/kelma-connect)
+  plugin, or to Anki through AnkiConnect, with your own note type, as asbplayer
+  sends them. Word colours come from your cards.
 
 The extension stores your sync token on this device only.
 
@@ -79,13 +79,14 @@ the tab you're on.
   With another server, the card editor opens with the line, the word and the
   scene. The scene comes from what the player downloaded — the video is never
   replayed; protected video and ads are skipped.
-- **Cards through KelmaConnect** (Settings → Cards, or without an account): your
+- **Cards to Kelma Review or Anki on this computer** (KelmaConnect or
+  AnkiConnect; Settings → Cards, or without an account): your
   note type and what goes in each field (the line, its translation, the word,
   meaning, reading, picture, audio, source, link, notes), tags and duplicates —
   or Kelma's note type in one step. Make card (or Ctrl Shift X on a line) puts
   the card in Cards to check, then Add, Update last card (Ctrl Shift U: the line,
-  picture and audio on the card added last, one Yomitan made, say) or Open in
-  Kelma Review.
+  picture and audio on the card added last, one Yomitan made, say) or Open Add
+  screen.
 - **Looking up words** (Settings): Kelma, your OpenRouter key with your own
   prompt, Yomitan's dictionaries (through yomitan-api: readings, frequency,
   pitch), or Wiktionary. Tap a definition to make it the meaning.

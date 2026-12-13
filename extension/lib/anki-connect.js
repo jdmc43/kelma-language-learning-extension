@@ -1,6 +1,6 @@
-// KelmaConnect — Kelma Review's plugin — answers Anki-Connect's API on this
-// computer, so cards can go to Kelma Review (or to Anki with Anki-Connect) the
-// way asbplayer and Yomitan send them: JSON actions over HTTP, version 6.
+// KelmaConnect (Kelma Review's plugin) and AnkiConnect (Anki's add-on) answer
+// the same API on this computer, so cards go to either app the way asbplayer and
+// Yomitan send them: JSON actions over HTTP, version 6.
 // https://github.com/jdmc43/kelma-connect
 
 import { escapeField } from './study-card.js'
@@ -29,7 +29,7 @@ export function normalizeConnectUrl(value) {
   } catch { return '' }
 }
 
-const UNREACHABLE = 'Kelma Review isn’t answering. Open it with the KelmaConnect plugin on (or Anki with Anki-Connect).'
+const UNREACHABLE = 'Neither Kelma Review nor Anki is answering. Open Kelma Review with its KelmaConnect plugin, or Anki with AnkiConnect.'
 
 export function createConnect({ url, key = '', fetcher = (...args) => fetch(...args), timeoutMs = 20_000 }) {
   async function invoke(action, params = {}, { wait = timeoutMs, signal } = {}) {
@@ -46,14 +46,14 @@ export function createConnect({ url, key = '', fetcher = (...args) => fetch(...a
       })
     } catch (err) {
       if (signal?.aborted) throw err
-      throw new ConnectError(timeout.aborted ? 'Kelma Review took too long to answer.' : UNREACHABLE, 'unreachable')
+      throw new ConnectError(timeout.aborted ? 'Kelma Review or Anki took too long to answer.' : UNREACHABLE, 'unreachable')
     }
     const data = await response.json().catch(() => null)
-    if (response.status === 403) throw new ConnectError('Kelma Review didn’t let this extension in. Answer its question (Allow), then try again.', 'forbidden')
-    if (!data || typeof data !== 'object' || !('result' in data)) throw new ConnectError('That address doesn’t answer like KelmaConnect.', 'protocol')
+    if (response.status === 403) throw new ConnectError('Kelma Review or Anki didn’t let this extension in. Answer its question (Allow), then try again.', 'forbidden')
+    if (!data || typeof data !== 'object' || !('result' in data)) throw new ConnectError('That address doesn’t answer like KelmaConnect or AnkiConnect.', 'protocol')
     if (data.error) {
       const message = String(data.error)
-      throw new ConnectError(message, /may use KelmaConnect|permission|asking whether/i.test(message) ? 'permission' : /api key|valid key/i.test(message) ? 'key' : 'action')
+      throw new ConnectError(message, /may use KelmaConnect|permission|asking whether|not allowed|origin/i.test(message) ? 'permission' : /api key|valid key/i.test(message) ? 'key' : 'action')
     }
     return data.result
   }
@@ -63,10 +63,10 @@ export function createConnect({ url, key = '', fetcher = (...args) => fetch(...a
   return {
     url,
     invoke,
-    /** Asks Kelma Review to let this extension in (the learner answers there); waits for the answer. */
+    /** Asks Kelma Review or Anki to let this extension in (the learner answers there); waits for the answer. */
     async requestPermission() {
       const result = await invoke('requestPermission', {}, { wait: 180_000 })
-      if (result?.permission !== 'granted') throw new ConnectError('Kelma Review didn’t allow this extension. Choose Allow when it asks.', 'denied')
+      if (result?.permission !== 'granted') throw new ConnectError('Kelma Review or Anki didn’t allow this extension. Choose Allow (Yes) when it asks.', 'denied')
       return { requireKey: result.requireApikey === true || result.requireApiKey === true, version: Number(result.version) || 6 }
     },
     version: () => invoke('version'),
@@ -189,13 +189,13 @@ export function partHtml(part, value, { word = '' } = {}) {
 const safeName = text => String(text || '').normalize('NFKD').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'kelma'
 
 /**
- * Anki-Connect's note from what the card holds: { deckName, modelName, fields,
+ * AnkiConnect's note from what the card holds: { deckName, modelName, fields,
  * tags, audio, picture, options }. values: { sentence, translation, word,
  * meaning, reading, source, url, notes }; media: { picture: { data, ext },
  * audio: { data, ext } } (base64). Several parts may share a field (one per line).
  */
 export function buildNote({ deck, model, mapping, values = {}, media = {}, tags = [], allowDuplicate = false, now = Date.now() }) {
-  if (!deck || !model) throw new ConnectError('Choose a deck and a note type for KelmaConnect in Settings.', 'setup')
+  if (!deck || !model) throw new ConnectError('Choose a deck at the top and a note type in Settings → Cards.', 'setup')
   const fields = {}
   // Sharing a field (Basic's back): the meaning first, then the line and the rest.
   for (const part of ['word', 'meaning', 'reading', 'sentence', 'translation', 'notes', 'source', 'url']) {
@@ -229,7 +229,7 @@ export function latestNote(notes) {
   return [...(notes || [])].sort((a, b) => (Number(b.mod) || 0) - (Number(a.mod) || 0) || (Number(b.noteId) || 0) - (Number(a.noteId) || 0))[0] || null
 }
 
-// ---- Word states from the cards in Kelma Review -------------------------------------------------
+// ---- Word states from the learner's cards (Kelma Review or Anki) -------------------------------------------------
 
 const RANK = { new: 1, learning: 2, young: 3, mature: 4 }
 
