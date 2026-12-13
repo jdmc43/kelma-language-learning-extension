@@ -12,8 +12,10 @@
   let myTabId = null
   void api.tabs?.getCurrent?.().then(tab => { myTabId = tab?.id ?? null }, () => {})
   let address = ''
-  // The subtitles chosen for this video, for a panel that opens later.
+  // The subtitles chosen for this video, for a panel that opens later; and those inside the file.
   let subtitles = null
+  let embedded = []
+  let reading = null
 
   let noteTimer = 0
   function note(text) {
@@ -27,6 +29,8 @@
     if (address) URL.revokeObjectURL(address)
     address = URL.createObjectURL(file)
     subtitles = null
+    embedded = []
+    reading?.abort()
     video.src = address
     video.hidden = false
     $('empty').hidden = true
@@ -37,6 +41,23 @@
     // The panel tells files apart by the address: their name and size.
     history.replaceState(null, '', `#${new URLSearchParams({ name: file.name, size: String(file.size) })}`)
     void video.play().catch(() => {})
+    void readEmbedded(file)
+  }
+
+  // Subtitle tracks inside the file (MKV): read in the background, then offered to the panel.
+  async function readEmbedded(file) {
+    if (!window.kelmaEmbeddedSubtitles) return
+    const controller = new AbortController()
+    reading = controller
+    try {
+      const tracks = await window.kelmaEmbeddedSubtitles(file, { signal: controller.signal, onProgress: part => { if (part < 1) note(`Looking for subtitles in the file… ${Math.round(part * 100)}%`) } })
+      if (reading !== controller) return
+      embedded = tracks
+      if (tracks.length) {
+        note(`${tracks.length} subtitle track${tracks.length === 1 ? '' : 's'} in the file`)
+        await api.runtime.sendMessage({ type: 'lle-player-embedded', count: tracks.length }).catch(() => {})
+      }
+    } catch { /* not readable: none */ }
   }
 
   async function load(file) {
@@ -85,7 +106,7 @@
   // The panel, just opened beside this tab, asks for the subtitles chosen.
   api.runtime.onMessage.addListener((message, sender, reply) => {
     if (message?.type !== 'lle-player-subtitles' || message.tabId !== myTabId || sender.id !== api.runtime.id) return
-    reply(subtitles)
+    reply({ ...(subtitles || {}), embedded })
   })
 
   // Space plays and pauses wherever the focus is (but a button or a field).

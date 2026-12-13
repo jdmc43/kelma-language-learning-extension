@@ -73,8 +73,23 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     const list = $('subtitle-found-list')
     list.replaceChildren()
     $('subtitle-found').hidden = true
-    const { kelma, page, study } = state()
-    if (!tab || !page || page.local) return
+    const { kelma, page, study, embedded = [] } = state()
+    if (!tab || !page) return
+    // Kelma's player: the subtitle tracks inside the file.
+    if (page.local) {
+      list.append(...embedded.slice(0, 12).map(item => option({
+        icon: 'captions',
+        title: item.forced ? `${item.name} (forced)` : item.name,
+        detail: 'In the file',
+        load: async () => {
+          const cues = parseAnySubtitles(item.text).slice(0, 10_000)
+          if (!cues.length) throw new Error('No subtitle lines were found in that track.')
+          await setTrack({ cues, title: `${item.name} · in the file`, lang: languageCode(item.lang) }, tab)
+        }
+      })))
+      $('subtitle-found').hidden = !embedded.length
+      return
+    }
     const choices = []
     const code = languageCode(study.from)
     if (kelma && page.youtubeId && code) {
@@ -99,7 +114,8 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
       const where = service ? `from ${service}` : 'from the page'
       choices.push({
         icon: 'captions',
-        title: track.label && track.label !== name ? `${name} · ${track.label}` : name,
+        // (A label that's only the language's code says nothing more.)
+        title: track.label && track.label !== name && !/^[a-z]{2,3}(?:[-_][A-Za-z]{2,4})?$/.test(track.label) ? `${name} · ${track.label}` : name,
         detail: where[0].toUpperCase() + where.slice(1),
         load: async () => {
           // A streaming service's file host: asked for straight from the click, as browsers require.

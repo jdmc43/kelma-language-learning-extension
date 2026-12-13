@@ -15,6 +15,7 @@ import { syncDecks } from '../lib/sync-client.js'
 import { romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
 import { createStudyTimer } from '../lib/study-timer.js'
+import { allowTabAudio, createTabAudio, playedWindow, tabAudioSupported } from '../lib/tab-audio.js'
 import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
 import { connectWords, kelmaWords, localWords } from '../lib/word-store.js'
 import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
@@ -72,7 +73,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   const PLAYBACK_DEFAULTS = {
     autoPause: false, pauseAt: 'end', pauseOnTap: true, rate: 1, translation: false, readingAids: false,
     condensed: false, fastForward: false, repeat: 0, lastRepeat: 1, show: 'always', blur: false, size: 1, background: 0.74, place: 'bottom', shortcuts: true,
-    hoverPause: false, hideNotes: false
+    hoverPause: false, hideNotes: false, recordTab: false
   }
   let playback = { ...PLAYBACK_DEFAULTS }
   // Reading aids (Kelma accounts): furigana (Japanese) or tone colours (Chinese), per word.
@@ -665,6 +666,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('shortcuts').checked = playback.shortcuts
     $('hover-pause').checked = playback.hoverPause
     $('hide-notes').checked = playback.hideNotes
+    $('record-tab-setting').hidden = !tabAudio || !drmVideo
+    $('record-tab').checked = playback.recordTab
+    $('record-tab-note').textContent = !tabAudio ? '' : tabAudio.active && tabAudio.tabId === tabId ? 'Recording · the last 2½ minutes are kept on this computer'
+      : tabAudioTrouble || 'Copy-protected video: cards get the audio of lines you’ve heard'
     $('video-options').hidden = !track
     $('offset-value').textContent = offset === 0 ? 'In sync with the video'
       : `${Math.abs(offset).toFixed(2).replace(/0$/, '')} s ${offset > 0 ? 'later' : 'earlier'} than the video`
@@ -677,7 +682,16 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     renderPlayback()
   }
   $('auto-pause').addEventListener('click', () => setPlayback({ autoPause: !playback.autoPause }))
-  $('video-options').addEventListener('click', () => { renderPlayback(); $('video-dialog').showModal() })
+  $('video-options').addEventListener('click', () => { renderPlayback(); if (overlay.connected) overlay.audioTracks(); $('video-dialog').showModal() })
+
+  // The video's audio tracks (Netflix, YouTube's dubs, files with several): one to choose.
+  function renderAudioTracks(tracks) {
+    const usable = tracks.filter(track => track && typeof track.id === 'string' && track.id)
+    $('audio-track-setting').hidden = usable.length < 2
+    const select = $('audio-track')
+    select.replaceChildren(...usable.map(track => new Option(String(track.label || track.lang || track.id).slice(0, 60), track.id, false, Boolean(track.current))))
+  }
+  $('audio-track').addEventListener('change', event => { overlay.setAudioTrack(event.target.value); status('Switching the audio…') })
   const onRadio = (name, apply) => {
     for (const input of document.querySelectorAll(`input[name="${name}"]`)) input.addEventListener('change', () => { if (input.checked) apply(input.value) })
   }
@@ -687,6 +701,20 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   onRadio('background', value => setPlayback({ background: Number(value) }))
   onRadio('place', value => setPlayback({ place: value }))
   onRadio('show', value => setPlayback({ show: value }))
+  // A copy-protected video's sound, recorded for its cards (asked from this click the first time).
+  $('record-tab').addEventListener('change', async event => {
+    const on = event.target.checked
+    if (on && !(await allowTabAudio())) {
+      event.target.checked = false
+      tabAudioTrouble = 'Kelma needs your permission to record the tab’s sound.'
+      renderPlayback()
+      return
+    }
+    setPlayback({ recordTab: on })
+    if (on) void recordTab()
+    else tabAudio?.stop()
+  })
+
   // Notes for the hard of hearing: the track again, with or without them.
   $('hide-notes').addEventListener('change', event => {
     setPlayback({ hideNotes: event.target.checked })
@@ -905,6 +933,13 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     }
     render()
   }
+  // Kelma's player found subtitle tracks in the file: offered (and one used) at once.
+  let localEmbedded = []
+  api.runtime.onMessage.addListener((message, sender) => {
+    if (message?.type !== 'lle-player-embedded' || sender.tab?.id !== tabId || !page?.local || track) return
+    void api.tabs.get(tabId).then(tab => followTab(tab, { force: true }), () => {})
+  })
+
   // A subtitle file dropped on the video (subtitle-overlay.js): loaded as an upload.
   api.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== 'lle-dropped-subtitles' || sender.tab?.id !== tabId || typeof message.text !== 'string') return
@@ -1237,6 +1272,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       } else if (message.type === 'mine' && Number.isInteger(message.index)) {
         studying()
         void mineLine(message.index)
+      } else if (message.type === 'audio-tracks' && Array.isArray(message.tracks)) {
+        renderAudioTracks(message.tracks)
       } else if (message.type === 'update-last' && Number.isInteger(message.index)) {
         studying()
         void updateLastCard(message.index)
@@ -1248,6 +1285,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         inspector.act(message.action, message.value)
       } else if (message.type === 'player' && track) {
         lastPlayer = { time: Number(message.time) || 0, at: Date.now(), paused: message.paused !== false }
+        if (drmVideo !== (message.drm === true)) { drmVideo = message.drm === true; renderPlayback() }
+        if (drmVideo && !message.paused) void recordTab({ quiet: true })
         // A playing video is study (the timer runs).
         if (message.found && !message.paused) studying()
         if (message.found) live()
@@ -1276,6 +1315,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       const states = trackStates()
       await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], phrases: trackPhrases(), options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
+      // Its audio tracks, when it has several (asked a moment later: players list them once ready).
+      renderAudioTracks([])
+      setTimeout(() => { if (overlay.connected) overlay.audioTracks() }, 1500)
     } catch (err) {
       if (err instanceof SiteAccessError) {
         pendingAccess = { origins: err.origins, tab }
@@ -1487,6 +1529,9 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     if (reader.on && (reader.tabId !== tab?.id || next?.sourceKey !== page?.sourceKey)) reader.stop()
     page = next
     videoDialect = { name: '', mode: false, sourceKey: '' }
+    // The tab's sound is recorded for the tab followed only.
+    if (tabAudio?.active && tabAudio.tabId !== tab?.id) tabAudio.stop()
+    drmVideo = false
     tabId = tab?.id
     // The video's own title: without YouTube's unread count and site name.
     tabTitle = String(tab?.title || '').replace(/^\(\d+\+?\)\s+/, '').replace(/\s+[-–—|]\s+YouTube$/, '')
@@ -1531,11 +1576,18 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       $('track-title').textContent = page.name
       const chosen = await api.runtime.sendMessage({ type: 'lle-player-subtitles', tabId: tab.id }).catch(() => null)
       if (ticket !== following) return
-      const cues = typeof chosen?.text === 'string' ? parseAnySubtitles(chosen.text).slice(0, 10_000) : []
-      if (!cues.length) { trackStatus('Drop its subtitle file on the video, or choose it in Subtitles', 'idle'); return }
-      const lang = await detectTextLanguage(cues.slice(0, 80).map(cue => cue.text).join(' ')).catch(() => '')
+      // The subtitles chosen for it, else those inside the file in the language studied.
+      localEmbedded = Array.isArray(chosen?.embedded) ? chosen.embedded.filter(item => typeof item?.text === 'string') : []
+      const inFile = !chosen?.text && (pickPageTrack(localEmbedded, languageCode(study.from)) || (localEmbedded.length === 1 ? localEmbedded[0] : null))
+      const source = typeof chosen?.text === 'string' ? chosen : inFile
+      const cues = source ? parseAnySubtitles(source.text).slice(0, 10_000) : []
+      if (!cues.length) {
+        trackStatus(localEmbedded.length ? `${localEmbedded.length} subtitle tracks in the file · choose one in Subtitles` : 'Drop its subtitle file on the video, or choose it in Subtitles', 'idle')
+        return
+      }
+      const lang = languageCode(source.lang) || await detectTextLanguage(cues.slice(0, 80).map(cue => cue.text).join(' ')).catch(() => '')
       if (!study.from && lang) await adoptLanguage(lang, 'its subtitles')
-      await setTrack({ cues, title: `${String(chosen.name || 'Subtitles').replace(/\.[a-z]+$/i, '')} · your file`, lang }, tab)
+      await setTrack({ cues, title: inFile ? `${inFile.name} · in the file` : `${String(chosen.name || 'Subtitles').replace(/\.[a-z]+$/i, '')} · your file`, lang }, tab)
       return
     }
 
@@ -1587,7 +1639,56 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   window.addEventListener('focus', () => { if (session) void activeTab().then(tab => followTab(tab)) })
 
   // ---- Making cards ---------------------------------------------------------------------------------
-  const sceneNotice = captured => captured?.skipped === 'protected' ? 'This video is copy-protected, so the card has no scene.'
+  // ---- A copy-protected video's line, from the tab's recorded sound (Chrome) ----
+  const tabAudio = tabAudioSupported() ? createTabAudio({ onChange: () => renderPlayback() }) : null
+  let drmVideo = false
+  let tabAudioTrouble = ''
+  async function recordTab({ quiet = false } = {}) {
+    if (!tabAudio || !tabId || !drmVideo || !playback.recordTab || (tabAudio.active && tabAudio.tabId === tabId) || typeof api.tabCapture?.getMediaStreamId !== 'function') return
+    try {
+      await tabAudio.start(tabId)
+      tabAudioTrouble = ''
+      if (!quiet) status('Recording this tab’s sound: lines you hear can go on cards.')
+    } catch (err) {
+      tabAudioTrouble = err.message || 'The tab’s sound can’t be recorded.'
+      if (!quiet) status(tabAudioTrouble)
+    }
+    renderPlayback()
+  }
+  // The picture of this moment, from what the tab shows, cut to the video.
+  async function tabPicture(rect) {
+    const tab = await api.tabs.get(tabId)
+    const shot = await api.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 90 })
+    if (!rect) return shot
+    const bitmap = await createImageBitmap(await (await fetch(shot)).blob())
+    const scale = rect.scale || 1
+    const sx = Math.max(0, rect.left * scale)
+    const sy = Math.max(0, rect.top * scale)
+    const sw = Math.min(bitmap.width - sx, rect.width * scale)
+    const sh = Math.min(bitmap.height - sy, rect.height * scale)
+    if (!(sw > 8 && sh > 8)) return shot
+    const width = Math.min(640, Math.round(sw))
+    const canvas = new OffscreenCanvas(width, Math.round((sh * width) / sw))
+    canvas.getContext('2d').drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
+    return new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(blob) })
+  }
+  /** A line's scene from the page; for a copy-protected video, from the tab's sound and picture. */
+  async function lineScene(cue, options) {
+    const captured = await overlay.scene(cue.start, cue.end, options)
+    if (captured?.skipped !== 'protected' || !tabAudio?.active || tabAudio.tabId !== tabId) return captured
+    const played = playedWindow(captured.timeline, cue.start + offset, cue.end + offset)
+    // A little before and after: what the tab plays reaches the recording a moment late.
+    const sound = played ? tabAudio.take(played.from - 120, played.to + 280) : null
+    const image = await tabPicture(captured.rect).catch(() => '')
+    if (!sound && !image) return captured
+    return sound ? { image, ...sound } : { image, missing: 'the line wasn’t heard while the tab was recorded' }
+  }
+
+  const sceneNotice = captured => captured?.skipped === 'protected'
+    ? (!tabAudio ? 'This video is copy-protected, so the card has no scene.'
+      : playback.recordTab && tabAudioTrouble ? `This video is copy-protected. ${tabAudioTrouble}`
+        : 'This video is copy-protected: turn on “Record the tab’s sound” in More, and lines you hear get their audio.')
     : captured?.skipped === 'ad' ? 'An ad was playing, so the card has no scene.'
       : captured?.missing && !captured.audio && !captured.tapAudio ? 'The line hadn’t played yet, so the card gets a picture and a generated voice.' : ''
 
@@ -1615,7 +1716,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     // Through KelmaConnect: the card to check in Cards, then Add (or Update last card).
     if (connectCards.active()) {
       if (!study.deck) { setupOpen(true); inspector.error('Choose a deck at the top first.'); return }
-      const scene = cue ? overlay.scene(cue.start, cue.end, { tap: false }) : null
+      const scene = cue ? lineScene(cue, { tap: false }) : null
       const values = await connectValues({ text, meaning, context, cueIndex, dialectWord, grammar, reading })
       selectTab('cards')
       const captured = await connectCards.fill({ values, scene })
@@ -1630,7 +1731,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
         return
       }
       const scene = cue
-        ? overlay.scene(cue.start, cue.end, { tap: true }).then(captured => {
+        ? lineScene(cue, { tap: true }).then(captured => {
           const notice = sceneNotice(captured)
           if (notice) status(notice)
           return captured && !captured.error ? scenePayload(captured, { line: cue.text, word: text }) : null
@@ -1657,7 +1758,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       }
       return
     }
-    const captured = cue ? await overlay.scene(cue.start, cue.end, { tap: false }) : null
+    const captured = cue ? await lineScene(cue, { tap: false }) : null
     // A line's card: the line in front, its translation on the back.
     const wholeLine = text === context
     editor.fill({ front: context || text, back: wholeLine ? meaning : (meaning ? `${text} — ${meaning}` : text), captured })
@@ -1675,7 +1776,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     status('Updating the card added last…')
     try {
       const text = cue.text.replace(/\s+/g, ' ').trim()
-      const [captured, values] = await Promise.all([overlay.scene(cue.start, cue.end, { tap: false }), connectValues({ text, context: text, cueIndex: index })])
+      const [captured, values] = await Promise.all([lineScene(cue, { tap: false }), connectValues({ text, context: text, cueIndex: index })])
       const { word } = await connectCards.updateLast(values, captured)
       status(`The card added last${word ? ` (“${word}”)` : ''} has this line now.`)
     } catch (err) {
@@ -1784,7 +1885,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     input.addEventListener('change', () => { if (input.checked) void madeCards.show(input.value) })
   }
   const sheet = createSubtitlesSheet({
-    state: () => ({ kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, tab: tabId ? { id: tabId, url: page?.page, title: tabTitle } : null }),
+    state: () => ({ kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, embedded: localEmbedded, tab: tabId ? { id: tabId, url: page?.page, title: tabTitle } : null }),
     readTracks,
     cuesOfTrack,
     setTrack: async (found, tab) => {
@@ -1931,7 +2032,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       place: saved.place === 'top' ? 'top' : 'bottom',
       shortcuts: saved.shortcuts !== false,
       hoverPause: saved.hoverPause === true,
-      hideNotes: saved.hideNotes === true
+      hideNotes: saved.hideNotes === true,
+      recordTab: saved.recordTab === true
     }
   }, () => {}).then(() => lookups.load()).catch(() => {}).then(refreshSession)
 

@@ -96,7 +96,7 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
   async function inject(tab, frameId) {
     const target = { tabId: tab.id, frameIds: [frameId] }
     // The media tap in the page's own world keeps what the player downloads from now on.
-    await api.scripting.executeScript({ target, files: ['media-tap.js'], world: 'MAIN' }).catch(() => {})
+    await api.scripting.executeScript({ target, files: ['media-tap.js', 'page-player.js'], world: 'MAIN' }).catch(() => {})
     await api.scripting.executeScript({ target, files: ['scene-buffer.js', 'subtitle-overlay.js'] })
   }
 
@@ -198,6 +198,9 @@ export function createOverlayBridge({ onMessage, onDisconnect }) {
     roman: ({ mode, map }) => post({ type: 'roman', mode, map }),
     visible: visible => post({ type: 'visible', visible }),
     seek: (time, play = false) => post({ type: 'seek', time, play }),
+    /** The video's audio tracks come back as an 'audio-tracks' message. */
+    audioTracks: () => post({ type: 'audio-tracks' }),
+    setAudioTrack: track => post({ type: 'set-audio-track', track }),
     pause: () => post({ type: 'pause' }),
     play: () => post({ type: 'play' }),
     get tabId() { return tabId },
