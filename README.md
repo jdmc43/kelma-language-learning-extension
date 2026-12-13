@@ -178,8 +178,12 @@ add-on ID.
 ## Layout
 
 - `extension/panel.*` — the side panel: sign-in, settings and its shell.
-- `extension/study/` — the orchestrator (`study.js`), the inspector, Kelma's
-  cards, the card editor, the Subtitles sheet, the assistant and review breaks.
+- `extension/study/` — the orchestrator (`study.js`), the inspector, the Card
+  Maker (`card-maker-view.js`, kelma.tech's; `kelma-cards.js` for Kelma's cards,
+  `review-cards.js` for your own sources, its dialogs in `card-image-browser.js`,
+  `word-audio-dialog.js`, `pronunciation-button.js`, `card-dialect-controls.js`;
+  `kelma-card-maker.js`, kelma.tech's own page in the panel), the card editor,
+  the Subtitles sheet, the assistant and review breaks.
 - `extension/lib/` — KelmaSync and Kelma API clients, words and states,
   subtitles and their formats, romanization, translations, the study timer,
   live subtitles, page detection, the key vault, and the links to pages.
