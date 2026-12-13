@@ -196,7 +196,7 @@ const safeName = text => String(text || '').normalize('NFKD').replace(/[^\w.-]+/
  * audio: { data, ext } } (base64). Several parts may share a field (one per line).
  */
 export function buildNote({ deck, model, mapping, values = {}, media = {}, tags = [], allowDuplicate = false, now = Date.now() }) {
-  if (!deck || !model) throw new ConnectError('Choose a deck at the top and a note type in Settings → Your cards.', 'setup')
+  if (!deck || !model) throw new ConnectError('Choose a deck at the top and a note type in Settings → Card connection.', 'setup')
   const fields = {}
   // Sharing a field (Basic's back): the meaning first, then the line and the rest.
   for (const part of ['word', 'meaning', 'reading', 'sentence', 'translation', 'notes', 'source', 'url']) {
@@ -206,7 +206,7 @@ export function buildNote({ deck, model, mapping, values = {}, media = {}, tags 
     if (!html) continue
     fields[field] = fields[field] ? `${fields[field]}<br>${html}` : html
   }
-  if (!Object.values(fields).some(Boolean)) throw new ConnectError('The card is empty: map the line or the word to a field in Settings → Your cards → What goes in each field.', 'setup')
+  if (!Object.values(fields).some(Boolean)) throw new ConnectError('The card is empty: map the line or the word to a field in Settings → Card connection → What goes in each field.', 'setup')
   const stem = `kelma-${safeName(values.word || values.sentence)}-${now.toString(36)}`
   const attach = kind => {
     const file = media[kind]

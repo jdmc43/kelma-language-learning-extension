@@ -290,7 +290,7 @@ export function createKelmaCards({ root, kelma, study, syncAvailable = () => tru
       clearP()
       view.render()
       const message = err.message
-      if (toConnect) await showAlert({ icon: 'error', title: 'Couldn’t add the card', text: /duplicate/i.test(message) ? 'That card is already in the deck. Turn off Refuse duplicates in Settings → Your cards → Tags and duplicates to add it anyway.' : message })
+      if (toConnect) await showAlert({ icon: 'error', title: 'Couldn’t add the card', text: /duplicate/i.test(message) ? 'That card is already in the deck. Turn off Refuse duplicates in Settings → Card connection → Tags and duplicates to add it anyway.' : message })
       else if (/not configured|not connected|auth/i.test(String(message))) await showAlert({ icon: 'warning', title: 'Saved locally', text: 'Not uploaded to KelmaSync yet. Try again when sync is available.' })
       else await showAlert({ icon: 'error', title: 'Upload failed', text: message })
     } finally {

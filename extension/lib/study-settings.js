@@ -40,12 +40,19 @@ export async function saveKelmaStudy(api, study) {
   if (study.deck && study.from && study.to) {
     options[study.deck] = { ...options[study.deck], from: study.from, to: study.to }
   }
+  // Each deck's dialect (kelma.tech's fromDialect), as chosen here; a changed one is the newest.
+  const changed = new Set()
+  for (const [deck, value] of Object.entries(study.languages || {})) {
+    if (!options[deck] || typeof value?.fromDialect !== 'string' || value.fromDialect === (options[deck].fromDialect || '')) continue
+    options[deck] = { ...options[deck], fromDialect: value.fromDialect }
+    changed.add(deck)
+  }
   const next = {
     ...study.videoSettings,
     preferredDeck: study.deck,
     deckLanguageOptions: Object.entries(options).map(([deck, value]) => ({
       deck, fromLanguage: value.from, toLanguage: value.to, fromDialect: value.fromDialect || '',
-      updatedAt: deck === study.deck ? new Date().toISOString() : new Date(value.at || Date.now()).toISOString()
+      updatedAt: deck === study.deck || changed.has(deck) ? new Date().toISOString() : new Date(value.at || Date.now()).toISOString()
     }))
   }
   await api.saveVideoSettings(next)

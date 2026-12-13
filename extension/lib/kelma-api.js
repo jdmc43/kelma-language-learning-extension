@@ -134,8 +134,8 @@ export function createKelmaApi(token, fetcher = fetch) {
     // per Mandarin tone; per word, up to 80 at a time.
     readingAids: async (language, texts) => (await post('/reading-aids', { language, texts }))?.map || {},
     // The translation line: up to 12 subtitle lines at a time (Kelma caches them).
-    translateLines: async (lines, { from, to, deck }) =>
-      (await post('/translate-lines', { lines, from, to, deckName: deck }))?.translations || [],
+    translateLines: async (lines, { from, to, deck, dialect = '' }) =>
+      (await post('/translate-lines', { lines, from, to, deckName: deck, ...(dialect ? { dialect } : {}) }))?.translations || [],
     // How much of a video the learner understands, kept per video (first, latest, best).
     videoComprehension: async sourceKey => (await get('/progress/video', { sourceKey }))?.record || null,
     recordComprehension: (sourceKey, pct, language) =>

@@ -54,6 +54,18 @@ KelmaSync, your own server, or Kelma Review or Anki on this computer — it goes
 as the note Kelma adds (Front and Back, its audio and pictures, the reverse card
 when the deck is studied both ways), or into your own note type if you choose.
 
+**Settings → Card connection** chooses where cards go — KelmaSync (a Kelma account,
+or your own server) or Kelma Review or Anki on this computer — and holds each one's
+settings (KelmaSync's account, or signing in to it; KelmaConnect's address, Kelma's
+card or your note type, tags, word colours). **Settings → Language**: romanization
+(under the words, instead, or off; per language; a Kelma account shares kelma.tech's
+setting), each deck's dialect and whether its videos' subtitles are written in it
+(a Kelma account's dialect is kelma.tech's deck setting), and whether cards carry
+the transliteration. A video starts with its deck's dialect and can have its own
+(More on the video), for every account and every source; the word panel, the line's
+translation and the cards follow it (without Kelma, the word's dialect form comes
+from your OpenRouter key, with Kelma's prompts).
+
 **Settings → Your cards says what your cards will have**: who fills them in
 (Kelma, your sources, or you), where they go (KelmaSync, your own server, or
 Kelma Review or Anki on this computer), the parts on them and the parts that

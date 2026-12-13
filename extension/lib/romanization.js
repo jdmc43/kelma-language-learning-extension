@@ -25,15 +25,25 @@ export const usesLatinScript = language =>
 const OTHER_SCRIPT = /(?=\p{L})\P{Script=Latin}/u
 export const romanizable = word => OTHER_SCRIPT.test(String(word || ''))
 
-/** The stored choice: on (default) or off, and under each word (default) or instead of it. */
+/**
+ * The stored choice: on (default) or off, under each word (default) or instead of
+ * it, and the languages it's off for (language codes).
+ */
 export function romanizationPreference(value) {
-  return { on: value?.on !== false, style: value?.style === 'romanized' ? 'romanized' : 'both' }
+  const off = Array.isArray(value?.off) ? [...new Set(value.off.map(code => languageCode(code)).filter(Boolean))] : []
+  return { on: value?.on !== false, style: value?.style === 'romanized' ? 'romanized' : 'both', off }
 }
 
 /** How the line shows romanization for a language: 'off', 'both' (under) or 'romanized' (instead). */
 export function romanizationMode(preference, language) {
-  return preference.on && language && !usesLatinScript(language) ? preference.style : 'off'
+  if (!preference.on || !language || usesLatinScript(language)) return 'off'
+  return preference.off?.includes(languageCode(language)) ? 'off' : preference.style
 }
+
+/** kelma.tech's setting (subtitleTransliteration: 'off' | 'romanized' | 'both'), and back. */
+export const fromKelmaTransliteration = (value, preference) =>
+  (['off', 'romanized', 'both'].includes(value) ? romanizationPreference({ ...preference, on: value !== 'off', style: value === 'off' ? preference.style : value }) : preference)
+export const toKelmaTransliteration = preference => (preference.on ? preference.style : 'off')
 
 /** The romanization with the word's capitals: Это → Eto, США → SSHA. */
 export function matchCase(original, roman) {

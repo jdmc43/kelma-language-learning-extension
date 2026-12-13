@@ -1196,3 +1196,18 @@ kbd {
 .compact-options[hidden] { display: none; }
 #writer-openrouter-settings[hidden] { display: none; }
 #writer-openrouter-status[hidden] { display: none; }
+
+/* Settings → Language */
+.dialect-decks { display: grid; gap: 8px; }
+.dialect-deck { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.dialect-deck p strong { font-size: 13.5px; font-weight: 650; }
+.dialect-deck select { width: 100%; }
+.dialect-deck .check { font-size: 13px; color: var(--ink-2); }
+.dialect-deck .check:has(input:disabled) { opacity: .55; }
+.settings-list .list-switch { grid-template-columns: minmax(0, 1fr) auto; padding: 11px 14px; border: 0; border-radius: 0; }
+.settings-list .list-switch + .list-switch { border-top: 1px solid var(--line); }
+.settings-list .list-switch strong { font-weight: 600; }
+.settings-list[hidden] { display: none; }
+#signin-back { justify-self: center; margin-top: 4px; }
+#signin-back[hidden] { display: none; }
+.option:has(input:disabled) { cursor: default; opacity: .6; }
