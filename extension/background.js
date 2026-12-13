@@ -53,6 +53,8 @@ api.runtime.onMessage.addListener((message, sender) => {
   // Only the extension's own pages (the panel), never a page's content script.
   if (sender.id !== api.runtime.id || !String(sender.url || '').startsWith(api.runtime.getURL(''))) return undefined
   if (message?.type === 'lle-progress' && message.progress) void rememberProgress(message.progress)
+  // A site was just allowed: its page script is registered before the page reloads.
+  if (message?.type === 'lle-sync-page-scripts') return syncStreamingTracks().then(() => true, () => false)
   return undefined
 })
 api.storage.onChanged.addListener((changes, area) => {

@@ -73,3 +73,19 @@ test('notes for the hard of hearing go, and lines left empty with them', async (
     { start: 4, end: 5, text: '行こう' }
   ])
 })
+
+test('YouTube’s caption JSON (json3) and Bilibili’s subtitle JSON', async () => {
+  const { parseAnySubtitles, subtitleFormat } = await import('../extension/lib/subtitles.js')
+  const json3 = JSON.stringify({ wireMagic: 'pb3', events: [
+    { tStartMs: 0, dDurationMs: 5000, id: 1, wpWinPosId: 1 },
+    { tStartMs: 500, dDurationMs: 3000, segs: [{ utf8: 'Das ' }, { utf8: 'Haus', tOffsetMs: 300 }] },
+    { tStartMs: 2000, dDurationMs: 3000, aAppend: 1, segs: [{ utf8: '\n' }] },
+    { tStartMs: 2500, dDurationMs: 2000, segs: [{ utf8: 'ist  groß.' }] }
+  ] })
+  assert.equal(subtitleFormat(json3), 'json3')
+  assert.deepEqual(parseAnySubtitles(json3), [{ start: 0.5, end: 2.5, text: 'Das Haus' }, { start: 2.5, end: 4.5, text: 'ist groß.' }])
+  const bilibili = JSON.stringify({ font_size: 0.4, body: [{ from: 1.2, to: 3.4, location: 2, content: '你好' }, { from: 4, to: 5, content: '' }] })
+  assert.equal(subtitleFormat(bilibili), 'bilibili')
+  assert.deepEqual(parseAnySubtitles(bilibili), [{ start: 1.2, end: 3.4, text: '你好' }])
+  assert.equal(subtitleFormat('{"hello": 1}'), null)
+})

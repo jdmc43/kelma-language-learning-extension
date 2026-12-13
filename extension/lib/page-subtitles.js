@@ -1,4 +1,5 @@
 import { youtubeSource } from './kelma-subtitles.js'
+import { languageCode } from './languages.js'
 
 // Where a page's video is kept in a Kelma library: a YouTube video by its id,
 // any other page by its address (the same keys as kelma.tech).
@@ -71,17 +72,100 @@ export function readYouTubeLanguages(videoId) {
   return { spoken: String(spoken), languages: tracks.map(track => String(track.languageCode || '')).filter(Boolean) }
 }
 
+// Run in a YouTube page's own world: the video's caption tracks, from its player
+// (whose addresses carry the token YouTube now asks for), else from the page's
+// first answer; and the languages YouTube translates into. Self-contained.
+export async function readYouTubeCaptions(videoId) {
+  const label = track => track?.name?.simpleText || (track?.name?.runs || []).map(run => run.text).join('') || track?.displayName || track?.languageName || track?.languageCode || ''
+  const player = () => document.getElementById('movie_player') || document.querySelector('.html5-video-player')
+  const response = () => [player()?.getPlayerResponse?.(), globalThis.ytInitialPlayerResponse].find(item => item?.videoDetails?.videoId === videoId)
+  const fromPlayer = () => {
+    const element = player()
+    const playing = element?.getVideoData?.()?.video_id
+    if (playing && playing !== videoId) return null
+    const list = element?.getAudioTrack?.()?.captionTracks
+    return Array.isArray(list) && list.length ? list : null
+  }
+  let tracks = null
+  // The player lists them (with the token) a moment after the video starts.
+  for (let i = 0; i < 20 && !tracks; i++) {
+    const list = fromPlayer()
+    if (list?.some(track => /[?&]pot=/.test(String(track.url || track.baseUrl || '')))) tracks = list
+    else await new Promise(resolve => setTimeout(resolve, 200))
+  }
+  const renderer = response()?.captions?.playerCaptionsTracklistRenderer
+  tracks ||= fromPlayer() || renderer?.captionTracks || []
+  // The player's own caption requests (noted by streaming-tracks.js) carry the token too.
+  const requested = globalThis.__kelmaTimedtext || {}
+  const withToken = track => requested[`${videoId}|${track.languageCode}|${track.kind || ''}`] || ''
+  return {
+    tracks: tracks.map(track => {
+      const address = String((!/[?&]pot=/.test(String(track.url || track.baseUrl || '')) && withToken(track)) || track.url || track.baseUrl || '')
+      return address ? { url: new URL(address, location.href).href, lang: String(track.languageCode || ''), label: String(label(track)), asr: track.kind === 'asr' } : null
+    }).filter(Boolean),
+    translations: (renderer?.translationLanguages || []).map(item => ({ lang: String(item.languageCode || ''), label: String(label({ name: item.languageName }) || item.languageCode || '') })).filter(item => item.lang)
+  }
+}
+
+// Run in a YouTube page's own world: one caption track as YouTube's JSON (json3),
+// translated to tlang when asked. Self-contained.
+export async function fetchYouTubeCaptions(url, tlang = '') {
+  const address = new URL(url, location.href)
+  address.searchParams.set('fmt', 'json3')
+  if (tlang) address.searchParams.set('tlang', tlang)
+  else address.searchParams.delete('tlang')
+  if (!address.searchParams.get('c')) address.searchParams.set('c', globalThis.ytcfg?.get?.('INNERTUBE_CLIENT_NAME') || 'WEB')
+  const response = await fetch(address.href, { credentials: 'include' })
+  return response.ok ? (await response.text()).slice(0, 8_000_000) : ''
+}
+
 // Run in a streaming service's page, in its own world: the tracks of the
 // episode playing that streaming-tracks.js noted. Self-contained.
-export function readStreamingTracks() {
+export async function readStreamingTracks() {
   const noted = window.__kelmaPageSubtitles
   const list = noted?.byMovie?.[noted.latest]
-  return Array.isArray(list) ? list.map(track => ({ url: track.url, lang: track.lang, label: track.label, forced: track.forced === true, service: noted.source })) : []
+  const out = Array.isArray(list) ? list.map(track => ({
+    url: track.url, lang: track.lang, label: track.label, forced: track.forced === true, service: noted.source,
+    ...(Array.isArray(track.segments) ? { segments: track.segments } : {})
+  })) : []
+  // Jellyfin and Emby: the text subtitles of what this browser plays, from their own API.
+  try {
+    const client = window.ApiClient
+    if (client?.getSessions && client.serverAddress) {
+      const [session] = await client.getSessions({ deviceId: client.deviceId() })
+      const item = session?.NowPlayingItem
+      const source = session?.PlayState?.MediaSourceId
+      const token = client.accessToken?.() || ''
+      for (const stream of item && source ? item.MediaStreams || [] : []) {
+        if (stream.Type !== 'Subtitle' || !stream.IsTextSubtitleStream) continue
+        out.push({
+          url: `${client.serverAddress()}/Videos/${item.Id}/${source}/Subtitles/${stream.Index}/Stream.srt${token ? `?api_key=${encodeURIComponent(token)}` : ''}`,
+          lang: String(stream.Language || ''), label: String(stream.DisplayTitle || stream.Title || stream.Language || 'Subtitles'), forced: stream.IsForced === true, service: 'jellyfin'
+        })
+      }
+    }
+  } catch {}
+  // Plex: the item's subtitle streams that can be downloaded (sidecar files).
+  try {
+    const plex = window.__kelmaPlex
+    if (plex?.server && plex.token && plex.item) {
+      const response = await fetch(`${plex.server}/library/metadata/${plex.item}?X-Plex-Token=${encodeURIComponent(plex.token)}`, { headers: { accept: 'application/xml' } })
+      const xml = new DOMParser().parseFromString(await response.text(), 'application/xml')
+      for (const stream of xml.querySelectorAll('Stream[streamType="3"][key]')) {
+        out.push({
+          url: `${plex.server}${stream.getAttribute('key')}?X-Plex-Token=${encodeURIComponent(plex.token)}`,
+          lang: stream.getAttribute('languageTag') || stream.getAttribute('languageCode') || '',
+          label: stream.getAttribute('displayTitle') || stream.getAttribute('title') || 'Subtitles', forced: stream.getAttribute('forced') === '1', service: 'plex'
+        })
+      }
+    }
+  } catch {}
+  return out
 }
 
 /** The page track in the language studied (by code), else null; full subtitles before forced ones. */
 export function pickPageTrack(tracks, code) {
   if (!code) return null
-  const matching = tracks.filter(track => String(track.lang || '').toLowerCase().split('-')[0] === code)
+  const matching = tracks.filter(track => languageCode(track.lang) === code)
   return matching.find(track => !track.forced) || matching[0] || null
 }

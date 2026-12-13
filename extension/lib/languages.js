@@ -21,7 +21,14 @@ export const DIALECTS = Object.freeze({
 })
 export const dialectsOf = language => DIALECTS[String(language || '').trim()] || []
 
-const ALIASES = { classical: 'el', darija: 'ar', moroccan: 'ar', egyptian: 'ar', levantine: 'ar', gulf: 'ar', iw: 'he', nb: 'no', nn: 'no', fil: 'tl' }
+const ALIASES = {
+  classical: 'el', darija: 'ar', moroccan: 'ar', egyptian: 'ar', levantine: 'ar', gulf: 'ar', iw: 'he', nb: 'no', nn: 'no', fil: 'tl',
+  // ISO 639-2 (Matroska, Jellyfin, Plex…)
+  ger: 'de', deu: 'de', eng: 'en', fre: 'fr', fra: 'fr', spa: 'es', ita: 'it', jpn: 'ja', chi: 'zh', zho: 'zh', kor: 'ko', rus: 'ru',
+  por: 'pt', ara: 'ar', dut: 'nl', nld: 'nl', pol: 'pl', tur: 'tr', swe: 'sv', nor: 'no', nob: 'no', dan: 'da', fin: 'fi', gre: 'el',
+  ell: 'el', heb: 'he', hin: 'hi', tha: 'th', vie: 'vi', ind: 'id', ukr: 'uk', cze: 'cs', ces: 'cs', hun: 'hu', rum: 'ro', ron: 'ro',
+  per: 'fa', fas: 'fa', cat: 'ca', bul: 'bg', hrv: 'hr', srp: 'sr', slo: 'sk', slk: 'sk', msa: 'ms', tgl: 'tl', cmn: 'zh'
+}
 
 /** "German" → "de"; "de-AT" → "de"; "" when unknown. */
 export function languageCode(name) {

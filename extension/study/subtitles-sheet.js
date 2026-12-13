@@ -92,7 +92,9 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     }
     const choices = []
     const code = languageCode(study.from)
-    if (kelma && page.youtubeId && code) {
+    const pageTracks = (await readTracks(tab))
+    // (Kelma's server: only when the page doesn't give YouTube's captions in the language.)
+    if (kelma && page.youtubeId && code && !pageTracks.some(item => item.youtube && languageCode(item.lang) === code)) {
       choices.push({
         icon: 'captions',
         title: `${study.from} captions from YouTube`,
@@ -108,9 +110,9 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     }
     // The language studied first, then the learner's own.
     const rank = track => [code, languageCode(study.to)].indexOf(languageCode(track.lang)) >>> 0
-    for (const track of (await readTracks(tab)).sort((a, b) => rank(a) - rank(b))) {
-      const name = languageName(track.lang) || track.label || 'Subtitles'
-      const service = { netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+' }[track.service]
+    for (const track of pageTracks.sort((a, b) => rank(a) - rank(b))) {
+      const name = track.youtube ? track.label || languageName(track.lang) : languageName(track.lang) || track.label || 'Subtitles'
+      const service = { netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+', youtube: 'YouTube', jellyfin: 'Jellyfin', plex: 'Plex' }[track.service]
       const where = service ? `from ${service}` : 'from the page'
       choices.push({
         icon: 'captions',
@@ -119,7 +121,7 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
         detail: where[0].toUpperCase() + where.slice(1),
         load: async () => {
           // A streaming service's file host: asked for straight from the click, as browsers require.
-          const access = track.url ? requestSiteAccess([new URL(track.url).origin]) : null
+          const access = track.url && !track.youtube ? requestSiteAccess([new URL(track.url).origin]) : null
           if (access && !(await access)) throw new Error(`Kelma needs access to ${new URL(track.url).hostname} to read these subtitles.`)
           const cues = await cuesOfTrack(track)
           if (!cues.length) throw new Error('No subtitle lines were found in that track.')

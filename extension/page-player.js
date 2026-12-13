@@ -74,10 +74,56 @@
     return found
   }
 
-  function seek(time) {
+  // React keeps players above their video: Max's player (seek in ms) in a hook's ref,
+  // Crunchyroll's timeline (seekTo in seconds) in a component's props.
+  const fiberOf = element => { const key = element && Object.keys(element).find(name => name.startsWith('__reactFiber')); return key ? element[key] : null }
+  function maxPlayer(video) {
+    const seen = new Set()
+    for (let element = video, depth = 0; element && depth < 25; element = element.parentElement, depth++) {
+      for (let fiber = fiberOf(element), i = 0; fiber && i < 80 && !seen.has(fiber); fiber = fiber.return, i++) {
+        seen.add(fiber)
+        for (let hook = fiber.memoizedState, h = 0; hook && typeof hook === 'object' && h < 40; hook = hook.next, h++) {
+          const candidate = hook.memoizedState?.current
+          if (typeof candidate?.seek === 'function' && candidate._playbackEngineAdapter && candidate._isDestroyed === false && candidate._rootElement?.contains?.(video)) return candidate
+        }
+      }
+    }
+    return null
+  }
+  function timelineSeek(video) {
+    for (let element = video, depth = 0; element && depth < 30; element = element.parentElement, depth++) {
+      const fiber = fiberOf(element)
+      if (!fiber) continue
+      let root = fiber
+      while (root.return) root = root.return
+      const stack = [root]
+      for (let budget = 50_000; stack.length && budget > 0; budget--) {
+        const node = stack.pop()
+        const props = node?.memoizedProps
+        if (props && typeof props === 'object' && typeof props.seekTo === 'function' && typeof props.duration === 'number') return props.seekTo
+        if (node?.sibling) stack.push(node.sibling)
+        if (node?.child) stack.push(node.child)
+      }
+      return null
+    }
+    return null
+  }
+  const CRUNCHYROLL = /(^|\.)crunchyroll\.com$/.test(location.hostname)
+  function seeker() {
     const netflix = netflixPlayer()
-    if (netflix?.seek) { netflix.seek(Math.max(0, Math.round(time * 1000))); return true }
-    return false
+    if (netflix?.seek) return time => netflix.seek(Math.max(0, Math.round(time * 1000)))
+    const video = largestVideo()
+    const max = video && maxPlayer(video)
+    if (max) return time => max.seek(Math.max(0, Math.round(time * 1000)))
+    const seekTo = CRUNCHYROLL && video ? timelineSeek(video) : null
+    if (seekTo) return time => seekTo(Math.max(0, time))
+    return null
+  }
+  function seek(time) {
+    const move = seeker()
+    if (!move) return false
+    move(time)
+    return true
   }
 
   window.addEventListener('message', event => {
@@ -85,7 +131,7 @@
     if (event.source !== window || message?.kelma !== 'player') return
     const reply = body => window.postMessage({ kelma: 'player-reply', id: message.id, ...body }, location.origin)
     try {
-      if (message.type === 'caps') reply({ seeks: Boolean(netflixPlayer()?.seek) })
+      if (message.type === 'caps') reply({ seeks: Boolean(seeker()) })
       else if (message.type === 'seek' && Number.isFinite(message.time)) reply({ ok: seek(message.time) })
       else if (message.type === 'audio-tracks') reply({ tracks: tracks() })
       else if (message.type === 'set-audio-track') reply({ ok: setTrack(String(message.track)) })
