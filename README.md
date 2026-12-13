@@ -40,7 +40,13 @@ Maker is filled in from your sources — the meaning (your OpenRouter key, Yomit
 or Wiktionary), the line's translation (a track in your language, or your key),
 the reading, the picture and the line's own audio — and Accept adds it to Kelma
 Review or Anki, or your sync server. To write the meaning yourself, as in
-asbplayer, choose **I fill it in myself** in Settings → Cards.
+asbplayer, choose **You fill them in** in Settings → Your cards.
+
+**Settings → Your cards says what your cards will have**: who fills them in
+(Kelma, your sources, or you), where they go (KelmaSync, your own server, or
+Kelma Review or Anki on this computer), the parts on them and the parts that
+aren't — and how to get those (Kelma writes complete cards for a Kelma account
+when they go to KelmaSync).
 
 The extension stores your sync token on this device only.
 
@@ -95,7 +101,7 @@ the tab you're on.
   scene. The scene comes from what the player downloaded — the video is never
   replayed; protected video and ads are skipped.
 - **Cards to Kelma Review or Anki on this computer** (KelmaConnect or
-  AnkiConnect; Settings → Cards, or without an account): your
+  AnkiConnect; Settings → Your cards → Where they go, or without an account): your
   note type and what goes in each field (the line, its translation, the word,
   meaning, reading, picture, audio, source, link, notes), tags and duplicates —
   or Kelma's note type in one step. Make card (or Ctrl Shift X on a line) puts

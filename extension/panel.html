@@ -362,69 +362,140 @@
 
   <!-- Settings -->
   <main id="settings-view" class="settings" hidden>
-    <button id="settings-back" type="button" class="link back"><svg class="ico"><use href="#i-back"/></svg>Back to studying</button>
-    <h1>Settings</h1>
-    <section class="group" aria-labelledby="account-title">
-      <h2 id="account-title">Account</h2>
-      <div class="account">
+    <button id="settings-back" type="button" class="link back"><svg class="ico"><use href="#i-back"/></svg><span id="settings-back-label">Back to studying</span></button>
+
+    <!-- Home: the account, what your cards will be, and a row for each of the rest. -->
+    <div id="settings-home" class="settings-page">
+      <h1>Settings</h1>
+      <section class="account-card" aria-label="Account">
         <span class="step-icon"><svg class="ico"><use href="#i-server"/></svg></span>
         <div>
           <p id="settings-account" class="strong"></p>
           <p id="settings-server" class="fine"></p>
         </div>
-      </div>
-      <button id="signout-button" type="button" class="button secondary small align-start">Sign out</button>
+        <button id="signout-button" type="button" class="link small">Sign out</button>
+      </section>
       <p id="signout-error" class="message error" role="alert" hidden></p>
-    </section>
-    <section id="cards-group" class="group" aria-labelledby="cards-title">
-      <h2 id="cards-title">Cards</h2>
-      <div id="card-mode-setting" class="setting">
-        <span><strong>Make card</strong><span id="card-mode-note" class="fine"></span></span>
-        <div class="segmented compact" role="radiogroup" aria-label="Make card">
-          <label><input type="radio" name="card-mode" value="auto"><span>Fills it in for me</span></label>
-          <label><input type="radio" name="card-mode" value="manual"><span>I fill it in myself</span></label>
-        </div>
-      </div>
-      <label id="connect-toggle-row" class="switch-row">
-        <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-cards"/></svg></span>
-        <span><strong>Add cards to Kelma Review or Anki on this computer</strong><span class="fine">Through KelmaConnect or AnkiConnect, with your own note type and fields, as asbplayer does.</span></span>
-        <input id="connect-on" type="checkbox" role="switch">
-        <span class="switch" aria-hidden="true"></span>
-      </label>
-      <div id="connect-settings" class="stack" hidden>
-        <p id="connect-status" class="vault-status"><svg class="ico"><use href="#i-server"/></svg><span></span></p>
-        <label class="field">
-          <span class="label">Address</span>
-          <input id="connect-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="127.0.0.1:8765">
-        </label>
-        <label class="field">
-          <span class="label">API key <span class="fine">(if set)</span></span>
-          <input id="connect-key" type="password" autocomplete="off" spellcheck="false" maxlength="200">
-        </label>
 
-        <button id="connect-check" type="button" class="button secondary small align-start">Connect</button>
+      <section class="settings-section" aria-labelledby="plan-title">
+        <h2 id="plan-title" class="section-title">Your cards</h2>
+        <div id="card-plan" class="card-plan linked"></div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="studying-title">
+        <h2 id="studying-title" class="section-title">Studying</h2>
+        <div class="settings-list">
+          <button type="button" class="settings-row" data-page="lookup">
+            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-book"/></svg></span>
+            <span class="row-text"><strong>Looking up words</strong><span id="lookup-summary" class="fine"></span></span>
+            <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <button type="button" class="settings-row" data-page="key">
+            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-key"/></svg></span>
+            <span class="row-text"><strong>Your OpenRouter key</strong><span id="key-summary" class="fine"></span></span>
+            <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <button id="review-breaks-group" type="button" class="settings-row" hidden>
+            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-pause"/></svg></span>
+            <span class="row-text"><strong>Review breaks</strong><span class="fine">Your due cards between stretches of watching.</span></span>
+            <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <footer class="about fine">
+        Kelma Language Learning Extension is open source (Apache-2.0).
+        <a href="https://github.com/jdmc43/kelma-language-learning-extension" target="_blank" rel="noopener noreferrer">Source code</a>
+      </footer>
+    </div>
+
+    <!-- Your cards: what's on them, where they go, who fills them in. -->
+    <div id="settings-cards" class="settings-page" hidden>
+      <h1>Your cards</h1>
+      <div id="card-plan-detail" class="card-plan"></div>
+
+      <section id="card-destination" class="settings-section" aria-labelledby="destination-title">
+        <h2 id="destination-title" class="section-title">Where they go</h2>
+        <div class="options" role="radiogroup" aria-labelledby="destination-title">
+          <label class="option">
+            <input type="radio" name="card-destination" value="sync">
+            <svg class="ico"><use href="#i-server"/></svg>
+            <span><strong id="destination-sync-title">KelmaSync</strong><span id="destination-sync-note" class="fine"></span></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="card-destination" value="connect">
+            <svg class="ico"><use href="#i-cards"/></svg>
+            <span><strong>Kelma Review or Anki on this computer</strong><span class="fine">Through KelmaConnect or AnkiConnect, into a note type you choose.</span></span>
+          </label>
+        </div>
+      </section>
+
+      <section id="card-mode-setting" class="settings-section" aria-labelledby="card-mode-title">
+        <h2 id="card-mode-title" class="section-title">Who fills them in</h2>
+        <div class="options" role="radiogroup" aria-labelledby="card-mode-title">
+          <label class="option">
+            <input type="radio" name="card-mode" value="auto">
+            <svg class="ico"><use href="#i-book"/></svg>
+            <span><strong>Filled in for you</strong><span id="card-mode-note" class="fine"></span></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="card-mode" value="manual">
+            <svg class="ico"><use href="#i-pencil"/></svg>
+            <span><strong>You fill them in</strong><span class="fine">The line, its sound and picture are there; you write the meaning, as in asbplayer.</span></span>
+          </label>
+        </div>
+        <p class="fine">Either way, every card waits in Cards for you to check before it’s added.</p>
+      </section>
+
+      <section id="connect-settings" class="settings-section" aria-labelledby="connect-title" hidden>
+        <h2 id="connect-title" class="section-title">Kelma Review or Anki</h2>
+        <div class="connect-head">
+          <p id="connect-status" class="vault-status"><svg class="ico"><use href="#i-server"/></svg><span></span></p>
+          <button id="connect-check" type="button" class="link small">Connect</button>
+        </div>
         <div id="connect-model-settings" class="stack" hidden>
           <label class="field">
             <span class="label">Note type</span>
             <select id="connect-model"></select>
           </label>
-          <button id="connect-make-model" type="button" class="link small align-start">Make Kelma’s note type (Word, Sentence, Meaning, Picture, Audio…)</button>
-          <div>
-            <span class="label">What goes in each field</span>
-            <div id="connect-mapping" class="mapping"></div>
+          <button id="connect-make-model" type="button" class="link small align-start">Make Kelma’s note type</button>
+        </div>
+        <details class="fold">
+          <summary><span>Address</span><span id="connect-address-summary" class="fine"></span></summary>
+          <div class="stack">
+            <label class="field">
+              <span class="label">Address</span>
+              <input id="connect-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="127.0.0.1:8765">
+            </label>
+            <label class="field">
+              <span class="label">API key <span class="fine">(if set)</span></span>
+              <input id="connect-key" type="password" autocomplete="off" spellcheck="false" maxlength="200">
+            </label>
           </div>
-          <label class="field">
-            <span class="label">Tags</span>
-            <input id="connect-tags" type="text" spellcheck="false" maxlength="300" placeholder="kelma">
-          </label>
-          <label class="switch-row">
-            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>
-            <span><strong>Refuse duplicates</strong><span class="fine">A card whose first field is already in the deck isn’t added again.</span></span>
-            <input id="connect-no-duplicates" type="checkbox" role="switch" checked>
-            <span class="switch" aria-hidden="true"></span>
-          </label>
-          <div class="setting">
-            <span><strong>Word colours from these cards</strong><span class="fine">The words in a field of your cards, coloured by how well you know their cards (your own marks come first).</span></span>
+        </details>
+        <details id="connect-fields" class="fold">
+          <summary><span>What goes in each field</span><span id="connect-mapping-summary" class="fine"></span></summary>
+          <div id="connect-mapping" class="mapping"></div>
+        </details>
+        <details id="connect-extras" class="fold">
+          <summary><span>Tags and duplicates</span><span id="connect-extras-summary" class="fine"></span></summary>
+          <div class="stack">
+            <label class="field">
+              <span class="label">Tags</span>
+              <input id="connect-tags" type="text" spellcheck="false" maxlength="300" placeholder="kelma">
+            </label>
+            <label class="switch-row">
+              <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>
+              <span><strong>Refuse duplicates</strong><span class="fine">A card whose first field is already in the deck isn’t added again.</span></span>
+              <input id="connect-no-duplicates" type="checkbox" role="switch" checked>
+              <span class="switch" aria-hidden="true"></span>
+            </label>
+          </div>
+        </details>
+        <details id="connect-colours" class="fold">
+          <summary><span>Word colours from your cards</span><span id="connect-colours-summary" class="fine"></span></summary>
+          <div class="stack">
+            <p class="fine">The words in a field of your cards, coloured by how well you know their cards (your own marks come first).</p>
             <div class="pair">
               <label class="field">
                 <span class="label">Word field</span>
@@ -440,33 +511,37 @@
               <button id="connect-words-rebuild" type="button" class="link small">Read them again</button>
             </div>
           </div>
-        </div>
+        </details>
         <p id="connect-error" class="message error" role="alert" hidden></p>
+      </section>
+    </div>
+
+    <!-- Looking up words -->
+    <div id="settings-lookup" class="settings-page" hidden>
+      <div class="page-head">
+        <h1>Looking up words</h1>
+        <p class="fine">What the word panel shows when you tap a word. Cards filled in for you take their meaning from here too.</p>
       </div>
-    </section>
-    <section id="lookup-group" class="group" aria-labelledby="lookup-title">
-      <h2 id="lookup-title">Looking up words</h2>
-      <p class="fine">What the word panel shows when you tap a word.</p>
       <div class="options" role="radiogroup" aria-label="Look words up with">
         <label class="option" id="lookup-kelma-option">
           <input type="radio" name="lookup-source" value="kelma">
           <svg class="ico"><use href="#i-book"/></svg>
-          <span><strong>Kelma</strong><span class="fine">Meanings in context, pronunciation, grammar and dialects (Kelma account).</span></span>
+          <span><strong>Kelma</strong><span class="fine">Meanings in context, pronunciation, grammar and dialects.</span></span>
         </label>
         <label class="option">
           <input type="radio" name="lookup-source" value="openrouter">
           <svg class="ico"><use href="#i-key"/></svg>
-          <span><strong>Your OpenRouter key</strong><span class="fine">Short meanings, and your own prompt if you write one.</span></span>
+          <span><strong>Your OpenRouter key</strong><span class="fine">Short meanings in context, and your own prompt if you write one.</span></span>
         </label>
         <label class="option">
           <input type="radio" name="lookup-source" value="yomitan">
           <svg class="ico"><use href="#i-language"/></svg>
-          <span><strong>Yomitan</strong><span class="fine">Your Yomitan dictionaries, with readings, frequency and pitch. Needs Yomitan’s API (yomitan-api).</span></span>
+          <span><strong>Yomitan</strong><span class="fine">Your Yomitan dictionaries, with readings. Needs yomitan-api.</span></span>
         </label>
         <label class="option">
           <input type="radio" name="lookup-source" value="wiktionary">
           <svg class="ico"><use href="#i-globe"/></svg>
-          <span><strong>Wiktionary</strong><span class="fine">Open and free: English definitions of words in most languages. No AI, no account. Used when there's no other.</span></span>
+          <span><strong>Wiktionary</strong><span class="fine">Free and open dictionary definitions. No account, no AI.</span></span>
         </label>
       </div>
       <div id="lookup-yomitan" class="stack" hidden>
@@ -481,12 +556,17 @@
         <textarea id="lookup-prompt-text" rows="3" maxlength="4000" spellcheck="false"></textarea>
       </label>
       <p id="lookup-status" class="fine" role="status"></p>
-    </section>
-    <section class="group" aria-labelledby="vault-title">
-      <h2 id="vault-title">Your OpenRouter key</h2>
-      <p class="fine">Optional. Pay for suggested meanings, romanization and AI on cards with your own <a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">OpenRouter</a> credits. The key stays encrypted on this device and is never sent to Kelma.</p>
+    </div>
+
+    <!-- The OpenRouter key -->
+    <div id="settings-key" class="settings-page" hidden>
+      <div class="page-head">
+        <h1>Your OpenRouter key</h1>
+        <p class="fine">Optional. Meanings in context, romanization, the line’s translation and AI help on cards, paid with your own <a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">OpenRouter</a> credits. The key stays encrypted on this device and is never sent to Kelma.</p>
+      </div>
       <p id="vault-status" class="vault-status"><svg class="ico"><use href="#i-lock"/></svg><span></span></p>
       <p id="vault-notice" class="message warning" hidden>An older, unencrypted copy of your key was removed. Rotate it in OpenRouter before adding it again.</p>
+      <button id="vault-add" type="button" class="button secondary small align-start" hidden>Add a key</button>
       <form id="vault-form" class="stack" hidden>
         <label id="key-label" class="field">
           <span class="label">API key</span>
@@ -500,24 +580,15 @@
         <button id="vault-submit" type="submit" class="button primary">Save key</button>
       </form>
       <p id="vault-error" class="message error" role="alert" hidden></p>
+      <label id="vault-model" class="field" hidden>
+        <span class="label">Model for meanings, romanization and translations</span>
+        <input id="openrouter-text-model" type="text" maxlength="200" spellcheck="false" placeholder="e.g. google/gemini-2.5-flash">
+      </label>
       <div class="actions">
         <button id="lock-key" type="button" class="button small secondary" hidden>Lock</button>
         <button id="remove-key" type="button" class="button small quiet danger" hidden>Remove key</button>
       </div>
-      <label class="field">
-        <span class="label">Model for meanings and romanization</span>
-        <input id="openrouter-text-model" type="text" maxlength="200" spellcheck="false" placeholder="e.g. google/gemini-2.5-flash">
-      </label>
-    </section>
-    <section id="review-breaks-group" class="group" aria-labelledby="review-breaks-title" hidden>
-      <h2 id="review-breaks-title">Review breaks</h2>
-      <p class="fine">Short reviews of your due cards between stretches of watching, on Kelma Review’s scheduler. The countdown runs while your study timer does.</p>
-      <button id="review-breaks-settings" type="button" class="button secondary small align-start">Set up review breaks</button>
-    </section>
-    <footer class="about fine">
-      Kelma Language Learning Extension is open source (Apache-2.0).
-      <a href="https://github.com/jdmc43/kelma-language-learning-extension" target="_blank" rel="noopener noreferrer">Source code</a>
-    </footer>
+    </div>
   </main>
 
   <!-- Subtitles -->

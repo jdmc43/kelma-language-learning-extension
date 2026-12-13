@@ -21,6 +21,20 @@ function show(name) {
   $('appbar').hidden = name === 'signin'
   $('study-chip').hidden = name === 'settings'
   $('settings-button').hidden = name === 'settings'
+  if (name === 'settings') showSettingsPage('home')
+  scrollTo(0, 0)
+}
+
+// Settings: the home page (the account, your cards, a row for each of the rest)
+// and a page for each row.
+const SETTINGS_PAGES = ['home', 'cards', 'lookup', 'key']
+let settingsPage = 'home'
+function showSettingsPage(page) {
+  settingsPage = SETTINGS_PAGES.includes(page) ? page : 'home'
+  for (const name of SETTINGS_PAGES) $(`settings-${name}`).hidden = name !== settingsPage
+  $('settings-back-label').textContent = settingsPage === 'home' ? 'Back to studying' : 'Settings'
+  if (settingsPage !== 'key' && !vault) { addingKey = false; renderVault() }
+  study?.renderSettings()
   scrollTo(0, 0)
 }
 
@@ -175,10 +189,13 @@ async function connectWithoutAccount() {
 // ---- The OpenRouter key -------------------------------------------------------
 let vault
 let unlockedKey = null // Only in this panel's memory; closing it locks the key.
+let addingKey = false // No key yet: the form shows after "Add a key".
 
 function renderVault() {
   const unlocked = unlockedKey !== null
-  $('vault-form').hidden = unlocked
+  $('vault-form').hidden = unlocked || (!vault && !addingKey)
+  $('vault-add').hidden = Boolean(vault) || addingKey
+  $('vault-model').hidden = !vault
   $('key-label').hidden = Boolean(vault)
   $('openrouter-key').required = !vault
   $('vault-password').autocomplete = vault ? 'current-password' : 'new-password'
@@ -189,7 +206,9 @@ function renderVault() {
   $('vault-status').dataset.state = unlocked ? 'unlocked' : vault ? 'locked' : 'none'
   $('vault-status').querySelector('span').textContent = unlocked ? 'Unlocked until you close this panel.'
     : vault ? 'Saved and locked. Unlock it to use it.' : 'No key yet.'
-  study.updateAiControls()
+  const model = $('openrouter-text-model').value.trim()
+  $('key-summary').textContent = unlocked ? `Unlocked${model ? ` · ${model}` : ' · add a model'}` : vault ? 'Saved, locked' : 'Not added · optional'
+  study?.updateAiControls()
 }
 
 function lockKey() {
@@ -232,6 +251,9 @@ const study = wireStudyPanel({
   getOpenRouterKey: () => unlockedKey,
   openKeySettings: () => {
     show('settings')
+    showSettingsPage('key')
+    addingKey = !vault
+    renderVault()
     ;(vault ? $('vault-password') : $('openrouter-key')).focus()
   }
 })
@@ -243,7 +265,13 @@ $('signin-form').addEventListener('submit', event => { event.preventDefault(); v
 $('register-button').addEventListener('click', () => void authenticate({ create: true }))
 $('signout-button').addEventListener('click', signOut)
 $('settings-button').addEventListener('click', () => show('settings'))
-$('settings-back').addEventListener('click', () => show('main'))
+$('settings-back').addEventListener('click', () => (settingsPage === 'home' ? show('main') : showSettingsPage('home')))
+// Rows (and Your cards) open their page.
+$('settings-view').addEventListener('click', event => {
+  const row = event.target.closest('[data-page]')
+  if (row) showSettingsPage(row.dataset.page)
+})
+$('vault-add').addEventListener('click', () => { addingKey = true; renderVault(); $('openrouter-key').focus() })
 $('vault-form').addEventListener('submit', event => {
   event.preventDefault()
   if ($('vault-submit').disabled) return
@@ -270,9 +298,10 @@ $('remove-key').addEventListener('click', async () => {
 $('openrouter-text-model').addEventListener('change', () => {
   const model = $('openrouter-text-model').value.trim()
   void (model ? storeSet({ [TEXT_MODEL]: model }) : storeRemove(TEXT_MODEL))
+  renderVault()
 })
 
-void storeGet(TEXT_MODEL).then(stored => { $('openrouter-text-model').value = stored[TEXT_MODEL] || '' }, () => {})
+void storeGet(TEXT_MODEL).then(stored => { $('openrouter-text-model').value = stored[TEXT_MODEL] || ''; renderVault() }, () => {})
 void loadVault().catch(() => {
   $('vault-form').hidden = true
   $('vault-status').querySelector('span').textContent = 'The key couldn’t be loaded. Reopen the panel to try again.'

@@ -13,7 +13,9 @@ const access = async pattern => (await api.permissions.contains({ origins: [patt
 // The word panel's source: Kelma, the learner's OpenRouter key (and their own
 // prompt), Yomitan's dictionaries, or Wiktionary. Also the pronunciation the
 // browser can give when Kelma's isn't there.
-export function createLookup({ kelma, study, words, openRouterSuggest, openRouter, openRouterReady = () => false }) {
+const SOURCE_NAMES = { kelma: 'Kelma', openrouter: 'Your OpenRouter key', yomitan: 'Yomitan', wiktionary: 'Wiktionary' }
+
+export function createLookup({ kelma, study, words, openRouterSuggest, openRouter, openRouterReady = () => false, onRender = () => {} }) {
   let preference = lookupPreference(null)
   const source = () => activeSource(preference, { kelma: Boolean(kelma()), openRouter: openRouterReady() })
   const save = async patch => {
@@ -45,7 +47,7 @@ export function createLookup({ kelma, study, words, openRouterSuggest, openRoute
     if (using === 'openrouter') {
       const { token, model } = await openRouter()
       // (Chosen, but the key is locked or there's no model: Wiktionary meanwhile.)
-      if (!token || !model) return wiktionary(token ? 'add a model in Settings for AI meanings' : 'unlock your OpenRouter key in Settings for AI meanings')
+      if (!token || !model) return wiktionary(token ? 'add a model in Settings → Your OpenRouter key for AI meanings' : 'unlock your OpenRouter key in Settings for AI meanings')
       const { from, to } = study()
       const [chips, text] = await Promise.all([
         openRouterSuggest(word, context, dialect).catch(() => []),
@@ -86,6 +88,8 @@ export function createLookup({ kelma, study, words, openRouterSuggest, openRoute
     if (document.activeElement !== $('yomitan-url')) $('yomitan-url').value = preference.yomitanUrl
     if (document.activeElement !== $('lookup-prompt-text')) $('lookup-prompt-text').value = preference.prompt
     $('lookup-prompt-text').placeholder = 'e.g. Give the dictionary form of “{word}”, its meaning in this line, and one more example. Line: {line}'
+    $('lookup-summary').textContent = SOURCE_NAMES[using]
+    onRender()
   }
   const say = text => { $('lookup-status').textContent = text }
   for (const input of document.querySelectorAll('input[name="lookup-source"]')) {
@@ -128,6 +132,8 @@ export function createLookup({ kelma, study, words, openRouterSuggest, openRoute
     source,
     lookup,
     canSpeak: () => Boolean(voiceFor(languageCode(study().from))),
-    speak
+    speak,
+    /** The word panel's source's name (source(): 'kelma' | 'openrouter' | 'yomitan' | 'wiktionary'). */
+    sourceName: () => SOURCE_NAMES[source()]
   }
 }

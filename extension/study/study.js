@@ -260,6 +260,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     chip.title = study.deck ? `New cards go to ${study.deck}` : 'What you study'
     renderDecks()
     cardMakerSettings()
+    renderCardPlan()
     for (const [id, value] of [['study-from', study.from], ['study-to', study.to]]) {
       const select = $(id)
       if (select.options.length <= 1) select.append(...LANGUAGES.filter(item => item.name !== 'Classical Greek' || id === 'study-from').map(item => new Option(item.name)))
@@ -807,7 +808,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     paintTranscriptTranslations()
     if (playback.translation) {
       translationTrouble = false
-      if (!translationSource()) status(kelma ? 'Choose the language to translate to at the top.' : 'The translation line comes from your OpenRouter key. Unlock it and choose a model in Settings.')
+      if (!translationSource()) status(kelma ? 'Choose the language to translate to at the top.' : 'The translation line comes from your OpenRouter key. Unlock it and choose a model in Settings → Your OpenRouter key.')
       void startTranslations()
     }
   })
@@ -1106,7 +1107,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     for (const input of document.querySelectorAll('input[name="roman-style"]')) input.checked = input.value === mode
     const missing = mode !== 'off' && !romanSource()
     $('roman-note').textContent = missing
-      ? 'Romanization comes from your OpenRouter key. Unlock it and choose a model in Settings.'
+      ? 'Romanization comes from your OpenRouter key. Unlock it and choose a model in Settings → Your OpenRouter key.'
       : `How ${language} sounds, in Latin letters${mode === 'romanized' ? ' — hover a word for its script.' : '.'}`
     $('roman-settings').hidden = !missing
   }
@@ -1837,7 +1838,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     // reviewed and edited, then added — as the Media Helper's Card Maker did.
     if (connectCards.active() || !kelma) {
       if (!study.deck) { setupOpen(true); inspector.error('Choose a deck at the top first.'); return }
-      if (connectCards.active() && !connectCards.ready()) { inspector.error('Choose a note type and what goes in its fields in Settings → Cards first.'); return }
+      if (connectCards.active() && !connectCards.ready()) { inspector.error('Choose a note type and what goes in its fields in Settings → Your cards first.'); return }
       const scene = cue ? lineScene(cue, { tap: false }) : null
       const values = cardValues({ text, meaning, context, cueIndex, dialectWord, grammar, reading, fill: cardMode === 'auto' })
       selectTab('cards')
@@ -1914,11 +1915,117 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   let cardMode = 'auto'
   function renderCardMode() {
     renderCardsMode()
-    $('card-mode-setting').hidden = Boolean(kelma) && !connectCards.active()
     for (const input of document.querySelectorAll('input[name="card-mode"]')) input.checked = input.value === cardMode
-    $('card-mode-note').textContent = cardMode === 'auto'
-      ? 'Make card fills the card in from your sources — the meaning (Kelma, your OpenRouter key, Yomitan or Wiktionary), the line’s translation, the reading, the picture and the line’s audio — and it waits in Cards for you to review, edit and add.'
-      : 'The card waits in Cards with the line, its picture and audio, and a track’s translation; you write the word’s meaning, then add it (asbplayer’s way).'
+    renderCardPlan()
+  }
+
+  // ---- Settings → Your cards: who fills them in, where they go, what's on them ----
+  // (Kelma's cards are the measure: kelma.tech's Card Maker writes all of these.)
+  const PLAN_PARTS = [
+    ['meaning', 'Meaning'], ['line', 'The line, its sound and picture'], ['translation', 'The line’s translation'],
+    ['examples', 'More example sentences'], ['wordAudio', 'The word’s audio'], ['picture', 'A picture of the word'],
+    ['forms', 'Forms'], ['pronunciation', 'Pronunciation'], ['grammar', 'Grammar']
+  ]
+  let planReady = false
+  function cardPlan() {
+    const connect = connectCards.active()
+    const writer = kelma && !connect ? 'kelma' : cardMode === 'manual' ? 'you' : 'sources'
+    const openRouter = Boolean(getOpenRouterKey() && textModel)
+    const translates = Boolean(kelma) || openRouter
+    const reads = (Boolean(study.from) && !usesLatinScript(study.from) && translates) || lookups.source() === 'yomitan'
+    const has = {}
+    const notes = {}
+    const labels = {}
+    if (writer === 'kelma') {
+      for (const [part] of PLAN_PARTS) has[part] = 'on'
+      if (study.videoSettings?.grammarTips !== true) delete has.grammar
+    } else {
+      Object.assign(has, { meaning: 'on', line: 'on', translation: writer === 'sources' && translates ? 'on' : 'some', examples: 'off', wordAudio: 'off', picture: 'off', forms: 'off', pronunciation: writer === 'sources' && reads ? 'on' : 'off' })
+      if (writer === 'you') notes.meaning = 'you write it'
+      else notes.meaning = `from ${lookups.sourceName().replace(/^Your/, 'your')}`
+      if (has.translation === 'some') notes.translation = 'with subtitles in your language'
+      if (has.pronunciation === 'on') labels.pronunciation = 'Reading'
+    }
+    const writerTitle = writer === 'kelma' ? 'Written by Kelma' : writer === 'you' ? 'You fill them in' : 'Filled in for you'
+    const own = session?.server && session.server !== DEFAULT_SERVER
+    let host = ''
+    try { host = own ? new URL(session.server).host : '' } catch {}
+    const destination = connect ? 'Added to Kelma Review or Anki on this computer'
+      : own ? `Added to your KelmaSync server · ${host}` : 'Added to KelmaSync · Kelma Review syncs them'
+    let hint = ''
+    let action = null
+    if (Object.values(has).includes('off')) {
+      if (kelma) {
+        hint = 'Kelma writes complete cards when they go to KelmaSync.'
+        action = { label: 'Send cards to KelmaSync', run: () => void connectCards.setOn(false) }
+      } else {
+        hint = `Kelma writes the rest for a Kelma account.${writer === 'sources' && !openRouter ? ' Your OpenRouter key adds the line’s translation and the reading.' : ''}`
+      }
+    }
+    return { writer, writerTitle, destination, has, notes, labels, hint, action, own, host, translates, reads }
+  }
+  const svgIcon = (name, className = 'ico') => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('class', className)
+    svg.setAttribute('aria-hidden', 'true')
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+    use.setAttribute('href', `#i-${name}`)
+    svg.append(use)
+    return svg
+  }
+  const node = (tag, className, text) => {
+    const item = document.createElement(tag)
+    if (className) item.className = className
+    if (text !== undefined) item.textContent = text
+    return item
+  }
+  function paintPlan(box, plan, { linked }) {
+    box.replaceChildren()
+    const head = node(linked ? 'button' : 'div', 'plan-head')
+    if (linked) { head.type = 'button'; head.dataset.page = 'cards' }
+    const mark = node('span', `step-icon${plan.writer === 'kelma' ? '' : ' plain'}`)
+    mark.append(svgIcon(plan.writer === 'kelma' ? 'book' : plan.writer === 'you' ? 'pencil' : 'cards'))
+    const text = node('span', 'plan-text')
+    text.append(node('strong', 'plan-writer', plan.writerTitle), node('span', 'plan-destination', plan.destination))
+    head.append(mark, text)
+    if (linked) head.append(svgIcon('chevron', 'ico go'))
+    const list = node('ul', 'plan-parts')
+    list.setAttribute('aria-label', 'On your cards')
+    const missing = []
+    for (const [part, label] of PLAN_PARTS) {
+      const state = plan.has[part]
+      if (!state) continue
+      const name = plan.labels[part] || label
+      if (state === 'off') { missing.push(name.charAt(0).toLowerCase() + name.slice(1)); continue }
+      const item = node('li', `part ${state}`)
+      const words = node('span', 'part-text', name)
+      if (plan.notes[part]) words.append(node('span', 'part-note', ` · ${plan.notes[part]}`))
+      item.append(svgIcon(state === 'on' ? 'check' : 'warning'), words)
+      list.append(item)
+    }
+    box.append(head, list)
+    if (missing.length) box.append(node('p', 'plan-missing', `Not on them: ${missing.join(', ')}.`))
+    if (plan.hint) {
+      const hint = node('p', 'plan-hint', plan.hint)
+      if (!linked && plan.action) {
+        const go = node('button', 'link small', plan.action.label)
+        go.type = 'button'
+        go.addEventListener('click', plan.action.run)
+        hint.append(go)
+      }
+      box.append(hint)
+    }
+  }
+  function renderCardPlan() {
+    if (!planReady) return
+    const plan = cardPlan()
+    paintPlan($('card-plan'), plan, { linked: true })
+    paintPlan($('card-plan-detail'), plan, { linked: false })
+    // Kelma writes cards that go to KelmaSync: who fills them in is asked only otherwise.
+    $('card-mode-setting').hidden = plan.writer === 'kelma'
+    $('destination-sync-title').textContent = plan.own ? 'Your KelmaSync server' : 'KelmaSync'
+    $('destination-sync-note').textContent = plan.own ? plan.host : kelma ? 'Kelma writes each card; Kelma Review and kelma.tech sync it.' : 'Kelma Review syncs them.'
+    $('card-mode-note').textContent = `Meaning from ${lookups.sourceName().replace(/^Your/, 'your')}${plan.translates ? ', the line’s translation' : ''}${plan.reads ? ', the reading' : ''}; the line with its sound and picture.`
   }
   for (const input of document.querySelectorAll('input[name="card-mode"]')) {
     input.addEventListener('change', () => {
@@ -1934,7 +2041,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
   async function updateLastCard(index) {
     const cue = track?.cues[index]
     if (!cue) return
-    if (!connectCards.active()) { status('Update last card works with Kelma Review or Anki on this computer: turn it on in Settings → Cards.'); return }
+    if (!connectCards.active()) { status('Update last card works with Kelma Review or Anki on this computer: choose it in Settings → Your cards → Where they go.'); return }
     status('Updating the card added last…')
     try {
       const text = cue.text.replace(/\s+/g, ' ').trim()
@@ -1964,7 +2071,8 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     words: () => words,
     openRouterSuggest,
     openRouter: async () => ({ token: getOpenRouterKey(), model: (await storeGet(TEXT_MODEL))[TEXT_MODEL] || textModel }),
-    openRouterReady: () => Boolean(getOpenRouterKey() && textModel)
+    openRouterReady: () => Boolean(getOpenRouterKey() && textModel),
+    onRender: () => renderCardPlan()
   })
   const inspector = createInspector({
     lookup: (word, context) => lookups.lookup(word, context),
@@ -2028,7 +2136,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     status,
     // The cards were read again (or one was added): the words' colours follow.
     onWords: () => { if (connectCards.active() && !kelma) void words.load().then(() => { wordsChanged(); inspector.refresh() }, () => {}) },
-    onChange: () => { renderCardsMode(); void refreshDecks(); if (!kelma) void loadWords() }
+    onChange: () => { renderCardsMode(); renderCardPlan(); void refreshDecks(); if (!kelma) void loadWords() }
   })
   // Which Card Maker the Cards tab shows: kelma.tech's (Kelma accounts, once it's
   // there), the panel's with Kelma's cards, or the panel's with the learner's own.
@@ -2128,7 +2236,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       }
     }
   })
-  $('review-breaks-settings').addEventListener('click', () => reviewBreaks.openSettings())
+  $('review-breaks-group').addEventListener('click', () => reviewBreaks.openSettings())
   $('ask-assistant').addEventListener('click', () => {
     const view = inspector.snapshot()
     if (!view) return
@@ -2256,7 +2364,10 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     cardMode = ['manual', 'check'].includes((await storeGet(CARD_MODE))[CARD_MODE]) ? 'manual' : 'auto'
   }).catch(() => {}).then(refreshSession)
 
+  planReady = true
   return {
+    /** Settings was opened: what the cards will be, as things are now. */
+    renderSettings: () => renderCardPlan(),
     // The OpenRouter key was unlocked, locked or changed.
     updateAiControls() {
       editor.updateAiControls()
