@@ -147,6 +147,8 @@ export async function wikimediaPronunciation({ text, language, dialect = '', toW
   const word = String(text || '').normalize('NFC').replace(/\s+/g, ' ').trim().replace(/^[\p{P}]+|[\p{P}]+$/gu, '')
   if (!word || !toWav) return null
   const moroccan = isMoroccanDarija(language, dialect)
+  // A dialect's word is the dialect's: recordings are of the standard language (and of Moroccan Darija).
+  if (String(dialect || '').trim() && !moroccan) return null
   const code = languageCode(language)
   if (moroccan ? word.length > 150 : (!code || !isSingleLexicalItem(word) || word.length > 100)) return null
   const files = moroccan ? await moroccanFiles(word, fetcher) : await commonsFiles(await pageCandidates(code, word, fetcher), fetcher)

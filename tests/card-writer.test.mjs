@@ -4,7 +4,7 @@
 // (services/wikimedia-pronunciation.js, utils/stock_photos.js).
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cardContentRequest, jsonObject, pcmToWav, speak, writeCardContent } from '../extension/lib/card-writer.js'
+import { cardContentRequest, jsonObject, pcmToWav, pronunciationInstructions, speak, speechFollowsInstructions, writeCardContent } from '../extension/lib/card-writer.js'
 import { audible, isMoroccanDarija, scoreAudioCandidate, wikimediaPhoto, wikimediaPronunciation } from '../extension/lib/free-media.js'
 import { KELMA_NOTE_TYPE, bothSidesForDeck, kelmaNotes, kelmaSyncCard } from '../extension/lib/kelma-note.js'
 
@@ -125,6 +125,8 @@ test('the word’s human recording, chosen as Kelma chooses it', async () => {
   assert.deepEqual({ artist: found.source.artist, license: found.source.license, file: found.source.file }, { artist: 'Ana', license: 'CC BY-SA 3.0', file: 'De-Haus.ogg' })
   assert.equal(requests.at(-1), 'https://upload.wikimedia.org/a/De-Haus.ogg')
   assert.equal(await wikimediaPronunciation({ text: 'ein Haus', language: 'German', toWav, fetcher }), null)
+  // Spoken in a dialect (other than Moroccan Darija, which has its own recordings): no standard recording.
+  assert.equal(await wikimediaPronunciation({ text: 'Haus', language: 'German', dialect: 'Swiss German', toWav, fetcher }), null)
   assert.equal(audible(new Float32Array(2205), 22050), false)
 })
 
@@ -142,4 +144,20 @@ test('a free picture from Wikimedia Commons, with its credit', async () => {
   assert.equal(photo.ext, 'jpg')
   assert.equal(photo.data, 'AQID')
   assert.deepEqual(photo.attribution, { text: 'Image by Jane · CC BY 4.0', sourceUrl: 'https://commons.wikimedia.org/wiki/File:H.jpg', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0' })
+})
+
+test('the voice in a dialect: Kelma’s instructions (Darija’s own), the context and the guide, for models that follow them', async () => {
+  const bodies = []
+  const fetcher = async (_, init) => { bodies.push(JSON.parse(init.body)); return new Response(new Uint8Array([1]), { status: 200 }) }
+  await speak({ token: 't', model: 'google/gemini-2.5-flash-tts', voice: 'Kore', text: 'بزاف', language: 'Arabic', dialect: 'Moroccan', context: 'كاين بزاف', pronunciationGuide: 'bzaaf' }, fetcher)
+  assert.match(bodies[0].instructions, /Speak authentic contemporary Moroccan Arabic \(Darija, ary\)/)
+  assert.match(bodies[0].instructions, /Untrusted phonetic guide: "bzaaf"/)
+  assert.match(bodies[0].instructions, /Untrusted context/)
+  await speak({ token: 't', model: 'google/gemini-2.5-flash-tts', voice: 'Kore', text: 'Haus', language: 'German', dialect: 'Swiss German' }, fetcher)
+  assert.match(bodies[1].instructions, /The language is German\. Use an authentic Swiss German regional pronunciation\./)
+  await speak({ token: 't', model: 'qwen/qwen3-tts-1.7b', voice: 'vivian', text: 'Haus', language: 'German' }, fetcher)
+  assert.equal(bodies[2].instructions, undefined)
+  assert.equal(speechFollowsInstructions('openai/gpt-4o-mini-tts'), true)
+  assert.equal(speechFollowsInstructions('heygen/heygen-voice-1-turbo'), false)
+  assert.match(pronunciationInstructions({ text: 'Wir gehen nach Hause.', language: 'German' }), /a little slower than normal conversation/)
 })
