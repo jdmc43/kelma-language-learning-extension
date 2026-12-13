@@ -3,7 +3,7 @@ import { librarySourceKey } from '../lib/kelma-library.js'
 import { LANGUAGES, browserLanguage, detectTextLanguage, dialectsOf, languageCode, languageName } from '../lib/languages.js'
 import { alignTranslations, createLineTranslator } from '../lib/line-translations.js'
 import { createLiveEngine, liveQuality, whisperLanguage } from '../lib/live-subtitles.js'
-import { SiteAccessError, createOverlayBridge, hasSiteAccess, isPlayerPage, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
+import { SiteAccessError, createOverlayBridge, hasSiteAccess, isPlayerPage, requestAllSites, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { fetchYouTubeCaptions, pageSource, pdfAddress, pickPageTrack, playerSource, readPageSubtitles, readStreamingTracks, readYouTubeCaptions, readYouTubeLanguages } from '../lib/page-subtitles.js'
 import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
@@ -1338,17 +1338,23 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     render()
   }
 
-  $('site-access').addEventListener('click', () => {
+  $('site-access').addEventListener('click', allowAccess)
+  // Access to the site (or every site, when the tab's address can't be seen), asked straight from a click.
+  function allowAccess() {
     if (!pendingAccess) return
-    const { origins, tab } = pendingAccess
-    // Asked straight from the click, as browsers require.
-    const { follow, reload } = pendingAccess
-    void requestSiteAccess(origins).then(async granted => {
+    const { origins, follow, reload, all, tab: asked } = pendingAccess
+    void (all ? requestAllSites() : requestSiteAccess(origins)).then(async granted => {
       if (!granted) return
       $('site-access').hidden = true
+      pendingAccess = null
+      sheet.close()
+      // (Now its address can be seen.)
+      const tab = await api.tabs.get(asked?.id ?? tabId).catch(() => null)
+      if (!tab) return
+      const youtube = Boolean(pageSource(tab.url)?.youtubeId)
       // A site whose player loads its own subtitles: the page script must be there from the
       // start, so the page loads again (YouTube's captions are read as they are).
-      if (reload && !page?.youtubeId && tab.id === tabId) {
+      if (reload && !youtube && tab.id === tabId) {
         await api.runtime.sendMessage({ type: 'lle-sync-page-scripts' }).catch(() => {})
         trackStatus('Loading the page again so Kelma sees its subtitles…', 'busy')
         await api.tabs.reload(tab.id).catch(() => {})
@@ -1357,7 +1363,7 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
       if (follow) void followTab(tab, { force: true })
       else void showOnVideo(tab)
     })
-  })
+  }
 
   $('toggle-overlay').addEventListener('click', async () => {
     if (overlay.connected) { overlay.hide(); trackStatus(`Not on the video · ${lines()}`); render(); return }
@@ -1605,7 +1611,16 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     $('open-pdf').hidden = true
     $('open-player').hidden = Boolean(page)
     if (!page) {
-      trackStatus(tab && !tab.url ? 'Click Kelma in the toolbar to study this tab' : 'Open a page with a video to study it')
+      // A tab whose address Kelma can't see: no access to its site yet.
+      if (tab?.id && !tab.url && !tab.pendingUrl) {
+        pendingAccess = { all: true, tab, follow: true, reload: true }
+        $('site-access').textContent = 'Allow Kelma on all sites'
+        $('site-access').hidden = false
+        $('track-title').textContent = 'Kelma can’t see this tab yet'
+        trackStatus('Allow it on all sites (as asbplayer asks), or click Kelma’s toolbar button on the page', 'attention')
+        return
+      }
+      trackStatus('Open a page with a video to study it')
       return
     }
     // A PDF: read in Kelma's view (the browser's own viewer can't be reached).
@@ -1976,7 +1991,14 @@ export function wireStudyPanel({ getOpenRouterKey, openKeySettings }) {
     input.addEventListener('change', () => { if (input.checked) void madeCards.show(input.value) })
   }
   const sheet = createSubtitlesSheet({
-    state: () => ({ kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, embedded: localEmbedded, tab: tabId ? { id: tabId, url: page?.page, title: tabTitle } : null }),
+    state: () => ({
+      kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, embedded: localEmbedded,
+      access: pendingAccess && !$('site-access').hidden ? { label: $('site-access').textContent, all: Boolean(pendingAccess.all) } : null,
+      tab: tabId ? { id: tabId, url: page?.page, title: tabTitle } : null
+    }),
+    allowAccess,
+    // Look again: the page is read afresh (its player may have loaded them since).
+    lookAgain: async () => { const tab = tabId ? await api.tabs.get(tabId).catch(() => null) : await activeTab(); if (tab) await followTab(tab, { force: true }) },
     readTracks,
     cuesOfTrack,
     setTrack: async (found, tab) => {
