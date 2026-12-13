@@ -7,7 +7,7 @@ const RIGHT_TO_LEFT = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'dv', 'ckb', 
 
 // The word inspector: a word or phrase from the video or the transcript, its
 // meaning and learning state, and Make card.
-export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {} }) {
+export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {}, lookup, localVoice }) {
   let current = null // { text, context, cueIndex }
   let extras = { dialectWord: '', grammar: '' } // the word's dialect (or standard) form and grammar, for its card
   let sequence = 0
@@ -102,6 +102,82 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     changed()
   }
 
+  // The dictionary's entries (Yomitan, Wiktionary) or the learner's prompt's answer.
+  // A gloss tapped becomes the meaning.
+  function renderDictionary(found = {}) {
+    const box = $('dictionary-entries')
+    box.replaceChildren()
+    const entries = Array.isArray(found.entries) ? found.entries : []
+    for (const entry of entries) {
+      const item = document.createElement('article')
+      item.className = 'entry'
+      const head = document.createElement('p')
+      head.className = 'entry-head'
+      const term = document.createElement('strong')
+      term.textContent = entry.term
+      term.dir = 'auto'
+      head.append(term)
+      if (entry.reading) {
+        const reading = document.createElement('span')
+        reading.className = 'reading'
+        reading.textContent = entry.reading
+        head.append(reading)
+      }
+      if (entry.pitch?.length) {
+        const pitch = document.createElement('span')
+        pitch.className = 'tag'
+        pitch.title = 'Pitch accent (the mora after which it falls; 0: flat)'
+        pitch.textContent = `[${entry.pitch.join(', ')}]`
+        head.append(pitch)
+      }
+      if (entry.frequency) {
+        const rank = document.createElement('span')
+        rank.className = 'tag'
+        rank.title = 'Frequency rank (lower is more common)'
+        rank.textContent = `#${entry.frequency.toLocaleString()}`
+        head.append(rank)
+      }
+      item.append(head)
+      for (const sense of entry.senses || []) {
+        if (sense.dictionary) {
+          const name = document.createElement('p')
+          name.className = 'entry-dictionary'
+          name.textContent = sense.dictionary
+          item.append(name)
+        }
+        const list = document.createElement('ol')
+        for (const gloss of sense.glosses || []) {
+          const li = document.createElement('li')
+          const pick = document.createElement('button')
+          pick.type = 'button'
+          pick.className = 'gloss'
+          pick.dir = 'auto'
+          pick.textContent = gloss.replace(/^•\s*/, '')
+          pick.title = 'Use as the meaning'
+          pick.addEventListener('click', () => { $('inspector-meaning').value = pick.textContent.slice(0, 500); void saveMeaning() })
+          li.append(pick)
+          list.append(li)
+        }
+        item.append(list)
+      }
+      box.append(item)
+    }
+    $('dictionary-text').textContent = found.text || ''
+    $('dictionary-text').hidden = !found.text
+    const source = $('dictionary-source')
+    source.replaceChildren()
+    if (found.link) {
+      const link = document.createElement('a')
+      link.href = found.link
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      link.textContent = found.source || 'Source'
+      source.append(link)
+    } else source.textContent = found.source || ''
+    $('dictionary').hidden = !entries.length && !found.text
+    changed()
+  }
+
   // How the word sounds in Latin letters (words in another script).
   function renderRoman() {
     const value = current ? romanOf(current.text) : ''
@@ -181,7 +257,12 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
 
   async function speak() {
     const api = kelma()
-    if (!api || !current) return
+    if (!current) return
+    // Without Kelma: the browser's own voice for the language.
+    if (!api) {
+      try { localVoice.speak(current.text) } catch (err) { error(err.message) }
+      return
+    }
     const button = $('inspector-speak')
     if (button.getAttribute('aria-busy') === 'true') return
     button.setAttribute('aria-busy', 'true')
@@ -212,7 +293,7 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     $('inspector-meaning-status').textContent = ''
     $('inspector-status').textContent = ''
     $('scene-option').hidden = !sceneAvailable(cueIndex)
-    $('inspector-speak').hidden = !kelma()
+    $('inspector-speak').hidden = !kelma() && !localVoice.canSpeak()
     $('ask-assistant').hidden = !kelma()
     $('make-card').disabled = false
     renderStates()
@@ -236,12 +317,16 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
       return
     }
     renderSuggestions([], 'Finding meanings…')
+    renderDictionary()
     try {
-      const list = await words().suggestions(word, current.context)
+      const found = await lookup(word, current.context)
       if (ticket !== sequence) return
-      renderSuggestions(list, list.length ? '' : (api ? 'No suggestions for this one.' : 'Add your OpenRouter key and a model in Settings to get suggestions.'))
+      renderSuggestions(found.chips || [], found.chips?.length ? '' : found.empty || '')
+      renderDictionary(found)
+      // The dictionary's reading (furigana), for the card's Reading field.
+      extras.reading = found.entries?.[0]?.reading || ''
     } catch (err) {
-      if (ticket === sequence) renderSuggestions([], err.message || 'Suggestions aren’t available right now.')
+      if (ticket === sequence) renderSuggestions([], err.message || 'Meanings aren’t available right now.')
     }
   }
 

@@ -77,8 +77,20 @@
       <button type="button" id="register-button" class="button secondary block" hidden>Create an account on this server</button>
       <p id="kelma-signup" class="fine center">New to Kelma? <a href="https://kelma.tech/signup" target="_blank" rel="noopener noreferrer">Create a free account</a></p>
     </form>
+    <form id="connect-signin" class="welcome-form" novalidate hidden>
+      <h2>Use Kelma Review on this computer</h2>
+      <p class="fine">No account needed: cards go to Kelma Review through its KelmaConnect plugin (or to Anki with Anki-Connect), with your own note type, as asbplayer sends them.</p>
+      <label class="field">
+        <span class="label">KelmaConnect address</span>
+        <input id="connect-signin-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="127.0.0.1:8765">
+      </label>
+      <p id="connect-signin-status" class="fine" role="status"></p>
+      <p id="connect-signin-error" class="message error" role="alert" hidden></p>
+      <button type="submit" id="connect-signin-submit" class="button primary block">Connect to Kelma Review</button>
+    </form>
     <footer class="welcome-foot">
       <button type="button" id="server-switch" class="link">Use your own KelmaSync server</button>
+      <button type="button" id="connect-switch" class="link">Use Kelma Review on this computer, without an account</button>
     </footer>
   </main>
 
@@ -210,6 +222,13 @@
           <div id="inspector-suggestions" class="suggestions" aria-label="Suggested meanings"></div>
         </div>
 
+        <section id="dictionary" class="dictionary" aria-labelledby="dictionary-title" hidden>
+          <h3 id="dictionary-title" class="label">Dictionary</h3>
+          <div id="dictionary-entries" class="dictionary-entries"></div>
+          <p id="dictionary-text" class="dictionary-text" dir="auto" hidden></p>
+          <p id="dictionary-source" class="fine"></p>
+        </section>
+
         <div class="field">
           <span class="label" id="state-label">How well you know it</span>
           <div class="states" role="radiogroup" aria-labelledby="state-label">
@@ -263,6 +282,29 @@
           <button id="retry-card" type="button" class="button small secondary">Try again</button>
           <button id="discard-card" type="button" class="button small quiet danger">Discard</button>
         </div>
+      </div>
+      <form id="connect-card" class="connect-card" hidden>
+        <header class="connect-card-head">
+          <h3>New card</h3>
+          <p id="connect-card-target" class="fine"></p>
+        </header>
+        <div id="connect-card-fields" class="stack"></div>
+        <div id="connect-card-media" class="connect-media"></div>
+        <p id="connect-card-status" class="note" role="status"></p>
+        <p id="connect-card-error" class="message error" role="alert" hidden></p>
+        <div class="connect-card-actions">
+          <button id="connect-add" type="submit" class="button primary block">Add</button>
+          <div class="pair">
+            <button id="connect-update" type="button" class="button secondary small" title="Put this line, its picture and audio on the card added last (one made with Yomitan, say)">Update last card</button>
+            <button id="connect-open" type="button" class="button secondary small" title="Open Kelma Review’s Add screen with this card">Open in Kelma Review</button>
+          </div>
+          <button id="connect-discard" type="button" class="link small">Discard</button>
+        </div>
+      </form>
+      <div id="connect-empty" class="empty" hidden>
+        <span class="empty-icon"><svg class="ico"><use href="#i-cards"/></svg></span>
+        <p class="empty-title">Cards go to Kelma Review</p>
+        <p id="connect-empty-text">Tap a word and Make card, or press Ctrl Shift X on a line. You check the card here, then add it.</p>
       </div>
       <details id="write-card" class="writer">
         <summary><svg class="ico"><use href="#i-pencil"/></svg>Write a card yourself</summary>
@@ -368,6 +410,105 @@
       </div>
       <button id="signout-button" type="button" class="button secondary small align-start">Sign out</button>
       <p id="signout-error" class="message error" role="alert" hidden></p>
+    </section>
+    <section id="cards-group" class="group" aria-labelledby="cards-title">
+      <h2 id="cards-title">Cards</h2>
+      <label id="connect-toggle-row" class="switch-row">
+        <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-cards"/></svg></span>
+        <span><strong>Add cards through KelmaConnect</strong><span class="fine">To Kelma Review on this computer with your own note type and fields, as asbplayer does with Anki. Also works with Anki-Connect.</span></span>
+        <input id="connect-on" type="checkbox" role="switch">
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+      <div id="connect-settings" class="stack" hidden>
+        <p id="connect-status" class="vault-status"><svg class="ico"><use href="#i-server"/></svg><span></span></p>
+        <label class="field">
+          <span class="label">Address</span>
+          <input id="connect-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="127.0.0.1:8765">
+        </label>
+        <label class="field">
+          <span class="label">API key <span class="fine">(if set)</span></span>
+          <input id="connect-key" type="password" autocomplete="off" spellcheck="false" maxlength="200">
+        </label>
+
+        <button id="connect-check" type="button" class="button secondary small align-start">Connect</button>
+        <div id="connect-model-settings" class="stack" hidden>
+          <label class="field">
+            <span class="label">Note type</span>
+            <select id="connect-model"></select>
+          </label>
+          <button id="connect-make-model" type="button" class="link small align-start">Make Kelma’s note type (Word, Sentence, Meaning, Picture, Audio…)</button>
+          <div>
+            <span class="label">What goes in each field</span>
+            <div id="connect-mapping" class="mapping"></div>
+          </div>
+          <label class="field">
+            <span class="label">Tags</span>
+            <input id="connect-tags" type="text" spellcheck="false" maxlength="300" placeholder="kelma">
+          </label>
+          <label class="switch-row">
+            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>
+            <span><strong>Refuse duplicates</strong><span class="fine">A card whose first field is already in the deck isn’t added again.</span></span>
+            <input id="connect-no-duplicates" type="checkbox" role="switch" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <div class="setting">
+            <span><strong>Word colours from these cards</strong><span class="fine">The words in a field of your cards, coloured by how well you know their cards (your own marks come first).</span></span>
+            <div class="pair">
+              <label class="field">
+                <span class="label">Word field</span>
+                <select id="connect-word-field"></select>
+              </label>
+              <label class="field">
+                <span class="label">Decks</span>
+                <select id="connect-word-deck"></select>
+              </label>
+            </div>
+            <div class="row-between">
+              <p id="connect-words-status" class="fine"></p>
+              <button id="connect-words-rebuild" type="button" class="link small">Read them again</button>
+            </div>
+          </div>
+        </div>
+        <p id="connect-error" class="message error" role="alert" hidden></p>
+      </div>
+    </section>
+    <section id="lookup-group" class="group" aria-labelledby="lookup-title">
+      <h2 id="lookup-title">Looking up words</h2>
+      <p class="fine">What the word panel shows when you tap a word.</p>
+      <div class="options" role="radiogroup" aria-label="Look words up with">
+        <label class="option" id="lookup-kelma-option">
+          <input type="radio" name="lookup-source" value="kelma">
+          <svg class="ico"><use href="#i-book"/></svg>
+          <span><strong>Kelma</strong><span class="fine">Meanings in context, pronunciation, grammar and dialects (Kelma account).</span></span>
+        </label>
+        <label class="option">
+          <input type="radio" name="lookup-source" value="openrouter">
+          <svg class="ico"><use href="#i-key"/></svg>
+          <span><strong>Your OpenRouter key</strong><span class="fine">Short meanings, and your own prompt if you write one.</span></span>
+        </label>
+        <label class="option">
+          <input type="radio" name="lookup-source" value="yomitan">
+          <svg class="ico"><use href="#i-language"/></svg>
+          <span><strong>Yomitan</strong><span class="fine">Your Yomitan dictionaries, with readings, frequency and pitch. Needs Yomitan’s API (yomitan-api).</span></span>
+        </label>
+        <label class="option">
+          <input type="radio" name="lookup-source" value="wiktionary">
+          <svg class="ico"><use href="#i-globe"/></svg>
+          <span><strong>Wiktionary</strong><span class="fine">English definitions of words in most languages. No AI, no account.</span></span>
+        </label>
+      </div>
+      <div id="lookup-yomitan" class="stack" hidden>
+        <label class="field">
+          <span class="label">Yomitan API address</span>
+          <input id="yomitan-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:19633">
+        </label>
+        <button id="yomitan-check" type="button" class="button secondary small align-start">Check</button>
+      </div>
+      <label id="lookup-prompt" class="field" hidden>
+        <span class="label">Your prompt <span class="fine">(optional: {word}, {line}, {from}, {to})</span></span>
+        <textarea id="lookup-prompt-text" rows="3" maxlength="4000" spellcheck="false"></textarea>
+      </label>
+      <p id="lookup-status" class="fine" role="status"></p>
     </section>
     <section class="group" aria-labelledby="vault-title">
       <h2 id="vault-title">Your OpenRouter key</h2>
@@ -643,6 +784,7 @@
           <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>↓</kbd></dt><dd>Timing: 0.1 s earlier / later / back in sync</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>[</kbd> <kbd>]</kbd></dt><dd>Slower / faster</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>X</kbd></dt><dd>Make a card from the line</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>U</kbd></dt><dd>Put the line, its picture and audio on the card added last (KelmaConnect)</dd>
         </dl>
         <p class="fine">On a Mac, Option works where Ctrl does.</p>
       </section>

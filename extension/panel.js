@@ -1,9 +1,11 @@
+import { CONNECT_DEFAULT_URL, createConnect, normalizeConnectUrl } from './lib/anki-connect.js'
 import { kelmaLogin } from './lib/kelma-account.js'
 import { decryptKey, encryptKey } from './lib/key-vault.js'
 import { confirmAction } from './lib/panel-dialog.js'
 import { DEFAULT_SERVER, isDefaultServer, normalizeServerUrl } from './lib/server-url.js'
 import { KEYS, storeGet, storeRemove, storeSet } from './lib/store.js'
 import { syncLogin, syncLogout, syncRegister } from './lib/sync-client.js'
+import { CONNECT_KEY, CONNECT_ONLY, askConnectAccess, connectConfig } from './study/connect-cards.js'
 import { wireStudyPanel } from './study/study.js'
 
 const api = globalThis.browser ?? globalThis.chrome
@@ -23,7 +25,17 @@ function show(name) {
 }
 
 async function refresh() {
-  const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.syncUser, KEYS.kelmaToken])
+  const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.syncUser, KEYS.kelmaToken, CONNECT_ONLY, CONNECT_KEY])
+  // Without an account: Kelma Review on this computer, through KelmaConnect.
+  if (!stored[KEYS.syncToken] && stored[CONNECT_ONLY] === true) {
+    $('main-extras').hidden = true
+    $('settings-account').textContent = 'Kelma Review on this computer'
+    $('settings-server').textContent = `Through KelmaConnect · ${new URL(connectConfig(stored[CONNECT_KEY]).url).host} · no account`
+    $('signout-button').textContent = 'Stop using KelmaConnect'
+    show('main')
+    return
+  }
+  $('signout-button').textContent = 'Sign out'
   if (!stored[KEYS.syncToken]) { show('signin'); return }
   const server = stored[KEYS.server] || DEFAULT_SERVER
   const hosted = isDefaultServer(server)
@@ -93,7 +105,8 @@ async function authenticate({ create = false } = {}) {
       [KEYS.syncUser]: user,
       [KEYS.clientId]: auth.clientId,
       [KEYS.kelmaToken]: kelma?.token || null,
-      [KEYS.kelmaUser]: kelma?.email || null
+      [KEYS.kelmaUser]: kelma?.email || null,
+      [CONNECT_ONLY]: false
     })
     $('signin-password').value = ''
     await refresh()
@@ -115,10 +128,44 @@ async function signOut() {
     lockKey()
     const stored = await storeGet([KEYS.server, KEYS.syncToken])
     if (stored[KEYS.syncToken]) await syncLogout(stored[KEYS.server] || DEFAULT_SERVER, stored[KEYS.syncToken])
-    await storeRemove([KEYS.syncToken, KEYS.syncUser, KEYS.clientId, KEYS.kelmaToken, KEYS.kelmaUser])
+    await storeRemove([KEYS.syncToken, KEYS.syncUser, KEYS.clientId, KEYS.kelmaToken, KEYS.kelmaUser, CONNECT_ONLY])
     await refresh()
   } catch {
     error.textContent = 'Couldn’t sign out. Try again.'
+    error.hidden = false
+  } finally {
+    button.disabled = false
+  }
+}
+
+// ---- Kelma Review on this computer, without an account (KelmaConnect) ----------
+function showConnectSignin(on) {
+  $('signin-form').hidden = on
+  $('connect-signin').hidden = !on
+  $('server-switch').hidden = on
+  $('connect-switch').textContent = on ? 'Sign in with an account instead' : 'Use Kelma Review on this computer, without an account'
+  if (on) { $('connect-signin-url').value ||= '127.0.0.1:8765'; $('connect-signin-submit').focus() }
+}
+async function connectWithoutAccount() {
+  const error = $('connect-signin-error')
+  const note = $('connect-signin-status')
+  error.hidden = true
+  const url = normalizeConnectUrl($('connect-signin-url').value) || CONNECT_DEFAULT_URL
+  const button = $('connect-signin-submit')
+  button.disabled = true
+  try {
+    if (!(await askConnectAccess(url))) throw new Error('Kelma needs your permission to reach KelmaConnect on this computer.')
+    note.textContent = 'Connecting… if Kelma Review asks whether to let this extension in, choose Allow.'
+    const connect = createConnect({ url })
+    await connect.requestPermission()
+    await connect.deckNames()
+    const stored = await storeGet(CONNECT_KEY)
+    await storeSet({ [CONNECT_KEY]: { ...connectConfig(stored[CONNECT_KEY]), url, on: true }, [CONNECT_ONLY]: true })
+    note.textContent = ''
+    await refresh()
+  } catch (err) {
+    note.textContent = ''
+    error.textContent = err.message || 'Couldn’t connect to Kelma Review.'
     error.hidden = false
   } finally {
     button.disabled = false
@@ -190,6 +237,8 @@ const study = wireStudyPanel({
 })
 
 $('server-switch').addEventListener('click', () => setCustomServer(!customServer))
+$('connect-switch').addEventListener('click', () => showConnectSignin($('connect-signin').hidden))
+$('connect-signin').addEventListener('submit', event => { event.preventDefault(); void connectWithoutAccount() })
 $('signin-form').addEventListener('submit', event => { event.preventDefault(); void authenticate() })
 $('register-button').addEventListener('click', () => void authenticate({ create: true }))
 $('signout-button').addEventListener('click', signOut)
