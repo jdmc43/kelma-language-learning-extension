@@ -179,3 +179,39 @@ export async function speak({ token, model, voice, text, signal }, fetcher = fet
   if (!bytes.byteLength) return null
   return format === 'pcm' ? { data: encode(pcmToWav(bytes)), ext: 'wav' } : { data: encode(bytes), ext: 'mp3' }
 }
+
+// Kelma's examples of each Arabic dialect's everyday words (gpt_api.js DIALECT_EXAMPLES).
+const DIALECT_EXAMPLES = {
+  Egyptian: 'الآن→دلوقتي, أريد→عايز, كيف→إزاي, جيد→كويس',
+  Levantine: 'الآن→هلّق, أريد→بدّي, كثير→كتير, جيد→منيح',
+  Gulf: 'الآن→الحين, أريد→أبغى, كيف→شلون, جيد→زين',
+  Iraqi: 'الآن→هسّه, أريد→أريد, كيف→شلون, جيد→زين',
+  Maghrebi: 'الآن→دابا, أريد→بغيت, كثير→بزاف, كيف→كيفاش',
+  Moroccan: 'الآن→دابا, أريد→بغيت, كثير→بزاف, كيف→كيفاش, جيد→مزيان',
+  Tunisian: 'الآن→توّا, أريد→نحب, كثير→برشا, كيف→كيفاش, جيد→باهي',
+  Sudanese: 'الآن→هسع, كثير→كتير, كيف→كيف, جيد→تمام'
+}
+
+/**
+ * A word's form in a dialect (Kelma's dialectWordAi), or — in dialect mode, where
+ * the subtitles are written in the dialect — its standard form (standardWordAi).
+ */
+export async function dialectWord({ token, model, text, from, dialect, toStandard = false, signal }, fetcher = fetch) {
+  const clean = String(text || '').trim()
+  if (!token || !model?.trim() || !clean || !from || !dialect) return ''
+  const example = DIALECT_EXAMPLES[dialect] ? ` For reference, ${dialect} uses words like: ${DIALECT_EXAMPLES[dialect]}.` : ''
+  const system = toStandard
+    ? `The provided word or short phrase is from the ${dialect} dialect of ${from}. ` +
+      `Give the STANDARD (formal/textbook) ${from} word or short phrase a speaker would use for the SAME MEANING, written in the ${from} script. ` +
+      `This is frequently a DIFFERENT lexical item from the ${dialect} form (different vocabulary, not just spelling) — return that standard equivalent. ` +
+      `Do NOT translate it into another language, and do NOT simply echo the input unless standard ${from} truly uses the very same word. Return JSON only.`
+    : `Give the everyday word or short phrase a native speaker of the ${dialect} dialect of ${from} would actually use for the SAME MEANING as the provided word. ` +
+      `This is frequently a DIFFERENT lexical item from standard ${from} (different vocabulary, not just spelling) — return that genuine ${dialect} equivalent, written in the ${from} script. ` +
+      `Do NOT translate it into another language, and do NOT simply echo the input unless ${dialect} truly uses the very same word.${example} Return JSON only.`
+  const field = toStandard ? 'standardWord' : 'dialectWord'
+  const content = await structured({
+    token, model, signal, system, user: clean, maxTokens: 200,
+    schema: { type: 'object', properties: { [field]: { type: 'string' } }, required: [field], additionalProperties: false }
+  }, fetcher)
+  return String(content?.[field] || '').trim().slice(0, 200)
+}

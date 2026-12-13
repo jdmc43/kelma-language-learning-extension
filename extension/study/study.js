@@ -6,14 +6,14 @@ import { createLiveEngine, liveQuality, whisperLanguage } from '../lib/live-subt
 import { SiteAccessError, createOverlayBridge, hasSiteAccess, isPlayerPage, requestAllSites, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { fetchYouTubeCaptions, pageSource, pdfAddress, pickPageTrack, playerSource, readPageSubtitles, readStreamingTracks, readYouTubeCaptions, readYouTubeLanguages } from '../lib/page-subtitles.js'
-import { ROMANIZATION_KEY, createRomanizer, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../lib/romanization.js'
+import { ROMANIZATION_KEY, createRomanizer, fromKelmaTransliteration, romanizable, romanizationMode, romanizationPreference, romanizeLine, toKelmaTransliteration, usesLatinScript } from '../lib/romanization.js'
 import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeSet } from '../lib/store.js'
 import { syncDecks } from '../lib/sync-client.js'
 import { encode, pronunciationGuideAi, romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
-import { grammarTip, speak, writeCardContent } from '../lib/card-writer.js'
+import { dialectWord as dialectWordOnKey, grammarTip, speak, writeCardContent } from '../lib/card-writer.js'
 import { decodeToWav, wikimediaPhoto, wikimediaPronunciation } from '../lib/free-media.js'
 import { bothSidesForDeck } from '../lib/kelma-note.js'
 import { loadKelmaStudy, loadLocalStudy, saveKelmaStudy, saveLocalStudy } from '../lib/study-settings.js'
@@ -553,10 +553,49 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     return false
   }
 
-  // ---- Dialect (Kelma accounts) ---------------------------------------------------------------------
+  // ---- Dialect: the video's (kept by Kelma for a Kelma account's pages, here otherwise), else its deck's ----
+  const DECK_DIALECTS = 'lle.deckDialects' // { owner: { deck: { dialect, mode } } } (a Kelma account's dialect is kelma.tech's)
+  const VIDEO_DIALECTS = 'lle.videoDialects' // { owner: { sourceKey: { name, mode, at } } }
+  let deckDialects = {}
+  let videoDialects = {}
+  const deckLanguage = deck => study.languages?.[deck]?.from || (deck === study.deck ? study.from : '')
+  /** A deck's dialect: { name, mode } (videos start with it). */
+  function deckDialect(deck) {
+    const options = dialectsOf(deckLanguage(deck))
+    const local = deckDialects[deck] || {}
+    const chosen = kelma ? String(study.languages?.[deck]?.fromDialect || '') : String(local.dialect || '')
+    const name = options.includes(chosen) ? chosen : ''
+    return { name, mode: Boolean(name && local.mode) }
+  }
+  async function setDeckDialect(deck, patch) {
+    const before = deckDialect(deck)
+    const next = { ...before, ...patch }
+    if (!next.name) next.mode = false
+    deckDialects = { ...deckDialects, [deck]: { dialect: next.name, mode: next.mode } }
+    const all = (await storeGet(DECK_DIALECTS))[DECK_DIALECTS] || {}
+    await storeSet({ [DECK_DIALECTS]: { ...all, [session.owner]: deckDialects } })
+    if (kelma && next.name !== before.name) {
+      study.languages = { ...study.languages, [deck]: { ...study.languages[deck], fromDialect: next.name } }
+      await saveStudy()
+    }
+    // The open video follows its deck when it had the deck's.
+    if (deck === study.deck && page && videoDialect.name === before.name && videoDialect.mode === before.mode && !videoDialects[page.sourceKey]) {
+      videoDialect = { ...videoDialect, name: next.name, mode: next.mode }
+      renderDialect()
+      inspector.refreshExtras()
+    }
+    renderLanguage()
+  }
+  function localVideoDialect(sourceKey) {
+    const saved = videoDialects[sourceKey]
+    const options = dialectsOf(study.from)
+    if (saved && (saved.name === '' || options.includes(saved.name))) return { name: saved.name, mode: Boolean(saved.name && saved.mode), sourceKey }
+    return { ...deckDialect(study.deck), sourceKey }
+  }
+
   function renderDialect() {
     const options = dialectsOf(study.from)
-    $('dialect-setting').hidden = !kelma || !options.length || !page || Boolean(page.local)
+    $('dialect-setting').hidden = !options.length || !page
     if ($('dialect-setting').hidden) return
     const select = $('video-dialect')
     if (select.dataset.language !== study.from) {
@@ -571,13 +610,23 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       : 'What’s spoken in this video'
   }
   async function setVideoDialect(patch) {
-    if (!kelma || !page) return
+    if (!page) return
     videoDialect = { ...videoDialect, ...patch, sourceKey: videoDialect.sourceKey || page.sourceKey }
     if (!videoDialect.name) videoDialect.mode = false
     renderDialect()
     inspector.refreshExtras()
+    renderCardPlan()
     try {
-      await kelma.setVideoDialect({ sourceKey: videoDialect.sourceKey, deck: study.deck, language: study.from, dialect: videoDialect.name, dialectMode: videoDialect.mode })
+      if (kelma && !page.local) {
+        await kelma.setVideoDialect({ sourceKey: videoDialect.sourceKey, deck: study.deck, language: study.from, dialect: videoDialect.name, dialectMode: videoDialect.mode })
+      } else {
+        // Kept here (no Kelma account, or a file): the latest 300 videos.
+        videoDialects = { ...videoDialects, [videoDialect.sourceKey]: { name: videoDialect.name, mode: videoDialect.mode, at: Date.now() } }
+        const keep = Object.entries(videoDialects).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300)
+        videoDialects = Object.fromEntries(keep)
+        const all = (await storeGet(VIDEO_DIALECTS))[VIDEO_DIALECTS] || {}
+        await storeSet({ [VIDEO_DIALECTS]: { ...all, [session.owner]: videoDialects } })
+      }
     } catch (err) {
       status(`Not saved: ${err.message}`)
     }
@@ -833,10 +882,11 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const from = romanLanguage()
     const to = study.to
     if (!from || !to || languageCode(from) === languageCode(to)) return null
-    if (kelma) return { lines: texts => kelma.translateLines(texts, { from, to, deck: study.deck }) }
+    const dialect = videoDialect.mode ? videoDialect.name : ''
+    if (kelma) return { lines: texts => kelma.translateLines(texts, { from, to, deck: study.deck, dialect }) }
     const token = getOpenRouterKey()
     if (!token || !textModel) return null
-    return { lines: texts => translateLines({ token, model: textModel, lines: texts, from, to }) }
+    return { lines: texts => translateLines({ token, model: textModel, lines: texts, from, to, dialect }) }
   }
   const translator = createLineTranslator({
     source: translationSource,
@@ -1118,6 +1168,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   function setRomanPreference(next, { save = true } = {}) {
     romanPreference = romanizationPreference(next)
     if (save) void storeSet({ [ROMANIZATION_KEY]: romanPreference }).catch(() => {})
+    // A Kelma account's romanization is kelma.tech's (on, under the words or instead, or off).
+    if (save && kelma && toKelmaTransliteration(romanPreference) !== study.videoSettings?.subtitleTransliteration) void setKelmaSetting({ subtitleTransliteration: toKelmaTransliteration(romanPreference) })
+    renderLanguage()
     overlay.roman({ mode: romanMode(), map: track ? romanizer.pick(track.cueKeys.flat()) : {} })
     paintTranscriptRoman({ all: true })
     render()
@@ -1549,9 +1602,11 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       const item = items.find(source => Array.isArray(source.pages) && source.pages.includes(page.page)) ||
         items.find(source => typeof source.value === 'string' && librarySourceKey(source.value) === page.sourceKey)
       const sourceKey = item ? librarySourceKey(item.value) : page.sourceKey
-      const deckDialect = study.languages[study.deck]?.fromDialect || ''
-      const name = String(library?.sourceDialects?.[sourceKey] ?? deckDialect)
-      videoDialect = { name: dialectsOf(study.from).includes(name) ? name : '', mode: library?.dialectModes?.[sourceKey] === true, sourceKey }
+      const deck = deckDialect(study.deck)
+      const ownDialect = Object.hasOwn(library?.sourceDialects || {}, sourceKey)
+      const name = String(ownDialect ? library.sourceDialects[sourceKey] : deck.name)
+      const mode = typeof library?.dialectModes?.[sourceKey] === 'boolean' ? library.dialectModes[sourceKey] : (!ownDialect && deck.mode)
+      videoDialect = { name: dialectsOf(study.from).includes(name) ? name : '', mode: Boolean(name && mode && dialectsOf(study.from).includes(name)), sourceKey }
       renderDialect()
       const saved = await kelma.subtitles(sourceKey, code).catch(() => null)
       const savedCues = saved?.srt ? parseSubtitles(saved.srt) : []
@@ -1612,6 +1667,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     if (reader.on && (reader.tabId !== tab?.id || next?.sourceKey !== page?.sourceKey)) reader.stop()
     page = next
     videoDialect = { name: '', mode: false, sourceKey: '' }
+    if (page && (!kelma || page.local)) videoDialect = localVideoDialect(page.sourceKey)
     // The tab's sound is recorded for the tab followed only.
     if (tabAudio?.active && tabAudio.tabId !== tab?.id) tabAudio.stop()
     drmVideo = false
@@ -1827,7 +1883,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       sentence: context || text,
       meaning: wholeLine ? '' : meaning,
       translation: (cue && translator.get(cueIndex)) || (wholeLine ? meaning : ''),
-      reading: wholeLine || !fill ? '' : reading || romanOf(text) || '',
+      reading: wholeLine || !fill ? '' : cardReading(reading || romanOf(text) || ''),
+      dialect: videoDialect.name || '', dialectMode: videoDialect.mode === true,
       source: [tabTitle || page?.name || '', cue ? clock(cue.start + offset) : ''].filter(Boolean).join(' · '),
       url,
       notes: [dialectWord && `${videoDialect.mode ? `Standard ${study.from}` : videoDialect.name}: ${dialectWord}`, grammar].filter(Boolean).join('\n')
@@ -1842,7 +1899,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const writer = cardWriter()
     if (writer !== 'kelma') {
       if (!study.deck) { setupOpen(true); inspector.error('Choose a deck at the top first.'); return }
-      if (connectCards.active() && !connectCards.ready()) { inspector.error('Choose a note type and what goes in its fields in Settings → Your cards first.'); return }
+      if (connectCards.active() && !connectCards.ready()) { inspector.error('Choose a note type and what goes in its fields in Settings → Card connection first.'); return }
       const scene = cue ? lineScene(cue, { tap: false }) : null
       let values
       if (writer === 'openrouter' && openRouterWriter()) {
@@ -1863,7 +1920,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
         inspector.error('Choose a deck and its languages at the top first.')
         return
       }
-      if (connectCards.active() && !connectCards.ready()) { inspector.error('Choose a note type and what goes in its fields in Settings → Your cards first.'); return }
+      if (connectCards.active() && !connectCards.ready()) { inspector.error('Choose a note type and what goes in its fields in Settings → Card connection first.'); return }
       const scene = cue
         ? lineScene(cue, { tap: true }).then(captured => {
           const notice = sceneNotice(captured)
@@ -1975,6 +2032,88 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     renderCardPlan()
   })
 
+  // ---- Settings → Language: romanization, each deck's dialect, transliteration on cards ----
+  const CARD_TRANSLIT = 'lle.cardTransliteration'
+  let cardTransliteration = true
+  // (A Latin-letter reading is a transliteration; kana or pinyin from a dictionary stays.)
+  const cardReading = reading => (cardTransliteration || !/^[\p{Script=Latin}\p{M}\s\d.,'’ʼ()\[\]-]+$/u.test(String(reading || '')) ? String(reading || '') : '')
+  const withoutTransliteration = card => (cardTransliteration ? card : { ...card, transliteration: '', dialect_transliteration: '' })
+  const ROMAN_STYLE_NAMES = { both: 'under words', romanized: 'instead of the script', off: 'off' }
+  function studiedLanguages() {
+    const names = [...Object.values(study.languages || {}).map(value => value?.from), study.from].filter(Boolean)
+    return [...new Map(names.map(name => [languageCode(name), name])).entries()].filter(([code]) => code)
+  }
+  function renderLanguage() {
+    if (!planReady) return
+    const style = romanPreference.on ? romanPreference.style : 'off'
+    for (const input of document.querySelectorAll('input[name="lang-roman-style"]')) input.checked = input.value === style
+    const missing = romanPreference.on && !romanSource()
+    $('lang-roman-note').textContent = missing
+      ? 'Romanization comes from Kelma (with a Kelma account) or your OpenRouter key: add or unlock it, and choose a model.'
+      : kelma ? 'From Kelma. The same setting as on kelma.tech, for the languages not written in Latin letters.' : 'From your OpenRouter key, for the languages not written in Latin letters.'
+    $('lang-roman-key').hidden = !missing || Boolean(kelma)
+    // Each language studied that isn't written in Latin letters: romanized, or not.
+    const box = $('lang-roman-languages')
+    const nonLatin = studiedLanguages().filter(([, name]) => !usesLatinScript(name))
+    box.hidden = !romanPreference.on || !nonLatin.length
+    box.replaceChildren(...nonLatin.map(([code, name]) => {
+      const row = document.createElement('label')
+      row.className = 'switch-row list-switch'
+      const text = document.createElement('span')
+      text.append(Object.assign(document.createElement('strong'), { textContent: name }))
+      const input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !romanPreference.off.includes(code) })
+      input.setAttribute('role', 'switch')
+      input.addEventListener('change', () => setRomanPreference({ ...romanPreference, off: input.checked ? romanPreference.off.filter(item => item !== code) : [...romanPreference.off, code] }))
+      row.append(text, input, Object.assign(document.createElement('span'), { className: 'switch' }))
+      return row
+    }))
+    // Each deck whose language has dialects: its dialect, and whether its videos' subtitles are written in it.
+    const decks = [...new Set([...(study.decks || []), ...Object.keys(study.languages || {}), study.deck].filter(Boolean))]
+      .filter(deck => dialectsOf(deckLanguage(deck)).length)
+    $('lang-dialect-empty').hidden = decks.length > 0
+    $('lang-dialect-decks').replaceChildren(...decks.map(deck => {
+      const language = deckLanguage(deck)
+      const current = deckDialect(deck)
+      const row = document.createElement('div')
+      row.className = 'dialect-deck'
+      const head = document.createElement('p')
+      head.append(Object.assign(document.createElement('strong'), { textContent: deck }), Object.assign(document.createElement('span'), { className: 'fine', textContent: ` · ${language}` }))
+      const select = document.createElement('select')
+      select.setAttribute('aria-label', `Dialect for ${deck}`)
+      select.append(new Option(`Standard ${language}`, ''), ...dialectsOf(language).map(name => new Option(name, name)))
+      select.value = current.name
+      select.addEventListener('change', () => void setDeckDialect(deck, { name: select.value }))
+      const mode = document.createElement('label')
+      mode.className = 'check'
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: current.mode, disabled: !current.name })
+      box.addEventListener('change', () => void setDeckDialect(deck, { mode: box.checked }))
+      mode.append(box, Object.assign(document.createElement('span'), { textContent: 'The subtitles are written in it' }))
+      row.append(head, select, mode)
+      return row
+    }))
+    // Transliteration on cards: Kelma's own cards for KelmaSync are built by Kelma.
+    $('card-transliteration').checked = cardTransliteration
+    $('lang-translit-note').textContent = kelma && !connectCards.active() && cardWriter() === 'kelma'
+      ? 'How the word sounds in Latin letters, on the back of cards made here. Kelma adds its own cards to KelmaSync with it, as kelma.tech does.'
+      : 'How the word sounds in Latin letters, on the back of the card (blurred until tapped).'
+    const dialects = decks.map(deck => [deck, deckDialect(deck)]).filter(([, value]) => value.name)
+    $('language-summary').textContent = [
+      `Romanization ${ROMAN_STYLE_NAMES[style]}`,
+      dialects.length ? dialects.map(([deck, value]) => `${value.name} for ${deck}`).slice(0, 2).join(', ') : ''
+    ].filter(Boolean).join(' · ')
+  }
+  for (const input of document.querySelectorAll('input[name="lang-roman-style"]')) {
+    input.addEventListener('change', () => {
+      if (!input.checked) return
+      setRomanPreference(input.value === 'off' ? { ...romanPreference, on: false } : { ...romanPreference, on: true, style: input.value })
+    })
+  }
+  $('card-transliteration').addEventListener('change', event => {
+    cardTransliteration = event.target.checked
+    void storeSet({ [CARD_TRANSLIT]: cardTransliteration }).catch(() => {})
+    renderLanguage()
+  })
+
   // Where a card made from a line comes from (its source and a link back to the moment).
   function cardOrigin(cue) {
     let url = page?.page || ''
@@ -2027,7 +2166,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       non_english_sentences: foreign,
       forms: content.forms,
       ipa: content.ipa,
-      transliteration: content.transliteration || (usesLatinScript(from) ? '' : romanOf(content.nonEnglishWord) || ''),
+      transliteration: cardTransliteration ? content.transliteration || (usesLatinScript(from) ? '' : romanOf(content.nonEnglishWord) || '') : '',
       dialect_word: dialectWord || '',
       dialect: dialectName,
       dialect_primary: Boolean(studied),
@@ -2091,7 +2230,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   }
 
   // Kelma's card into Kelma Review or Anki: as Kelma's card, or into the learner's note type.
-  async function addKelmaCardToConnect(card) {
+  async function addKelmaCardToConnect(kelmaCard) {
+    const card = withoutTransliteration(kelmaCard)
     const files = await kelmaCardFiles(card)
     if (connectCards.format() === 'kelma') return connectCards.addKelmaCard(card, files, { bothSides: bothSides() })
     const values = {
@@ -2219,7 +2359,13 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     paintPlan($('card-plan'), plan, { linked: true })
     paintPlan($('card-plan-detail'), plan, { linked: false })
     $('destination-sync-title').textContent = plan.own ? 'Your KelmaSync server' : 'KelmaSync'
-    $('destination-sync-note').textContent = plan.own ? plan.host : 'Kelma Review and kelma.tech sync them.'
+    $('destination-sync-note').textContent = !session?.token ? 'Sign in to it below to use it.' : plan.own ? plan.host : kelma ? 'Kelma adds your cards; Kelma Review and kelma.tech sync them.' : 'Kelma Review syncs them.'
+    const reach = connectCards.reachable()
+    const where = connectCards.active()
+      ? `Kelma Review or Anki on this computer · ${reach === true ? (connectCards.format() === 'kelma' ? 'Kelma’s card' : 'your note type') : reach ? 'not answering' : 'not checked yet'}`
+      : plan.own ? `Your KelmaSync server · ${plan.host}` : kelma ? 'KelmaSync · Kelma account' : 'KelmaSync'
+    $('connection-summary').textContent = where
+    $('cards-connection-summary').textContent = where
     // Who fills them in: Kelma only with a Kelma account; the key's writer with its audio and grammar.
     $('writer-kelma-option').hidden = !kelma
     for (const input of document.querySelectorAll('input[name="card-writer"]')) input.checked = input.value === plan.writer
@@ -2243,7 +2389,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   async function updateLastCard(index) {
     const cue = track?.cues[index]
     if (!cue) return
-    if (!connectCards.active()) { status('Update last card works with Kelma Review or Anki on this computer: choose it in Settings → Your cards → Where they go.'); return }
+    if (!connectCards.active()) { status('Update last card works with Kelma Review or Anki on this computer: choose it in Settings → Card connection.'); return }
     status('Updating the card added last…')
     try {
       const text = cue.text.replace(/\s+/g, ' ').trim()
@@ -2277,7 +2423,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     onRender: () => renderCardPlan()
   })
   const inspector = createInspector({
-    lookup: (word, context) => lookups.lookup(word, context),
+    lookup: (word, context) => lookups.lookup(word, context, { dialect: videoDialect.mode ? videoDialect.name : '' }),
+    // Without Kelma: the word's dialect (or standard) form from the learner's OpenRouter key, with Kelma's prompts.
+    localDialectWord: ({ text, from, dialect, toStandard }) => (openRouterWriter() ? dialectWordOnKey({ token: getOpenRouterKey(), model: textModel, text, from, dialect, toStandard }) : Promise.resolve('')),
     localVoice: lookups,
     words: () => words,
     study: () => study,
@@ -2363,13 +2511,13 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     add: async (values, captured, card) => {
       if (connectCards.active()) {
         if (connectCards.format() === 'kelma') {
-          const added = await connectCards.addKelmaCard(card, card.files || {}, { bothSides: bothSides() })
+          const added = await connectCards.addKelmaCard(withoutTransliteration(card), card.files || {}, { bothSides: bothSides() })
           linkKelmaWord(card, added.cardId)
           return { noteId: added.noteId }
         }
         return { noteId: await connectCards.addNow(values, captured, card.files ? fieldsMedia(card.files) : undefined) }
       }
-      const [cardId] = await editor.saveKelmaCard({ card: { ...card, date: card.date }, files: card.files || {}, bothSides: bothSides() })
+      const [cardId] = await editor.saveKelmaCard({ card: withoutTransliteration(card), files: card.files || {}, bothSides: bothSides() })
       linkKelmaWord(card, cardId)
       return {}
     },
@@ -2377,7 +2525,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     addedTitle: () => (connectCards.active() ? 'Card added!' : 'Card uploaded!'),
     failedTitle: () => (connectCards.active() ? 'Couldn’t add the card' : 'Upload failed'),
     // This card's dialect: its pronunciation guide from the learner's OpenRouter key; the browser's voice.
-    dialect: { kelma: () => kelma, guide: request => openRouterGuide(request), localVoice: { speak: text => lookups.speak(text) } },
+    dialect: { kelma: () => kelma, guide: request => openRouterGuide(request), localVoice: { speak: text => lookups.speak(text) }, source: () => (videoDialect.name ? { dialect: videoDialect.name, mode: videoDialect.mode === true } : null) },
     // Redo: filled in again from the learner's sources (the scene stays).
     redo: values => ({
       values: values.origin?.writer === 'openrouter' && openRouterWriter()
@@ -2532,6 +2680,13 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       status(`Couldn’t load your Kelma settings: ${err.message}`)
     }
     renderStudy()
+    // A Kelma account: romanization as set on kelma.tech (when it's set there).
+    if (kelma) {
+      const shared = fromKelmaTransliteration(study.videoSettings?.subtitleTransliteration, romanPreference)
+      if (shared.on !== romanPreference.on || shared.style !== romanPreference.style) setRomanPreference(shared, { save: false })
+    }
+    deckDialects = ((await storeGet(DECK_DIALECTS))[DECK_DIALECTS] || {})[session.owner] || {}
+    videoDialects = ((await storeGet(VIDEO_DIALECTS))[VIDEO_DIALECTS] || {})[session.owner] || {}
     if (!kelma || connectCards.active()) void refreshDecks()
     if (connectCards.active()) void connectCards.check()
     if (kelma) { void timer.setDeck(study.deck); void shareProgress() } else timer.dispose()
@@ -2553,6 +2708,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     if (changes[CARD_WRITER]) { writerChoice = WRITERS.includes(changes[CARD_WRITER].newValue) ? changes[CARD_WRITER].newValue : null; renderCardMode() }
     if (changes[CARD_AI]) { cardAi = cardAiConfig(changes[CARD_AI].newValue); renderCardPlan() }
     if (changes[CARD_BOTH]) { cardBothSides = changes[CARD_BOTH].newValue !== false; renderCardPlan() }
+    if (changes[CARD_TRANSLIT]) { cardTransliteration = changes[CARD_TRANSLIT].newValue !== false; renderLanguage() }
     if (changes['lle.openRouterVault']) renderCardMode()
   })
   void editor.refreshPending().then(render, () => {})
@@ -2582,7 +2738,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       recordTab: saved.recordTab === true
     }
   }, () => {}).then(() => lookups.load()).then(async () => {
-    const stored = await storeGet([CARD_WRITER, CARD_MODE, CARD_AI, CARD_BOTH])
+    const stored = await storeGet([CARD_WRITER, CARD_MODE, CARD_AI, CARD_BOTH, CARD_TRANSLIT])
+    cardTransliteration = stored[CARD_TRANSLIT] !== false
     // (Before, "I fill it in myself" was the only choice.)
     writerChoice = WRITERS.includes(stored[CARD_WRITER]) ? stored[CARD_WRITER] : ['manual', 'check'].includes(stored[CARD_MODE]) ? 'you' : null
     cardAi = cardAiConfig(stored[CARD_AI])
@@ -2592,7 +2749,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   planReady = true
   return {
     /** Settings was opened: what the cards will be, as things are now. */
-    renderSettings: () => renderCardPlan(),
+    renderSettings: () => { renderCardPlan(); renderLanguage() },
     // The OpenRouter key was unlocked, locked or changed.
     updateAiControls() {
       editor.updateAiControls()

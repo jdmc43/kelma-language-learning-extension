@@ -27,7 +27,7 @@ function show(name) {
 
 // Settings: the home page (the account, your cards, a row for each of the rest)
 // and a page for each row.
-const SETTINGS_PAGES = ['home', 'cards', 'lookup', 'key']
+const SETTINGS_PAGES = ['home', 'cards', 'connection', 'language', 'lookup', 'key']
 let settingsPage = 'home'
 function showSettingsPage(page) {
   settingsPage = SETTINGS_PAGES.includes(page) ? page : 'home'
@@ -41,11 +41,13 @@ function showSettingsPage(page) {
 async function refresh() {
   const stored = await storeGet([KEYS.server, KEYS.syncToken, KEYS.syncUser, KEYS.kelmaToken, CONNECT_ONLY, CONNECT_KEY])
   // Without an account: Kelma Review or Anki on this computer, through KelmaConnect or AnkiConnect.
+  $('signin-back').hidden = true
   if (!stored[KEYS.syncToken] && stored[CONNECT_ONLY] === true) {
     $('main-extras').hidden = true
     $('settings-account').textContent = 'Kelma Review or Anki on this computer'
     $('settings-server').textContent = `Through KelmaConnect or AnkiConnect · ${new URL(connectConfig(stored[CONNECT_KEY]).url).host} · no account`
     $('signout-button').textContent = 'Disconnect'
+    syncStatus('none', 'Not signed in', 'Sign in with a Kelma account, or to your own KelmaSync server, to add cards through KelmaSync too. Cards keep going to Kelma Review or Anki until you choose otherwise.', true)
     show('main')
     return
   }
@@ -57,7 +59,18 @@ async function refresh() {
   $('main-extras').textContent = 'Your cards sync, but Kelma’s word list and AI aren’t connected. Sign out and back in to connect them.'
   $('settings-account').textContent = stored[KEYS.syncUser]
   $('settings-server').textContent = hosted ? 'Kelma account · syncs with Kelma Review' : `Your KelmaSync server · ${new URL(server).host}`
+  if (hosted && stored[KEYS.kelmaToken]) syncStatus('unlocked', `Kelma account · ${stored[KEYS.syncUser]}`, 'Kelma writes your cards and adds them to KelmaSync; Kelma Review and kelma.tech sync them.')
+  else if (hosted) syncStatus('locked', `KelmaSync · ${stored[KEYS.syncUser]}`, 'Kelma’s word list and AI aren’t connected: sign out and back in to connect them.')
+  else syncStatus('unlocked', `Your KelmaSync server · ${new URL(server).host}`, `Signed in as ${stored[KEYS.syncUser]}. Kelma Review syncs with it.`)
   show('main')
+}
+
+// Settings → Card connection: KelmaSync's state (and signing in to it without an account yet).
+function syncStatus(state, text, note, canSignIn = false) {
+  $('sync-status').dataset.state = state
+  $('sync-status').querySelector('span').textContent = text
+  $('sync-note').textContent = note
+  $('sync-signin').hidden = !canSignIn
 }
 
 // ---- Signing in ---------------------------------------------------------------
@@ -82,8 +95,10 @@ const selectedServer = () => (customServer ? normalizeServerUrl($('server-url').
 async function ensureHostAccess(server) {
   if (isDefaultServer(server)) return true
   const { protocol, hostname } = new URL(server)
+  const origins = [`${protocol}//${hostname}/*`]
   try {
-    return await api.permissions.request({ origins: [`${protocol}//${hostname}/*`] })
+    // (Already allowed: no need to ask again.)
+    return (await api.permissions.contains({ origins })) || await api.permissions.request({ origins })
   } catch {
     return false
   }
@@ -113,6 +128,9 @@ async function authenticate({ create = false } = {}) {
     if (!(await ensureHostAccess(server))) throw new Error('Kelma needs permission to reach your server.')
     const auth = await (create ? syncRegister : syncLogin)(server, user, password)
     const kelma = isDefaultServer(server) ? await kelmaLogin(user, password).catch(() => null) : null
+    // Signing in from Kelma Review or Anki alone: cards keep going there (until changed in Card connection).
+    const before = await storeGet([CONNECT_ONLY, CONNECT_KEY])
+    if (before[CONNECT_ONLY] === true) await storeSet({ [CONNECT_KEY]: { ...connectConfig(before[CONNECT_KEY]), on: true } })
     await storeSet({
       [KEYS.server]: server,
       [KEYS.syncToken]: auth.token,
@@ -273,6 +291,12 @@ $('settings-view').addEventListener('click', event => {
   if (row) showSettingsPage(row.dataset.page)
 })
 $('vault-add').addEventListener('click', () => { addingKey = true; renderVault(); $('openrouter-key').focus() })
+// Settings → Card connection → KelmaSync → Sign in (no account yet): the sign-in screen, with a way back.
+$('sync-signin').addEventListener('click', () => {
+  show('signin')
+  $('signin-back').hidden = false
+})
+$('signin-back').addEventListener('click', () => void refresh())
 $('vault-form').addEventListener('submit', event => {
   event.preventDefault()
   if ($('vault-submit').disabled) return

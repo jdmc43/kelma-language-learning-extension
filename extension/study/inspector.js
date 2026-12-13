@@ -7,7 +7,7 @@ const RIGHT_TO_LEFT = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'dv', 'ckb', 
 
 // The word inspector: a word or phrase from the video or the transcript, its
 // meaning and learning state, and Make card.
-export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {}, lookup, localVoice }) {
+export function createInspector({ words, study, kelma, sceneAvailable, romanOf, wantRoman, onStates, onMakeCard, onChange = () => {}, dialect = () => ({ name: '', mode: false }), onGrammarSetting = () => {}, lookup, localVoice, localDialectWord = null }) {
   let current = null // { text, context, cueIndex }
   let extras = { dialectWord: '', grammar: '' } // the word's dialect (or standard) form and grammar, for its card
   let sequence = 0
@@ -194,11 +194,14 @@ export function createInspector({ words, study, kelma, sceneAvailable, romanOf, 
     const row = $('inspector-dialect')
     row.hidden = true
     extras.dialectWord = ''
-    if (!api || !name || !current) return
+    if ((!api && !localDialectWord) || !name || !current) return
     const { from, deck } = study()
     const text = current.text
     try {
-      const value = await api.dialectWord({ text, from, dialect: name, deck, toStandard: mode })
+      // Kelma's, or (no Kelma account) Kelma's prompts on the learner's OpenRouter key.
+      const value = api
+        ? await api.dialectWord({ text, from, dialect: name, deck, toStandard: mode })
+        : await localDialectWord({ text, from, dialect: name, toStandard: mode })
       if (ticket !== sequence || !value) return
       extras.dialectWord = value
       $('dialect-label').textContent = mode ? `Standard ${from}` : name

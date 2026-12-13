@@ -98,7 +98,7 @@ export function createReviewCards({ root, study, add, redo, makeTyped, chips, on
       placeholder: 'e.g., laufen / to run',
       makeTitle: 'Fills it in from your sources: the meaning, the reading and the translation',
       translations: chips,
-      dialect: dialect ? { kelma: dialect.kelma || (() => null), guide: dialect.guide, localVoice: dialect.localVoice, source: () => null } : null,
+      dialect: dialect ? { kelma: dialect.kelma || (() => null), guide: dialect.guide, localVoice: dialect.localVoice, source: dialect.source || (() => null) } : null,
       make: (word, choice) => { view.note({ error: '' }); void open(makeTyped(word, choice)) }
     }
   })
@@ -179,7 +179,7 @@ export function createReviewCards({ root, study, add, redo, makeTyped, chips, on
       timeline.fail()
       card.uploading = false
       view.render()
-      const text = /duplicate/i.test(err.message) ? 'That card is already in the deck (its first field matches). Turn off Refuse duplicates in Settings → Your cards → Tags and duplicates to add it anyway.' : err.message || 'The card couldn’t be added.'
+      const text = /duplicate/i.test(err.message) ? 'That card is already in the deck (its first field matches). Turn off Refuse duplicates in Settings → Card connection → Tags and duplicates to add it anyway.' : err.message || 'The card couldn’t be added.'
       void showAlert({ icon: 'error', title: failedTitle(), text })
     }
   }

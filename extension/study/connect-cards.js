@@ -156,9 +156,11 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
 
   // ---- Settings ----
   function renderSettings() {
-    // Where cards go (Settings → Your cards); without an account, only here.
-    $('card-destination').hidden = connectOnly
-    for (const radio of document.querySelectorAll('input[name="card-destination"]')) radio.checked = (radio.value === 'connect') === active()
+    // Which one cards go through (Settings → Card connection); KelmaSync once signed in to it.
+    for (const radio of document.querySelectorAll('input[name="card-destination"]')) {
+      radio.checked = (radio.value === 'connect') === active()
+      radio.disabled = radio.value === 'sync' && connectOnly
+    }
     $('connect-settings').hidden = !active()
     $('connect-address-summary').textContent = (() => { try { return new URL(config.url).host } catch { return config.url } })()
     if (document.activeElement !== $('connect-url')) $('connect-url').value = config.url
@@ -214,6 +216,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
   }
   /** Cards go to Kelma Review or Anki on this computer (on), or to KelmaSync. */
   function setOn(on) {
+    if (!on && connectOnly) { renderSettings(); return Promise.resolve() }
     return guarded(async () => {
       if (on && !(await askConnectAccess(config.url))) throw new Error('Kelma needs your permission to reach Kelma Review or Anki on this computer.')
       await save({ on })
@@ -295,6 +298,8 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     load,
     active,
     get connectOnly() { return connectOnly },
+    /** Whether KelmaConnect or AnkiConnect answered (true), not yet (null), or the error. */
+    reachable: () => reachable,
     setOn,
     get config() { return config },
     check,
@@ -308,7 +313,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     /** The card reviewed, added: its note's id. */
     async addNow(values, captured, media = sceneMedia(captured)) {
       if (!deckName()) throw new Error('Choose a deck at the top first.')
-      if (!config.model) throw new Error('Choose a note type in Settings → Your cards.')
+      if (!config.model) throw new Error('Choose a note type in Settings → Card connection.')
       const id = await client().addNote(buildNote({
         deck: deckName(), model: config.model, mapping: mapping(), values, media,
         tags: config.tags.split(/[\s,]+/), allowDuplicate: !config.noDuplicates

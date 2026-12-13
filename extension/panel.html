@@ -76,6 +76,7 @@
       <button type="submit" id="signin-submit" class="button primary block">Sign in</button>
       <button type="button" id="register-button" class="button secondary block" hidden>Create an account on this server</button>
       <p id="kelma-signup" class="fine center">New to Kelma? <a href="https://kelma.tech/signup" target="_blank" rel="noopener noreferrer">Create a free account</a></p>
+      <button type="button" id="signin-back" class="link small center" hidden>Not now: back to Kelma Review or Anki</button>
     </form>
     <form id="connect-signin" class="welcome-form" novalidate hidden>
       <h2>Use Kelma Review or Anki on this computer</h2>
@@ -385,6 +386,16 @@
       <section class="settings-section" aria-labelledby="studying-title">
         <h2 id="studying-title" class="section-title">Studying</h2>
         <div class="settings-list">
+          <button type="button" class="settings-row" data-page="connection">
+            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-server"/></svg></span>
+            <span class="row-text"><strong>Card connection</strong><span id="connection-summary" class="fine"></span></span>
+            <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <button type="button" class="settings-row" data-page="language">
+            <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-language"/></svg></span>
+            <span class="row-text"><strong>Language</strong><span id="language-summary" class="fine"></span></span>
+            <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
           <button type="button" class="settings-row" data-page="lookup">
             <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-book"/></svg></span>
             <span class="row-text"><strong>Looking up words</strong><span id="lookup-summary" class="fine"></span></span>
@@ -414,21 +425,15 @@
       <h1>Your cards</h1>
       <div id="card-plan-detail" class="card-plan"></div>
 
-      <section id="card-destination" class="settings-section" aria-labelledby="destination-title">
-        <h2 id="destination-title" class="section-title">Where they go</h2>
-        <div class="options" role="radiogroup" aria-labelledby="destination-title">
-          <label class="option">
-            <input type="radio" name="card-destination" value="sync">
-            <svg class="ico"><use href="#i-server"/></svg>
-            <span><strong id="destination-sync-title">KelmaSync</strong><span id="destination-sync-note" class="fine"></span></span>
-          </label>
-          <label class="option">
-            <input type="radio" name="card-destination" value="connect">
-            <svg class="ico"><use href="#i-cards"/></svg>
-            <span><strong>Kelma Review or Anki on this computer</strong><span class="fine">Through KelmaConnect or AnkiConnect, into a note type you choose.</span></span>
-          </label>
-        </div>
-      </section>
+
+
+      <div class="settings-list">
+        <button type="button" class="settings-row" data-page="connection">
+          <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-server"/></svg></span>
+          <span class="row-text"><strong>Where they go</strong><span id="cards-connection-summary" class="fine"></span></span>
+          <svg class="ico go" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
+      </div>
 
       <section id="card-mode-setting" class="settings-section" aria-labelledby="card-mode-title">
         <h2 id="card-mode-title" class="section-title">Who fills them in</h2>
@@ -492,8 +497,43 @@
         </label>
       </section>
 
+
+    </div>
+
+
+    <!-- Card connection: KelmaSync or Kelma Review or Anki on this computer, and each one's own settings. -->
+    <div id="settings-connection" class="settings-page" hidden>
+      <div class="page-head">
+        <h1>Card connection</h1>
+        <p class="fine">Where your cards go when you add them. Either way they reach Kelma Review: through KelmaSync, or straight into Kelma Review or Anki on this computer.</p>
+      </div>
+      <section id="card-destination" class="settings-section" aria-labelledby="destination-title">
+        <h2 id="destination-title" class="section-title">Cards go through</h2>
+        <div class="options" role="radiogroup" aria-labelledby="destination-title">
+          <label class="option">
+            <input type="radio" name="card-destination" value="sync">
+            <svg class="ico"><use href="#i-server"/></svg>
+            <span><strong id="destination-sync-title">KelmaSync</strong><span id="destination-sync-note" class="fine"></span></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="card-destination" value="connect">
+            <svg class="ico"><use href="#i-cards"/></svg>
+            <span><strong>Kelma Review or Anki on this computer</strong><span class="fine">Through KelmaConnect or AnkiConnect, into a note type you choose.</span></span>
+          </label>
+        </div>
+      </section>
+
+      <section id="sync-settings" class="settings-section" aria-labelledby="sync-title">
+        <h2 id="sync-title" class="section-title">KelmaSync</h2>
+        <div class="connect-head">
+          <p id="sync-status" class="vault-status"><svg class="ico"><use href="#i-server"/></svg><span></span></p>
+          <button id="sync-signin" type="button" class="link small" hidden>Sign in</button>
+        </div>
+        <p id="sync-note" class="fine"></p>
+      </section>
+
       <section id="connect-settings" class="settings-section" aria-labelledby="connect-title" hidden>
-        <h2 id="connect-title" class="section-title">Kelma Review or Anki</h2>
+        <h2 id="connect-title" class="section-title">Kelma Review or Anki on this computer</h2>
         <div class="connect-head">
           <p id="connect-status" class="vault-status"><svg class="ico"><use href="#i-server"/></svg><span></span></p>
           <button id="connect-check" type="button" class="link small">Connect</button>
@@ -568,6 +608,40 @@
           </div>
         </details>
         <p id="connect-error" class="message error" role="alert" hidden></p>
+      </section>
+    </div>
+
+    <!-- Language: romanization, each deck's dialect, and what cards show of them. -->
+    <div id="settings-language" class="settings-page" hidden>
+      <div class="page-head">
+        <h1>Language</h1>
+        <p class="fine">How the languages you study are shown, and the dialect spoken in your videos.</p>
+      </div>
+      <section class="settings-section" aria-labelledby="lang-roman-title">
+        <h2 id="lang-roman-title" class="section-title">Romanization</h2>
+        <div class="segmented" role="radiogroup" aria-labelledby="lang-roman-title">
+          <label><input type="radio" name="lang-roman-style" value="both"><span>Under words</span></label>
+          <label><input type="radio" name="lang-roman-style" value="romanized"><span>Instead</span></label>
+          <label><input type="radio" name="lang-roman-style" value="off"><span>Off</span></label>
+        </div>
+        <p id="lang-roman-note" class="fine"></p>
+        <div id="lang-roman-languages" class="settings-list" hidden></div>
+        <button id="lang-roman-key" type="button" class="link small align-start" data-page="key" hidden>Your OpenRouter key</button>
+      </section>
+      <section class="settings-section" aria-labelledby="lang-dialect-title">
+        <h2 id="lang-dialect-title" class="section-title">Dialect</h2>
+        <p class="fine">Each deck’s dialect: its videos start with it, and you can change it for one video in More on the video.</p>
+        <div id="lang-dialect-decks" class="dialect-decks"></div>
+        <p id="lang-dialect-empty" class="fine" hidden>Your decks’ languages have no dialects Kelma knows. It knows them for Arabic, German, Persian, Spanish and Portuguese.</p>
+      </section>
+      <section class="settings-section" aria-labelledby="lang-cards-title">
+        <h2 id="lang-cards-title" class="section-title">On cards</h2>
+        <label class="switch-row">
+          <span class="row-icon" aria-hidden="true"><svg class="ico"><use href="#i-language"/></svg></span>
+          <span><strong>Transliteration</strong><span id="lang-translit-note" class="fine">How the word sounds in Latin letters, on the back of the card (blurred until tapped).</span></span>
+          <input id="card-transliteration" type="checkbox" role="switch" checked>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
       </section>
     </div>
 

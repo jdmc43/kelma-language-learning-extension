@@ -5,6 +5,7 @@ import { pageSource, pickPageTrack } from '../extension/lib/page-subtitles.js'
 import { scenePayload } from '../extension/lib/scene-payload.js'
 import { deckLanguages, loadKelmaStudy, saveKelmaStudy } from '../extension/lib/study-settings.js'
 import { suggestTranslations } from '../extension/lib/study-ai.js'
+import { dialectWord } from '../extension/lib/card-writer.js'
 import { clock, normalizeCues } from '../extension/lib/subtitles.js'
 import { kelmaWords } from '../extension/lib/word-store.js'
 import { cleanSelection, createWordList, entryState, textParts, wordKey } from '../extension/lib/words.js'
@@ -146,4 +147,32 @@ test('a file in Kelma’s player is kept by its name and size, on this computer 
     sourceKey: 'local:Folge 1.mkv:1234', value: 'Folge 1.mkv', youtubeId: '', page: '', local: true, name: 'Folge 1.mkv'
   })
   assert.equal(playerSource(base).empty, true)
+})
+
+test('a deck’s dialect goes to kelma.tech with its languages (fromDialect), newest when changed', async () => {
+  let saved = null
+  const api = { saveVideoSettings: async settings => { saved = settings } }
+  const old = '2026-01-01T00:00:00.000Z'
+  const study = {
+    deck: 'Deutsch', from: 'German', to: 'English',
+    languages: { Darija: { from: 'Arabic', to: 'English', fromDialect: 'Moroccan' }, Deutsch: { from: 'German', to: 'English' } },
+    videoSettings: { preferredDeck: 'Deutsch', deckLanguageOptions: [
+      { deck: 'Darija', fromLanguage: 'Arabic', toLanguage: 'English', fromDialect: '', updatedAt: old },
+      { deck: 'Deutsch', fromLanguage: 'German', toLanguage: 'English', updatedAt: old }
+    ] }
+  }
+  await saveKelmaStudy(api, study)
+  const darija = saved.deckLanguageOptions.find(row => row.deck === 'Darija')
+  assert.equal(darija.fromDialect, 'Moroccan')
+  assert.notEqual(darija.updatedAt, old)
+})
+
+test('the word’s dialect form and standard form on the key, with Kelma’s prompts', async () => {
+  const bodies = []
+  const fetcher = async (_, init) => { bodies.push(JSON.parse(init.body)); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(bodies.length === 1 ? { dialectWord: 'بزاف' } : { standardWord: 'كثير' }) } }] }), { status: 200 }) }
+  assert.equal(await dialectWord({ token: 't', model: 'm', text: 'كثير', from: 'Arabic', dialect: 'Moroccan' }, fetcher), 'بزاف')
+  assert.match(bodies[0].messages[0].content, /native speaker of the Moroccan dialect of Arabic.*For reference, Moroccan uses words like: الآن→دابا/s)
+  assert.equal(await dialectWord({ token: 't', model: 'm', text: 'بزاف', from: 'Arabic', dialect: 'Moroccan', toStandard: true }, fetcher), 'كثير')
+  assert.match(bodies[1].messages[0].content, /is from the Moroccan dialect of Arabic\. Give the STANDARD/)
+  assert.equal(await dialectWord({ token: '', model: 'm', text: 'x', from: 'Arabic', dialect: 'Moroccan' }, fetcher), '')
 })

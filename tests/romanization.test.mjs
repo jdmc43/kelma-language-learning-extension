@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createRomanizer, matchCase, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../extension/lib/romanization.js'
+import { fromKelmaTransliteration, toKelmaTransliteration, createRomanizer, matchCase, romanizable, romanizationMode, romanizationPreference, romanizeLine, usesLatinScript } from '../extension/lib/romanization.js'
 import { romanizeWords } from '../extension/lib/study-ai.js'
 import { textParts, wordKey } from '../extension/lib/words.js'
 
@@ -10,9 +10,21 @@ const memory = (initial = {}) => {
 }
 
 test('romanization is on, under each word, until the learner changes it', () => {
-  assert.deepEqual(romanizationPreference(undefined), { on: true, style: 'both' })
-  assert.deepEqual(romanizationPreference({ on: false, style: 'romanized' }), { on: false, style: 'romanized' })
-  assert.deepEqual(romanizationPreference({ style: 'nonsense' }), { on: true, style: 'both' })
+  assert.deepEqual(romanizationPreference(undefined), { on: true, style: 'both', off: [] })
+  assert.deepEqual(romanizationPreference({ on: false, style: 'romanized' }), { on: false, style: 'romanized', off: [] })
+  assert.deepEqual(romanizationPreference({ style: 'nonsense' }), { on: true, style: 'both', off: [] })
+})
+
+test('romanization can be off for one language; a Kelma account shares kelma.tech’s setting', () => {
+  const pref = romanizationPreference({ off: ['Japanese', 'ar', 'ar'] })
+  assert.deepEqual(pref.off, ['ja', 'ar'])
+  assert.equal(romanizationMode(pref, 'Japanese'), 'off')
+  assert.equal(romanizationMode(pref, 'Russian'), 'both')
+  assert.deepEqual(fromKelmaTransliteration('romanized', pref), { on: true, style: 'romanized', off: ['ja', 'ar'] })
+  assert.deepEqual(fromKelmaTransliteration('off', pref), { on: false, style: 'both', off: ['ja', 'ar'] })
+  assert.equal(fromKelmaTransliteration(undefined, pref), pref)
+  assert.equal(toKelmaTransliteration({ on: false, style: 'romanized' }), 'off')
+  assert.equal(toKelmaTransliteration({ on: true, style: 'romanized' }), 'romanized')
 })
 
 test('romanization applies to languages written in another script', () => {
