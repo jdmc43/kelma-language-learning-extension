@@ -132,6 +132,22 @@ export function createWordsClient({ request, language, dialect = '' }) {
       patch(answer?.states)
     },
 
+    /** Why a word has its state (the API's explain): its candidates with their marks, notes and cards. */
+    explain: (text) => request('GET', `/user/words/explain?${query()}&word=${encodeURIComponent(String(text ?? ''))}`),
+
+    /**
+     * Whether a word's color follows its cards: its lemma has a linked card that counts (not
+     * suspended), so that card's next review replaces a color the learner sets now. An app warns
+     * before a mark only then.
+     */
+    async followsCards(text) {
+      const lemma = info(text)?.lemma
+      const answer = await this.explain(text)
+      const candidates = answer?.candidates || []
+      const theirs = candidates.find((candidate) => candidate.id === lemma) || candidates.find((candidate) => candidate.state) || null
+      return Boolean(theirs?.notes?.some((note) => (note.cards || []).some((card) => !card.suspended)))
+    },
+
     /** Operations (mark, link, corrections, own words, meanings); the answer's states are applied. */
     async ops(operations) {
       const answer = await request('POST', '/user/words/ops', { language, ...(dialect ? { dialect } : {}), operations })
