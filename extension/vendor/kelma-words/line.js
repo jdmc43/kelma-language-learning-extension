@@ -5,6 +5,24 @@
 
 const WORD = /[\p{L}\p{M}](?:[\p{L}\p{M}\u0640]|['’ʼ\-‐](?=[\p{L}\p{M}]))*/gu
 
+/** A line as parts in order, [{ text, word }]: its words where they are, and what lies between them. */
+export function lineParts(line, words) {
+  const text = String(line ?? '')
+  const parts = []
+  let at = 0
+  for (const { start, end } of [...words].sort((a, b) => a.start - b.start)) {
+    if (start < at || end > text.length) continue
+    if (start > at) parts.push({ text: text.slice(at, start), word: false })
+    parts.push({ text: text.slice(start, end), word: true })
+    at = end
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), word: false })
+  return parts
+}
+
+/** Whether a text is written in a script without spaces between words (Chinese, Japanese, Thai…). */
+export const isUnspaced = (text) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(String(text ?? ''))
+
 /**
  * @param {string} line
  * @param {{ unspaced?: boolean, segment?: Function } | null} [net] the language's loaded net

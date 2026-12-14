@@ -8,12 +8,14 @@
 //   if (await words.start()) await words.resolve(lines)      // false: this learner isn't on it yet
 //   words.stateOf('Häusern')  → 'memorizing'      words.dotOf('Katze') → true
 //   words.subscribe(() => rerender())             await words.refresh()   (changes since)
+//   words.partsOf('我们今天去')  → the line split into its words as the API split it (Chinese, Japanese, Thai)
 
 // The old names the apps' styles use (new, learning, young, mature, ignore).
 export const LEGACY_STATES = Object.freeze({ unreviewed: 'new', inreview: 'learning', memorizing: 'young', stable: 'mature', ignored: 'ignore' })
 export const STAGE_OF_LEGACY = Object.freeze({ new: 'unreviewed', learning: 'inreview', young: 'memorizing', mature: 'stable', known: 'stable', ignore: 'ignored' })
 
 import { stripArabicMarks } from './keys.js'
+import { lineParts } from './line.js'
 
 const RESOLVE_LINES = 2000
 const lookupKey = (text) => String(text ?? '').normalize('NFC').trim().toLowerCase()
@@ -32,6 +34,8 @@ export function createWordsClient({ request, language, dialect = '' }) {
   let enabled = false
   const words = new Map()
   const texts = new Set() // what was resolved (resolved again when the learner's forms change)
+  // Each resolved line's words where the API found them (a language written without spaces: the net's split).
+  const lineWords = new Map()
   const listeners = new Set()
   const query = () => new URLSearchParams({ language, ...(dialect ? { dialect } : {}) }).toString()
   const notify = () => { for (const listener of listeners) listener() }
@@ -85,7 +89,13 @@ export function createWordsClient({ request, language, dialect = '' }) {
     async resolve(lines) {
       const list = [...new Set((lines || []).map((line) => String(line ?? '')).filter((line) => line.trim()))]
       for (let start = 0; start < list.length; start += RESOLVE_LINES) {
-        const answer = await request('POST', '/user/words/resolve', { language, ...(dialect ? { dialect } : {}), lines: list.slice(start, start + RESOLVE_LINES) })
+        const batch = list.slice(start, start + RESOLVE_LINES)
+        const answer = await request('POST', '/user/words/resolve', { language, ...(dialect ? { dialect } : {}), lines: batch })
+        const spans = new Map(batch.map((line) => [line, []]))
+        for (const word of answer?.words || []) {
+          if (Number.isInteger(word.start) && Number.isInteger(word.end)) spans.get(batch[word.line])?.push({ text: word.text, start: word.start, end: word.end })
+        }
+        for (const [line, found] of spans) lineWords.set(line, found)
         for (const word of answer?.words || []) {
           const value = { lemma: word.lemma, name: Boolean(word.name), candidates: word.candidates || [] }
           texts.add(word.text)
@@ -104,6 +114,14 @@ export function createWordsClient({ request, language, dialect = '' }) {
     },
 
     has: (text) => Boolean(entry(text)),
+    /**
+     * A resolved line as parts in order, [{ text, word }], its words as the API found them (a language written
+     * without spaces split by the lexicon's words: 我们|今天|去); null when the line wasn't resolved.
+     */
+    partsOf(line) {
+      const found = lineWords.get(String(line ?? ''))
+      return found ? lineParts(String(line ?? ''), found) : null
+    },
     /** A word's lemma, state, how sure, dot and candidates (null: not resolved). */
     info,
     /** A word's state: unreviewed, inreview, memorizing, stable, ignored, or null. */

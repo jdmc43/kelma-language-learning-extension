@@ -5,7 +5,7 @@ export { spelling, hasMarks, letters, annotated, compareSpellings } from './arab
 export { loadNet, withBase, SOURCE_RELIABILITY, PATH_FACTOR, MARKS_FACTOR } from './net.js'
 export { STAGES, STAGE_LABELS, STAGE_COLORS, STABLE_INTERVAL_DAYS, cardStage, furtherStage } from './stages.js'
 export { lemmaStates } from './state.js'
-export { lineWords } from './line.js'
+export { lineWords, lineParts, isUnspaced } from './line.js'
 export { resolve, withLearner } from './resolve.js'
 export { createWordsClient, LEGACY_STATES, STAGE_OF_LEGACY } from './client.js'
 export { applyOperation, emptyTables, tablesData, operationError, WORD_STATES, LINK_HOWS, MEANING_SOURCES } from './ops.js'
