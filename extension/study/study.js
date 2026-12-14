@@ -445,7 +445,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     words = kelma
       // (On the new model, the API works the words out: kelmaModelWords; otherwise as before.)
       ? kelmaModelWords(kelma, {
-        // (Read when a word is saved: Auto Forms and Auto Meaning as they are now.)
+        // (Read when a word is saved: Auto Meaning as it is now.)
         from: study.from, to: study.to, videoSettings: () => study.videoSettings, onPending: wordsSoon,
         extra: () => ({ deck: study.deck, ...(videoDialect.mode && videoDialect.name ? { dialect: videoDialect.name } : {}) })
       })
@@ -718,7 +718,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     clearTimeout(wordsSignal)
     wordsSignal = setTimeout(() => freshWords(true), 400)
   })
-  // Kelma is writing a word's forms or meaning (Auto Forms, Auto Meaning, the linker's forms).
+  // Kelma is writing a word's meaning (Auto Meaning).
   function wordsSoon() {
     wordsSoonTimers.forEach(clearTimeout)
     wordsSoonTimers = [4000, 12000].map(ms => setTimeout(() => freshWords(true), ms))
@@ -2204,8 +2204,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       dialects.length ? `Dialect: ${dialects.map(([deck, value]) => `${value.name} for ${deck}`).slice(0, 2).join(', ')}` : decks.length ? 'Dialect: standard' : ''
     ].filter(Boolean).join(' · ')
   }
-  // ---- Settings → Your words (Kelma accounts): kelma.tech's Auto Forms, Auto Meaning, Auto Card Link ----
-  const WORD_SETTINGS = { 'words-auto-form': 'autoForm', 'words-auto-meaning': 'autoTranslate', 'words-auto-link': 'autoCardLink' }
+  // ---- Settings → Your words (Kelma accounts): kelma.tech's Auto Meaning, Auto Card Link (a word's forms are
+  // always the lexicon's) ----
+  const WORD_SETTINGS = { 'words-auto-meaning': 'autoTranslate', 'words-auto-link': 'autoCardLink' }
   function renderWordSettings() {
     $('words-row').hidden = !kelma
     if (!kelma) return
@@ -2214,8 +2215,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     for (const [id, key] of Object.entries(WORD_SETTINGS)) $(id).checked = settings[key] !== false
     const on = name => settings[name] !== false
     $('words-summary').textContent = [
-      on('autoForm') ? 'Forms added' : 'No forms',
-      on('autoTranslate') ? 'meanings filled in' : 'no meanings',
+      on('autoTranslate') ? 'Meanings filled in' : 'No meanings',
       on('autoCardLink') ? 'card words linked' : 'card words not linked'
     ].join(' · ').replace(/^./, letter => letter.toUpperCase())
   }
