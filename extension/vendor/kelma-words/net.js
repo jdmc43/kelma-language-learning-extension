@@ -36,6 +36,9 @@ const MARKS_ORDER = ['exact', 'compatible', 'plain', 'conflict']
 const reliability = (sources) => Math.max(0, ...[...String(sources || 'w')].map((source) => SOURCE_RELIABILITY[source] || 0.8))
 const round = (value) => Math.round(value * 100) / 100
 
+// Romanian's clitic pronouns, joined to a verb by a hyphen (s-a, l-am, mi-a, ți-am): the word is the verb.
+const ROMANIAN_CLITICS = new Set(['s', 'se', 'm', 'mă', 'ma', 'mi', 't', 'te', 'ți', 'ti', 'l', 'îl', 'il', 'le', 'i', 'îi', 'ii', 'v', 'vă', 'va', 'vi', 'n', 'ne', 'ni', 'o', 'și', 'si', 'lor', 'li'])
+
 export function loadNet(net) {
   const rules = net.rules || {}
   const keyOf = (word) => wordKey(word, rules)
@@ -114,6 +117,15 @@ export function loadNet(net) {
       .sort((a, b) => b.confidence - a.confidence || Number(b.self) - Number(a.self) || b.count - a.count)
   }
 
+  // A hyphenated word's parts to look up, the likeliest first: the longer ones; in Romanian, a verb's
+  // one-letter form too (s-a: a, of avea), after the parts that aren't clitics.
+  const hyphenParts = (key) => {
+    const parts = key.split('-').filter(Boolean)
+    if (!rules.romanian) return parts.filter((part) => part.length > 1).sort((a, b) => b.length - a.length)
+    const verbs = parts.filter((part) => !ROMANIAN_CLITICS.has(part)).sort((a, b) => b.length - a.length)
+    return [...verbs, ...parts.filter((part) => part.length > 1 && ROMANIAN_CLITICS.has(part))]
+  }
+
   function lookup(word) {
     const key = keyOf(word)
     if (!key) return []
@@ -125,8 +137,7 @@ export function loadNet(net) {
       for (const base of arabicBases(word).slice(1)) if ((hits = direct(base))) return shape(hits, base, 'clitics')
     }
     if (key.includes('-')) {
-      const parts = key.split('-').filter((part) => part.length > 1).sort((a, b) => b.length - a.length)
-      for (const part of parts) if ((hits = direct(part) || (folded && folded.get(foldKey(part))))) return shape(hits, part, 'part')
+      for (const part of hyphenParts(key)) if ((hits = direct(part) || (folded && folded.get(foldKey(part))))) return shape(hits, part, 'part')
     }
     return []
   }
