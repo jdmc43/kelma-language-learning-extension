@@ -71,7 +71,8 @@ export function createWordsClient({ request, language, dialect = '' }) {
     /** The learner's lemma states; false when they aren't on the new model for this language yet. */
     async start() {
       const answer = await request('GET', `/user/words/states?${query()}`)
-      enabled = answer?.enabled !== false
+      // Only an explicit yes (anything else, an older or unknown answer: the app keeps its old path).
+      enabled = answer?.enabled === true
       if (!dialect && answer?.dialect) dialect = answer.dialect
       states = new Map(Object.entries(answer?.states || {}))
       cursor = answer?.cursor || null
