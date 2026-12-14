@@ -86,7 +86,7 @@
     [hidden] { display: none !important; }`
 
   // The same words and keys as the panel (lib/words.js).
-  const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
+  const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑\u200c-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
   const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED\u0640]/g
   const keyOf = word => word.replace(MARKS, '').toLocaleLowerCase()
   // Languages written without spaces: their runs are split into words by the browser (as lib/words.js).

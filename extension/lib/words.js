@@ -2,7 +2,8 @@ import { arabicMatcher, isArabicFamily, stripArabicMarks } from './known-word-ke
 
 // A word: letters or digits, with marks, joined by apostrophes or hyphens
 // (the same rule as kelma.tech's subtitles, so keys match the learner's list).
-export const WORD_PATTERN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
+// A zero-width non-joiner inside a word (Persian می‌خواهم) keeps it one word.
+export const WORD_PATTERN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑\u200c-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
 
 export const STATES = Object.freeze(['new', 'learning', 'young', 'mature', 'ignore'])
 export const STATE_LABELS = Object.freeze({ new: 'New', learning: 'Learning', young: 'Young', mature: 'Mature', ignore: 'Ignore' })

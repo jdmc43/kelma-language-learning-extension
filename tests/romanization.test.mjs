@@ -136,3 +136,8 @@ test('a line written without spaces: the words the word list found in it, before
   assert.equal(splitOf('Das Haus'), null, 'a language with spaces: as before')
   assert.ok(textParts('明日も行きたい', 'ja').length > 1, 'a line not split by the word list: the browser\'s split')
 })
+
+test('a zero-width non-joiner inside a word keeps it one word (Persian می‌خواهم)', async () => {
+  const { textParts } = await import('../extension/lib/words.js')
+  assert.deepEqual(textParts('نمی\u200cدونم چی', 'fa').filter(part => part.word).map(part => part.text), ['نمی\u200cدونم', 'چی'])
+})

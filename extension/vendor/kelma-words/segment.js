@@ -6,7 +6,8 @@
 // The letters of the unspaced scripts (and the marks and signs inside their words: ー 々 〆, Thai's vowel signs).
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー々〆〇ヶ]/u
 const MARK = /\p{M}/u
-const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
+// A zero-width non-joiner inside a word (Persian می‌خواهم) keeps it one word.
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑\u200c-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
 const UNKNOWN_PENALTY = 12
 const KATAKANA = /^[\p{Script=Katakana}ー]+$/u
 const KATAKANA_CHAR = /[\p{Script=Katakana}ー]/u

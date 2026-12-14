@@ -11,6 +11,6 @@
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@kelma/words": "https://codeload.github.com/jdmc43/kelma-words/tar.gz/da308ac182dc0928079c4aeb3906b0ad3f03a847"
+    "@kelma/words": "https://codeload.github.com/jdmc43/kelma-words/tar.gz/35cc710584f36fe77f0c387c96c9f5b540b2c21d"
   }
 }

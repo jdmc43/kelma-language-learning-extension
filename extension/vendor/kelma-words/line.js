@@ -3,7 +3,8 @@
 // punctuation are no words. A language written without spaces (Chinese, Japanese, Thai) is split
 // by its net's words (net.segment).
 
-const WORD = /[\p{L}\p{M}](?:[\p{L}\p{M}\u0640]|['’ʼ\-‐](?=[\p{L}\p{M}]))*/gu
+// (A zero-width non-joiner inside a word, Persian می‌خواهم, keeps it one word.)
+const WORD = /[\p{L}\p{M}](?:[\p{L}\p{M}\u0640]|['’ʼ\-‐\u200c](?=[\p{L}\p{M}]))*/gu
 
 /** A line as parts in order, [{ text, word }]: its words where they are, and what lies between them. */
 export function lineParts(line, words) {
