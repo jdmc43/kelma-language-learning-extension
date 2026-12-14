@@ -36,7 +36,7 @@ export const lexiconBase = (code) => LEXICON_LANGUAGES.find((entry) => entry.cod
 export const LEXICON_CDN = 'https://cdn.jsdelivr.net/gh/jdmc43/kelma-lexicon'
 export const LEXICON_RELEASES = 'https://github.com/jdmc43/kelma-lexicon/releases/download'
 /** The lexicon version these rules were tested with (apps may pin another). */
-export const LEXICON_VERSION = 'v2026.12.14-4'
+export const LEXICON_VERSION = 'v2026.12.14-5'
 
 /** A net for browsers (jsDelivr). */
 export const netUrl = (code, version = LEXICON_VERSION, cdn = LEXICON_CDN) => `${cdn}@nets-${version}/${code}.json.gz`

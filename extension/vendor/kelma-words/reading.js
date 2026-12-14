@@ -84,6 +84,14 @@ function arabicReading(word, language, net) {
   return null
 }
 
+// A word the rules read without the net (Japanese kana), for splitting a line into words that have a reading; one
+// function per language, so a net keeps one segmenter for it.
+const ruleReadable = new Map()
+const readableBy = (language) => {
+  if (!ruleReadable.has(language)) ruleReadable.set(language, (key) => Boolean(romanize(key, language)))
+  return ruleReadable.get(language)
+}
+
 /** A word in Latin letters, or null (Latin already; or no reading: show it as written). */
 export function romanizeWord(word, language, net = null) {
   const text = String(word ?? '').trim()
@@ -98,10 +106,10 @@ export function romanizeWord(word, language, net = null) {
     if (reading) return reading
     // A run the net splits (a clause of Chinese written without spaces): its words' readings.
     if (net.unspaced) {
-      const parts = net.segment(text).filter((part) => part.word)
+      const parts = net.segment(text, readableBy(language)).filter((part) => part.word)
       if (parts.length > 1) {
         const romans = parts.map((part) => net.romanOf(part.text) || romanize(part.text, language))
-        if (romans.every(Boolean)) return romans.join(' ')
+        if (romans.every(Boolean)) return romans.reduce((line, roman, index) => line + (index && !net.joins?.(parts[index].text) ? ' ' : '') + roman, '')
       }
     }
   }
@@ -121,7 +129,7 @@ const PUNCTUATION = { '，': ',', '。': '.', '！': '!', '？': '?', '、': ','
  */
 export function romanizeText(text, language, net = null) {
   const value = String(text ?? '')
-  const parts = (net ? net.segment(value) : spacedParts(value)).map((part) => ({ ...part, roman: part.word ? romanizeWord(part.text, language, net) : null }))
+  const parts = (net ? net.segment(value, readableBy(language)) : spacedParts(value)).map((part) => ({ ...part, roman: part.word ? romanizeWord(part.text, language, net) : null }))
   let line = ''
   for (const part of parts) {
     if (!part.word) {
@@ -129,8 +137,8 @@ export function romanizeText(text, language, net = null) {
       continue
     }
     const shown = part.roman || part.text
-    // The words of an unspaced language apart in Latin letters.
-    if (line && /[\p{L}\p{N}]$/u.test(line) && net?.unspaced) line += ' '
+    // The words of an unspaced language apart in Latin letters; an ending joined to its word (yomimashita).
+    if (line && /[\p{L}\p{N}]$/u.test(line) && net?.unspaced && !(part.roman && net.joins?.(part.text))) line += ' '
     line += shown
   }
   return { parts, line: line.replace(/ ([,.!?:;)])/g, '$1').replace(/([,.!?:;])(?=\p{L})/gu, '$1 ').replace(/\s{2,}/g, ' ').trim() }

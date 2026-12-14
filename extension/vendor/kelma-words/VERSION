@@ -1,4 +1,4 @@
-@kelma/words 0.5.0
-https://codeload.github.com/jdmc43/kelma-words/tar.gz/92758fd339040ee279e32f73c53f4b7478051c4b
+@kelma/words 0.5.1
+https://codeload.github.com/jdmc43/kelma-words/tar.gz/5ce1f752bd2bb03c17494592aafd96443ac47892
 Apache-2.0: https://github.com/jdmc43/kelma-words
 Do not edit: npm run vendor:words

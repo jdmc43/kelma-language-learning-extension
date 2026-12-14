@@ -183,24 +183,30 @@ export function loadNet(net) {
   // Readings (Chinese, Japanese, Hebrew…: languages whose letters don't give the sound): key → romanization.
   const roman = net.roman || null
   const romanOf = (word) => (roman && roman[keyOf(word)]) || null
-  // A language written without spaces: its lines split by the net's words (lemmas and forms by their counts, the
-  // reading table's other words and net.words, words to split by alone, as rare ones).
-  let segmenter = null
-  const segment = (text) => {
+  // A language written without spaces: its lines split by the net's words (lemmas and forms by their counts; the
+  // reading table's other words and net.words, words to split by alone, by net.counts, else as rare ones).
+  // readable (romanization): only the words it can read, so a word without a reading (大丈夫です) is split into
+  // words that have one (大丈夫 です).
+  const segmenters = new Map()
+  const segment = (text, readable = null) => {
     if (!rules.unspaced) return spacedParts(text)
-    if (!segmenter) {
+    if (!segmenters.has(readable)) {
       const words = []
       for (const lemma of lemmas) {
         words.push([lemma.key, lemma.count])
         for (const [form] of lemma.forms) words.push([keyOf(form), lemma.count])
       }
-      for (const key of Object.keys(roman || {})) words.push([key, 0])
-      for (const key of net.words || []) words.push([key, 0])
-      segmenter = createSegmenter(words, keyOf)
+      const counts = net.counts || {}
+      for (const key of Object.keys(roman || {})) words.push([key, counts[key] || 0])
+      for (const key of net.words || []) words.push([key, counts[key] || 0])
+      for (const [key, count] of Object.entries(counts)) words.push([key, count])
+      const kept = readable ? words.filter(([key]) => (roman && roman[key]) || readable(key)) : words
+      segmenters.set(readable, createSegmenter(kept, keyOf))
     }
-    return segmenter(text)
+    return segmenters.get(readable)(text)
   }
 
+  const joined = new Set(net.joins || [])
   const names = new Set(net.names || [])
   return {
     language: net.language,
@@ -215,9 +221,14 @@ export function loadNet(net) {
     keyOf,
     /** A word's romanization from the net's readings (null: none; romanize() reads the rule languages). */
     romanOf,
-    /** A line's parts in order, { text, word }: split into words by the net where the language has no spaces. */
+    /**
+     * A line's parts in order, { text, word }: split into words by the net where the language has no spaces (by the
+     * words `readable(key)` says can be read, besides those the net reads, when given).
+     */
     segment,
     unspaced: Boolean(rules.unspaced),
+    /** An ending written joined to the word before it in Latin letters (Japanese ました: yomimashita). */
+    joins: (word) => joined.has(keyOf(word)),
     /** The word's most likely lemma ('' when the net doesn't know it). */
     lemmaOf: (word) => lookup(word)[0]?.lemma || ''
   }
