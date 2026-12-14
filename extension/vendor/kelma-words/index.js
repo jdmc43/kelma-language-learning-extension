@@ -12,4 +12,5 @@ export { applyOperation, emptyTables, tablesData, operationError, WORD_STATES, L
 export { createWordsService, serviceRequest, mergeWordData, emptyWordData } from './service.js'
 export { createWordTables } from './tables.js'
 export { createLexicon, gunzipText } from './lexicon.js'
+export { romanize, romanizationsOf, ROMANIZED_LANGUAGES } from './romanize.js'
 export { LEXICON_LANGUAGES, LEXICON_CDN, LEXICON_RELEASES, LEXICON_VERSION, lexiconCode, lexiconBase, netUrl, releaseNetUrl } from './languages.js'
