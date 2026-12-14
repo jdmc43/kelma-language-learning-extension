@@ -213,6 +213,7 @@
     let lemmas = new Set() // words that would be a new lemma (new-lemma dots, when shown)
     let phrases = {} // cue index -> the learner's phrases in it: [[first word, last word, state]]
     let segmenter = null // for a language written without spaces
+    let splits = {} // a line written without spaces: the words the learner's word list found in it (line -> parts)
     let inspected = null // what the panel's inspector shows (fullscreen: shown here)
     let popOpen = false
     // Playback options: pause at each line's end, pause on a tap, speed, the
@@ -622,7 +623,16 @@
         word.dataset.key = keyOf(value)
         nodes.push(word)
       }
-      for (const match of text.matchAll(WORD)) {
+      const split = Array.isArray(splits[text]) ? splits[text] : null
+      if (split) {
+        // The words the word list found in the line (the Kelma lexicon's).
+        for (const part of split) {
+          if (part.word) addWord(String(part.text), cursor)
+          else between(String(part.text))
+          cursor += String(part.text).length
+        }
+      }
+      for (const match of split ? [] : text.matchAll(WORD)) {
         if (match.index > cursor) between(text.slice(cursor, match.index))
         if (segmenter && UNSPACED_SCRIPT.test(match[0])) {
           for (const piece of segmenter.segment(match[0])) {
@@ -1083,6 +1093,7 @@
         states = message.states || {}
         lemmas = new Set(Array.isArray(message.lemmas) ? message.lemmas : [])
         phrases = message.phrases || {}
+        splits = message.splits && typeof message.splits === 'object' ? message.splits : {}
         try { segmenter = message.lang && Intl.Segmenter ? new Intl.Segmenter(message.lang, { granularity: 'word' }) : null } catch { segmenter = null }
         roman = { mode: message.roman?.mode || 'off', map: { ...message.roman?.map } }
         translations = { ...message.translations }

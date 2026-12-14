@@ -127,3 +127,12 @@ test('Kelma\'s romanization, worked out here: the rules, and a word list\'s read
   assert.equal(asked.length, 1)
   assert.equal(await lexicon.romanizer('German'), null)
 })
+
+test('a line written without spaces: the words the word list found in it, before the browser\'s split', async () => {
+  const { rememberSplits, splitOf, textParts } = await import('../extension/lib/words.js')
+  const line = '今日は東京に行きたいです！'
+  rememberSplits([[line, [{ text: '今日', word: true }, { text: 'は', word: true }, { text: '東京', word: true }, { text: 'に', word: true }, { text: '行きたい', word: true }, { text: 'です', word: true }, { text: '！', word: false }]], ['Das Haus', [{ text: 'Das', word: true }]]])
+  assert.deepEqual(textParts(line, 'ja').filter(part => part.word).map(part => part.text), ['今日', 'は', '東京', 'に', '行きたい', 'です'])
+  assert.equal(splitOf('Das Haus'), null, 'a language with spaces: as before')
+  assert.ok(textParts('明日も行きたい', 'ja').length > 1, 'a line not split by the word list: the browser\'s split')
+})

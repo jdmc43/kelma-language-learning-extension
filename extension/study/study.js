@@ -23,7 +23,7 @@ import { browserDecode, tappedLineAudio } from '../lib/scene-audio.js'
 import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
 import { connectWords, kelmaWords, localWords, kelmaModelWords } from '../lib/word-store.js'
 import { ownModelWords, pickWordSource, sharedLexicon } from '../lib/own-words.js'
-import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
+import { cleanSelection, phraseRuns, rememberSplits, splitOf, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
 import { CONNECT_KEY, CONNECT_ONLY, createConnectCards, sceneMedia } from './connect-cards.js'
 import { createReviewCards } from './review-cards.js'
@@ -1454,7 +1454,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
       const states = trackStates()
-      await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], phrases: trackPhrases(), options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
+      const splits = Object.fromEntries(track.cues.map(cue => [cue.text, splitOf(cue.text)]).filter(([, parts]) => parts))
+      await overlay.show(track.cues, tab, { splits, lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], phrases: trackPhrases(), options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
       // Its audio tracks, when it has several (asked a moment later: players list them once ready).
       renderAudioTracks([])
@@ -1545,8 +1546,15 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     translationAhead = { start: -1, end: -1 }
     translationTrouble = false
     offset = await loadOffset()
-    // The new model: the track's words resolved by the API (their lemmas, states and dots).
-    if (words.model) await words.resolve(cues.map(cue => cue.text)).catch(() => {})
+    // The new model: the track's words resolved by the API (their lemmas, states and dots); a line written
+    // without spaces split into the words it found (the lexicon's), here and on the video.
+    if (words.model) {
+      await words.resolve(cues.map(cue => cue.text)).catch(() => {})
+      if (words.model?.partsOf) {
+        rememberSplits(cues.map(cue => [cue.text, words.model.partsOf(cue.text)]))
+        track.cueKeys = cues.map(cue => textParts(cue.text, lang || languageCode(study.from)).filter(part => part.word).map(part => wordKey(part.text)))
+      }
+    }
     scheduleLemmas(false, 300)
     await romanizer.setLanguage(romanLanguage())
     $('track-title').textContent = title
