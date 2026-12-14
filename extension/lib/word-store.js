@@ -219,6 +219,13 @@ export function localWords(owner, { from, suggest = null }) {
       if (changed.length) await save()
       return changed
     },
+    /** The learner's own entries (what they marked and wrote here). */
+    ownEntries: () => list.toJSON(),
+    /** Words moved elsewhere (the tables the lexicon's words are worked out from): off the list. */
+    async forget(keys) {
+      for (const key of keys || []) list.set(key, null)
+      await save()
+    },
     suggestions: (text, context) => (suggest ? suggest(text, context) : Promise.resolve([]))
   }
 }
@@ -263,6 +270,11 @@ export function connectWords(owner, { from, suggest = null, cardStates = async (
       for (const key of keys) if (!cards[key]) cards[key] = status
       merge()
       return keys
+    },
+    ownEntries: () => local.ownEntries(),
+    async forget(keys) {
+      await local.forget(keys)
+      merge()
     },
     suggestions: (text, context) => local.suggestions(text, context)
   }

@@ -22,6 +22,7 @@ import { allowTabAudio, createTabAudio, playedWindow, tabAudioSupported } from '
 import { browserDecode, tappedLineAudio } from '../lib/scene-audio.js'
 import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
 import { connectWords, kelmaWords, localWords, kelmaModelWords } from '../lib/word-store.js'
+import { ownModelWords, pickWordSource } from '../lib/own-words.js'
 import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
 import { CONNECT_KEY, CONNECT_ONLY, createConnectCards, sceneMedia } from './connect-cards.js'
@@ -448,10 +449,19 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
         from: study.from, to: study.to, videoSettings: () => study.videoSettings, onPending: wordsSoon,
         extra: () => ({ deck: study.deck, ...(videoDialect.mode && videoDialect.name ? { dialect: videoDialect.name } : {}) })
       })
-      : connectCards.active()
-        // Kelma Review or Anki on this computer: the states of the learner's cards, under their own marks.
-        ? connectWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest, cardStates: options => connectCards.cardWordStates(options) })
-        : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest })
+      // Without Kelma: worked out here with the lexicon (own-words.js), over the tables on the
+      // learner's KelmaSync server or in this browser, with the cards of KelmaSync, Kelma Review or
+      // Anki; phrases, and languages without a net, on the word list as before.
+      : ownModelWords({
+        owner: session?.owner || 'none',
+        from: study.from,
+        dialect: deckDialect(study.deck).name,
+        legacy: connectCards.active()
+          // Kelma Review or Anki on this computer: the states of the learner's cards, under their own marks.
+          ? connectWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest, cardStates: options => connectCards.cardWordStates(options) })
+          : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest }),
+        source: pickWordSource({ session, owner: session?.owner || 'none', connect: connectCards })
+      })
     wordsLoadedAt = Date.now()
     if (study.from) await words.load().catch(err => status(`Couldn’t load your words: ${err.message}`))
     if (track) await words.resolve?.(track.cues.map(cue => cue.text)).catch(() => {})
@@ -2363,7 +2373,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const word = String(card?.non_english_word || '').trim()
     const tapped = String(card?.values?.origin?.text || '').trim()
     if (!card?.wordCard || !word) return
-    addedWords({ words: [{ form: word }, ...(tapped && wordKey(tapped) !== wordKey(word) ? [{ form: tapped }] : [])], status: 'new', rootText: word, cardId: card.noteId || '' })
+    addedWords({ words: [{ form: word }, ...(tapped && wordKey(tapped) !== wordKey(word) ? [{ form: tapped }] : [])], status: 'new', rootText: word, cardId: card.noteId || '', noteId: card.noteId || '' })
   }
 
   // Kelma's card into Kelma Review or Anki: as Kelma's card, or into the learner's note type.
@@ -2599,7 +2609,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   // with a state, and every word of its lemma, has none), as kelma.tech's applyAddedWords.
   function addedWords(payload) {
     if (!payload || !words?.applyAdded) return
-    void Promise.resolve(words.applyAdded(payload.words || [], { status: payload.status || 'new', rootText: payload.rootText || '', cardId: payload.cardId || '' }))
+    void Promise.resolve(words.applyAdded(payload.words || [], { status: payload.status || 'new', rootText: payload.rootText || '', cardId: payload.cardId || '', noteId: payload.noteId || '' }))
       .then(() => { wordsChanged(); inspector.refresh() }, () => {})
     // Kelma writes the word's forms and meaning after linking it (Auto Forms, Auto
     // Meaning): read once they're there. (kelma.tech's own page doesn't say: always.)
@@ -2678,9 +2688,10 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
         }
         return { noteId: await connectCards.addNow(values, captured, card.files ? fieldsMedia(card.files) : undefined) }
       }
-      const [cardId] = await editor.saveKelmaCard({ card: withoutTransliteration(card), files: card.files || {}, bothSides: bothSides() })
-      linkKelmaWord(card, cardId)
-      return {}
+      const saved = await editor.saveKelmaCard({ card: withoutTransliteration(card), files: card.files || {}, bothSides: bothSides() })
+      linkKelmaWord(card, saved.cardIds[0])
+      // (Its note in KelmaSync: the word links to it, for the words worked out here.)
+      return { noteId: saved.noteGuid }
     },
     addLabel: () => (connectCards.active() ? 'Adding to Kelma Review or Anki' : 'Uploading to KelmaSync'),
     addedTitle: () => (connectCards.active() ? 'Card added!' : 'Card uploaded!'),

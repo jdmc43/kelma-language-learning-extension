@@ -31,6 +31,7 @@ export function createWordsClient({ request, language, dialect = '' }) {
   let cursor = null
   let enabled = false
   const words = new Map()
+  const texts = new Set() // what was resolved (resolved again when the learner's forms change)
   const listeners = new Set()
   const query = () => new URLSearchParams({ language, ...(dialect ? { dialect } : {}) }).toString()
   const notify = () => { for (const listener of listeners) listener() }
@@ -87,6 +88,7 @@ export function createWordsClient({ request, language, dialect = '' }) {
         const answer = await request('POST', '/user/words/resolve', { language, ...(dialect ? { dialect } : {}), lines: list.slice(start, start + RESOLVE_LINES) })
         for (const word of answer?.words || []) {
           const value = { lemma: word.lemma, name: Boolean(word.name), candidates: word.candidates || [] }
+          texts.add(word.text)
           words.set(word.text, value)
           if (!words.has(lookupKey(word.text))) words.set(lookupKey(word.text), value)
           if (!words.has(plainKey(word.text))) words.set(plainKey(word.text), value)
@@ -122,6 +124,11 @@ export function createWordsClient({ request, language, dialect = '' }) {
       if (!cursor) return this.start()
       const answer = await request('GET', `/user/words/changes?${query()}&since=${encodeURIComponent(cursor)}`)
       cursor = answer?.cursor || cursor
+      // The learner's forms or own lemmas changed: the words may have other candidates now.
+      if (answer?.reresolve && texts.size) {
+        words.clear()
+        await this.resolve([...texts])
+      }
       patch(answer?.states)
     },
 

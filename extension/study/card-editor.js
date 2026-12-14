@@ -187,7 +187,8 @@ export function createCardEditor({ account, getStudy, getOpenRouterKey, openKeyS
           await storeSet({ [PENDING]: entry })
           ids.push((await sendPending(entry, session))?.card_id ?? null)
         }
-        return ids
+        // The cards' ids, and the word's note (the front's).
+        return { cardIds: ids, noteGuid: bodies[0]?.note?.guid || '' }
       })
     },
     render,
