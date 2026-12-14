@@ -237,3 +237,37 @@ test('a KelmaSync account (not Kelma): the tables on the server, the states work
   assert.equal(after.marks.length, 2)
   void syncWordSource
 })
+
+test('Kelma Review through KelmaConnect 1.1: its own words, changed there; a word field\'s words still link', async () => {
+  // Kelma Review's word tables, as kelmaWords answers them (notes numbered as KelmaConnect numbers them).
+  const review = { marks: [{ lemma: 'de:gehen', state: 'stable', at: 1 }], links: [], forms: [], userLemmas: [], meanings: [], cards: [] }
+  const sent = []
+  const words = {
+    data: async () => structuredClone(review),
+    operations: async operations => {
+      sent.push(...operations)
+      for (const op of operations) if (op.op === 'mark') review.marks.push({ lemma: op.lemma, state: op.state, at: op.at })
+      return operations.map(op => ({ id: op.id, applied: true }))
+    }
+  }
+  const connect = { active: () => true, kelmaWords: async () => words, modelCards: async () => ({ cards: [{ note: '11', card: 1, phase: 'review', scheduledDays: 30, suspended: false, lastReview: 1 }], fieldWords: [{ word: 'Blick', note: '11' }] }) }
+  const cdn = fakeCdn()
+  const lexicon = browserLexicon({ version: 'v1', fetchImpl: cdn.fetchImpl, cacheStorage: cdn.cacheStorage })
+  const storage = memoryStorage()
+  backing = storage
+  const source = pickWordSource({ session: null, owner: 'kr', lexicon, connect })
+  const store = ownModelWords({ owner: 'kr', from: 'German', storage, lexicon, legacy: connectWords('kr', { from: 'German', cardStates: async () => ({}) }), source })
+  await store.load()
+  assert.equal(store.source, 'kelma-review')
+  await store.resolve(['ging Blicke Häuser'])
+  assert.equal(store.list.stateOf('ging'), 'mature', 'Kelma Review\'s mark')
+  assert.equal(store.list.stateOf('Blicke'), 'mature', 'a word field\'s word, by its card')
+  await store.setState('Häuser', 'learning')
+  assert.deepEqual(sent.map(op => [op.op, op.lemma, op.state]), [['mark', 'de:Haus', 'inreview']], 'sent to Kelma Review (by its lemma), not kept here')
+  assert.equal(store.list.stateOf('Häuser'), 'learning')
+  assert.equal([...storage.data.keys()].some(key => key.startsWith('lle.wordTables:')), false, 'no tables in this browser')
+  // Kelma Review's Words view (or a sync) changes a word: the next refresh shows it.
+  review.marks.push({ lemma: 'de:gehen', state: 'ignored', at: 9 })
+  await store.refresh()
+  assert.equal(store.list.stateOf('ging'), 'ignore')
+})

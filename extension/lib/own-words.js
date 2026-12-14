@@ -154,6 +154,72 @@ export function localWordSource({ owner, lexicon, connect = null, storage = { ge
   }
 }
 
+// A table's rows by what identifies them (as KelmaSync's changes do).
+const ROW_KEYS = {
+  marks: row => row.lemma,
+  links: row => `${row.lemma}\u0000${row.note}`,
+  forms: row => `${row.form}\u0000${row.lemma}`,
+  userLemmas: row => row.lemma,
+  meanings: row => row.lemma,
+  cards: row => String(row.card)
+}
+
+/**
+ * Kelma Review's own words through KelmaConnect (its Words view's, synced with KelmaSync): read and changed there,
+ * worked out here. KelmaConnect has no cursor: what changed since is the difference from the last read. A word
+ * field's words still link their notes here (cards Kelma Review hasn't linked to a word yet).
+ */
+export function kelmaReviewWordSource({ words, lexicon, connect }) {
+  const last = new Map() // code → { data, clock }
+  let clock = 0
+  let fieldWords = []
+  async function read(code) {
+    const [own, cards] = await Promise.all([words.data(code), connect.modelCards({ notes: [] }).catch(() => ({ cards: [], fieldWords: [] }))])
+    fieldWords = cards.fieldWords || []
+    const net = fieldWords.length ? await lexicon.forCode(code) : null
+    const linked = new Set((own.links || []).map(link => `${link.lemma}\u0000${link.note}`))
+    const derived = fieldWords.map(({ word, note }) => {
+      const hits = net.lookup(word)
+      const pick = hits.find(hit => hit.self) || hits[0]
+      return pick ? { lemma: pick.id, note, how: 'auto', at: 0 } : null
+    }).filter(link => link && !linked.has(`${link.lemma}\u0000${link.note}`))
+    const fieldCards = (cards.cards || []).filter(card => !(own.cards || []).some(row => String(row.card) === String(card.card)))
+    return { ...emptyWordData(), ...own, links: [...(own.links || []), ...derived], cards: [...(own.cards || []), ...fieldCards] }
+  }
+  async function snapshot(code) {
+    const data = await read(code)
+    const had = last.get(code)
+    const changed = {}
+    for (const [table, key] of Object.entries(ROW_KEYS)) {
+      const before = new Map((had?.data?.[table] || []).map(row => [key(row), JSON.stringify(row)]))
+      const now = new Map((data[table] || []).map(row => [key(row), row]))
+      changed[table] = [...now].filter(([id, row]) => before.get(id) !== JSON.stringify(row)).map(([, row]) => row)
+      for (const [id] of before) if (!now.has(id)) changed[table].push({ ...JSON.parse(before.get(id)), deleted: true })
+    }
+    if (!had || Object.values(changed).some(rows => rows.length)) clock++
+    last.set(code, { data, clock, changed })
+    return { data, changed }
+  }
+  return {
+    kind: 'kelma-review',
+    available: async () => true,
+    async data(code) {
+      const { data } = await snapshot(code)
+      return { ...data, cursor: String(clock) }
+    },
+    touch: () => {},
+    async changesSince(code, since) {
+      const { changed } = await snapshot(code)
+      void since
+      return { ...changed, serverTime: String(clock) }
+    },
+    async sendOps(operations) {
+      const results = await words.operations(operations)
+      return { serverTime: String(clock), results }
+    }
+  }
+}
+
 /**
  * The word list's single words (the learner's marks and meanings from before) as operations on the
  * tables: each word by its lemma (the lexicon's, else their own), its status as a mark, its
@@ -352,13 +418,18 @@ export function ownModelWords({ owner, from, dialect = '', legacy, source, lexic
 }
 
 /**
- * The source for a session: with KelmaConnect or AnkiConnect on (cards go to Kelma Review or Anki),
- * this browser's tables and its cards; else a KelmaSync server's tables when it keeps them; else
- * this browser's.
+ * The source for a session: with KelmaConnect on, Kelma Review's own words (1.1 and later); with an
+ * older KelmaConnect or AnkiConnect, this browser's tables and its cards; else a KelmaSync server's
+ * tables when it keeps them; else this browser's.
  */
 export function pickWordSource({ session, owner, lexicon = sharedLexicon(), connect = null }) {
   return async () => {
-    if (connect?.active?.()) return localWordSource({ owner, lexicon, connect })
+    if (connect?.active?.()) {
+      // Kelma Review (KelmaConnect 1.1): its own words, the same as its Words view and KelmaSync.
+      const words = await connect.kelmaWords?.().catch(() => null)
+      if (words) return kelmaReviewWordSource({ words, lexicon, connect })
+      return localWordSource({ owner, lexicon, connect })
+    }
     if (session?.server && session?.token) {
       const remote = syncWordSource({ server: session.server, token: session.token })
       if (await remote.available().catch(() => false)) return remote

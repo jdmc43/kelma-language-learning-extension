@@ -349,6 +349,20 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     renderSettings,
     cardWordStates,
     modelCards,
+    /** Kelma Review's own words through KelmaConnect 1.1 (null: an older one, or Anki). */
+    async kelmaWords() {
+      if (!active()) return null
+      const connect = client()
+      try {
+        await connect.invoke('kelmaWordLanguages')
+      } catch {
+        return null
+      }
+      return {
+        data: language => connect.invoke('kelmaWords', { language }, { wait: 60_000 }),
+        operations: operations => connect.invoke('kelmaWordOperations', { operations }, { wait: 60_000 })
+      }
+    },
     decks: async () => {
       decks = await client().deckNames()
       return decks
