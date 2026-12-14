@@ -1,0 +1,10 @@
+// @kelma/words: Kelma's word rules, the same in every app that works word states out.
+export { wordKey, alternateKey, foldKey, stripArabicMarks, arabicKey } from './keys.js'
+export { arabicBases, arabicMatcher, isArabicFamily } from './known-word-keys.js'
+export { spelling, hasMarks, letters, annotated, compareSpellings } from './arabic-spelling.js'
+export { loadNet, withBase, SOURCE_RELIABILITY, PATH_FACTOR, MARKS_FACTOR } from './net.js'
+export { STAGES, STAGE_LABELS, STAGE_COLORS, STABLE_INTERVAL_DAYS, cardStage, furtherStage } from './stages.js'
+export { lemmaStates } from './state.js'
+export { lineWords } from './line.js'
+export { resolve, withLearner } from './resolve.js'
+export { createWordsClient, LEGACY_STATES, STAGE_OF_LEGACY } from './client.js'

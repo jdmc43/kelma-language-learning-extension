@@ -1,5 +1,6 @@
 import { storeGet, storeSet } from './store.js'
 import { createWordList, wordKey } from './words.js'
+import { createWordsClient, STAGE_OF_LEGACY } from '../vendor/kelma-words/client.js'
 
 // The learner's words in the language they study: their learning states and
 // meanings. A Kelma account keeps them on kelma.tech (shared with Kelma's apps);
@@ -135,6 +136,58 @@ export function kelmaWords(api, { from, to, videoSettings, extra = () => ({}), o
     },
     // (extra: the video's dialect and the deck, when there are.)
     suggestions: text => api.translations(text, { from, to, ...extra() })
+  }
+}
+
+/**
+ * A Kelma account on the new model (the API works the learner's words out, /user/words/*):
+ * a word's state and new-lemma dot come from the API (@kelma/words' client), nothing is worked
+ * out here; the word list above stays for phrases, meanings and saving (the API answers those
+ * from the new model too). For a learner not on it yet, exactly kelmaWords.
+ */
+export function kelmaModelWords(api, options) {
+  const legacy = kelmaWords(api, options)
+  const client = createWordsClient({ request: api.words, language: options.from, dialect: options.dialect || '' })
+  let enabled = false
+  const view = list => ({
+    ...list,
+    stateOf: word => (client.has(word) ? client.legacyStateOf(word) : list.stateOf(word))
+  })
+  // The learner acted on a word: its lemma (all its forms) shows the state at once.
+  const shown = (text, status) => {
+    const lemma = enabled && client.info(text)?.lemma
+    if (lemma) client.set(lemma, STAGE_OF_LEGACY[status] || 'unreviewed')
+  }
+  return {
+    get list() { return enabled ? view(legacy.list) : legacy.list },
+    /** The API's words (null when the learner isn't on the new model). */
+    get model() { return enabled ? client : null },
+    async load() {
+      await legacy.load()
+      if (!enabled) enabled = await client.start().catch(() => false)
+      return this.list
+    },
+    /** A text's lines (a track's subtitles, a page): their words resolved by the API. */
+    async resolve(lines) {
+      if (enabled) await client.resolve(lines)
+    },
+    async refresh() {
+      if (enabled) await client.refresh()
+    },
+    async setState(text, state) {
+      await legacy.setState(text, state)
+      if (enabled) {
+        if (state) shown(text, state)
+        await client.refresh().catch(() => {})
+      }
+    },
+    setMeaning: (text, meaning) => legacy.setMeaning(text, meaning),
+    applyAdded(words, opts = {}) {
+      const keys = legacy.applyAdded(words, opts)
+      shown(opts.rootText || words?.[0]?.form || '', opts.status || 'new')
+      return keys
+    },
+    suggestions: text => legacy.suggestions(text)
   }
 }
 

@@ -1,0 +1,139 @@
+// For the apps that only show words (kelmaimmersion.com, the Immersion app, the extension signed in
+// to Kelma): the Immersion API works the states out (/user/words/*); this keeps what it said and
+// answers lookups. It works nothing out: a word's lemma and candidates come from `resolve`, the
+// learner's lemma states from `states` and `changes`; a word shows the state of its first
+// candidate that has one.
+//
+//   const words = createWordsClient({ request, language: 'German' })
+//   if (await words.start()) await words.resolve(lines)      // false: this learner isn't on it yet
+//   words.stateOf('Häusern')  → 'memorizing'      words.dotOf('Katze') → true
+//   words.subscribe(() => rerender())             await words.refresh()   (changes since)
+
+// The old names the apps' styles use (new, learning, young, mature, ignore).
+export const LEGACY_STATES = Object.freeze({ unreviewed: 'new', inreview: 'learning', memorizing: 'young', stable: 'mature', ignored: 'ignore' })
+export const STAGE_OF_LEGACY = Object.freeze({ new: 'unreviewed', learning: 'inreview', young: 'memorizing', mature: 'stable', known: 'stable', ignore: 'ignored' })
+
+import { stripArabicMarks } from './keys.js'
+
+const RESOLVE_LINES = 2000
+const lookupKey = (text) => String(text ?? '').normalize('NFC').trim().toLowerCase()
+// Apps often key a word without Arabic's optional marks (Kelma's word keys): found that way too.
+const plainKey = (text) => stripArabicMarks(lookupKey(text))
+
+/**
+ * @param {object} input
+ * @param {(method: string, path: string, body?: object) => Promise<any>} input.request the API (with the learner's auth)
+ * @param {string} input.language Kelma's language name
+ * @param {string} [input.dialect] the dialect, if the app knows it (else the learner's own)
+ */
+export function createWordsClient({ request, language, dialect = '' }) {
+  let states = new Map()
+  let cursor = null
+  let enabled = false
+  const words = new Map()
+  const listeners = new Set()
+  const query = () => new URLSearchParams({ language, ...(dialect ? { dialect } : {}) }).toString()
+  const notify = () => { for (const listener of listeners) listener() }
+
+  const patch = (changed) => {
+    let any = false
+    for (const [lemma, state] of Object.entries(changed || {})) {
+      if (state) {
+        if (states.get(lemma) !== state) { states.set(lemma, state); any = true }
+      } else if (states.delete(lemma)) any = true
+    }
+    if (any) notify()
+  }
+
+  function entry(text) {
+    return words.get(text) || words.get(lookupKey(text)) || words.get(plainKey(text)) || null
+  }
+
+  function info(text) {
+    const word = entry(text)
+    if (!word) return null
+    const theirs = word.candidates.find((candidate) => states.has(candidate.id)) || null
+    return {
+      lemma: theirs?.id || word.lemma,
+      state: theirs ? states.get(theirs.id) : null,
+      sure: theirs ? theirs.confidence : word.candidates[0]?.confidence ?? null,
+      dot: !theirs && !word.name,
+      name: word.name,
+      candidates: word.candidates
+    }
+  }
+
+  return {
+    get enabled() { return enabled },
+    get cursor() { return cursor },
+    get language() { return language },
+
+    /** The learner's lemma states; false when they aren't on the new model for this language yet. */
+    async start() {
+      const answer = await request('GET', `/user/words/states?${query()}`)
+      enabled = answer?.enabled !== false
+      if (!dialect && answer?.dialect) dialect = answer.dialect
+      states = new Map(Object.entries(answer?.states || {}))
+      cursor = answer?.cursor || null
+      notify()
+      return enabled
+    },
+
+    /** Resolves lines of text (a video's subtitles, a page): their words' lemmas and candidates. */
+    async resolve(lines) {
+      const list = [...new Set((lines || []).map((line) => String(line ?? '')).filter((line) => line.trim()))]
+      for (let start = 0; start < list.length; start += RESOLVE_LINES) {
+        const answer = await request('POST', '/user/words/resolve', { language, ...(dialect ? { dialect } : {}), lines: list.slice(start, start + RESOLVE_LINES) })
+        for (const word of answer?.words || []) {
+          const value = { lemma: word.lemma, name: Boolean(word.name), candidates: word.candidates || [] }
+          words.set(word.text, value)
+          if (!words.has(lookupKey(word.text))) words.set(lookupKey(word.text), value)
+          if (!words.has(plainKey(word.text))) words.set(plainKey(word.text), value)
+        }
+      }
+      notify()
+    },
+
+    /** Words not resolved yet (the app's own tokens): resolved now. */
+    async ensure(texts) {
+      const missing = [...new Set((texts || []).filter((text) => text && !entry(text)))]
+      if (missing.length) await this.resolve(missing)
+    },
+
+    has: (text) => Boolean(entry(text)),
+    /** A word's lemma, state, how sure, dot and candidates (null: not resolved). */
+    info,
+    /** A word's state: unreviewed, inreview, memorizing, stable, ignored, or null. */
+    stateOf: (text) => info(text)?.state ?? null,
+    /** The same in the old names (new, learning, young, mature, ignore). */
+    legacyStateOf: (text) => LEGACY_STATES[info(text)?.state] || null,
+    /** Whether a word gets the new-lemma dot (its lemma isn't the learner's; names don't). */
+    dotOf: (text) => Boolean(info(text)?.dot),
+    stateOfLemma: (lemma) => states.get(lemma) ?? null,
+
+    /** The learner acted (accepted a card, marked a word): shown at once; the API confirms. */
+    set(lemma, state) {
+      patch({ [lemma]: state })
+    },
+
+    /** The states that changed since the last answer (a review elsewhere, another app). */
+    async refresh() {
+      if (!cursor) return this.start()
+      const answer = await request('GET', `/user/words/changes?${query()}&since=${encodeURIComponent(cursor)}`)
+      cursor = answer?.cursor || cursor
+      patch(answer?.states)
+    },
+
+    /** Operations (mark, link, corrections, own words, meanings); the answer's states are applied. */
+    async ops(operations) {
+      const answer = await request('POST', '/user/words/ops', { language, ...(dialect ? { dialect } : {}), operations })
+      patch(answer?.states)
+      return answer
+    },
+
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  }
+}

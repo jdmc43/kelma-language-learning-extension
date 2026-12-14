@@ -21,7 +21,7 @@ import { createStudyTimer } from '../lib/study-timer.js'
 import { allowTabAudio, createTabAudio, playedWindow, tabAudioSupported } from '../lib/tab-audio.js'
 import { browserDecode, tappedLineAudio } from '../lib/scene-audio.js'
 import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
-import { connectWords, kelmaWords, localWords } from '../lib/word-store.js'
+import { connectWords, kelmaWords, localWords, kelmaModelWords } from '../lib/word-store.js'
 import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
 import { CONNECT_KEY, CONNECT_ONLY, createConnectCards, sceneMedia } from './connect-cards.js'
@@ -442,7 +442,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
 
   async function loadWords() {
     words = kelma
-      ? kelmaWords(kelma, {
+      // (On the new model, the API works the words out: kelmaModelWords; otherwise as before.)
+      ? kelmaModelWords(kelma, {
         // (Read when a word is saved: Auto Forms and Auto Meaning as they are now.)
         from: study.from, to: study.to, videoSettings: () => study.videoSettings, onPending: wordsSoon,
         extra: () => ({ deck: study.deck, ...(videoDialect.mode && videoDialect.name ? { dialect: videoDialect.name } : {}) })
@@ -453,6 +454,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
         : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest })
     wordsLoadedAt = Date.now()
     if (study.from) await words.load().catch(err => status(`Couldn’t load your words: ${err.message}`))
+    if (track) await words.resolve?.(track.cues.map(cue => cue.text)).catch(() => {})
     repaintStates()
     inspector.refresh()
   }
@@ -478,7 +480,12 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   // Words that would be a new lemma: Kelma's marks, with what the learner just
   // changed on screen counted at once (kelma.tech's rule).
   const dotsShown = () => Boolean(kelma) && streaksOn && study.videoSettings?.newLemmaDots === true
-  const dottedWords = states => (dotsShown() && lemmaMarks.size ? newLemmaKeys(lemmaMarks, key => states[key]) : new Set())
+  const dottedWords = states => {
+    if (!dotsShown()) return new Set()
+    // The new model: the API's dots (a word whose lemma isn't the learner's), as of now.
+    if (words.model && track) return new Set(track.cueKeys.flat().filter(key => !states[key] && words.model.dotOf(key)))
+    return lemmaMarks.size ? newLemmaKeys(lemmaMarks, key => states[key]) : new Set()
+  }
 
   // The learner's phrases in each line: cue index -> runs of its words.
   function trackPhrases() {
@@ -653,6 +660,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       if (lemmaMarks.size) { lemmaMarks = new Map(); repaintStates() }
       return
     }
+    // The new model: the dots come with the words the API resolved.
+    if (words.model) { repaintStates(); return }
     const keys = [...new Set(track.cueKeys.flat())].slice(0, 6000)
     try {
       const marks = await kelma.lemmas(study.from, keys, fresh)
@@ -686,8 +695,10 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const store = words
     void store.load().then(() => { if (words === store) { wordsChanged(); inspector.refresh() } }, () => {})
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') freshWords() })
-  window.addEventListener('focus', () => freshWords())
+  // The new model: what changed since (cheap), each time the panel comes back.
+  const freshStates = () => { if (words.model) void words.refresh().then(() => wordsChanged(), () => {}) }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { freshStates(); freshWords() } })
+  window.addEventListener('focus', () => { freshStates(); freshWords() })
   setInterval(() => { if (document.visibilityState === 'visible') freshWords() }, 5 * 60_000)
   api.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== 'kelma-words-changed' || sender.id !== api.runtime.id) return
@@ -994,7 +1005,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   function readerStates(keys) {
     const states = {}
     for (const key of keys) { const state = words.list.stateOf(key); if (state) states[key] = state }
-    if (dotsShown() && readerLemmas.size) {
+    if (dotsShown() && words.model) {
+      for (const key of keys) if (!states[key] && words.model.has(key) && words.model.dotOf(key)) states[key] = 'newlemma'
+    } else if (dotsShown() && readerLemmas.size) {
       const wanted = new Set(keys)
       for (const key of newLemmaKeys(readerLemmas, key => words.list.stateOf(key))) if (wanted.has(key) && !states[key]) states[key] = 'newlemma'
     }
@@ -1016,10 +1029,12 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     },
     async onWords(keys) {
       for (const key of keys) pageKeys.add(key)
+      // The new model: the page's words resolved by the API first (their states and dots).
+      if (words.model) await words.model.ensure(keys).catch(() => {})
       const states = readerStates(keys)
       Object.assign(pageStates, states)
       if (Object.keys(states).length) reader.states(states)
-      if (dotsShown() && study.from) {
+      if (dotsShown() && study.from && !words.model) {
         const marks = await kelma.lemmas(study.from, keys.slice(0, 6000)).catch(() => ({}))
         for (const [key, mark] of Object.entries(marks || {})) readerLemmas.set(key, mark)
         repaintReader()
@@ -1524,6 +1539,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     translationAhead = { start: -1, end: -1 }
     translationTrouble = false
     offset = await loadOffset()
+    // The new model: the track's words resolved by the API (their lemmas, states and dots).
+    if (words.model) await words.resolve(cues.map(cue => cue.text)).catch(() => {})
     scheduleLemmas(false, 300)
     await romanizer.setLanguage(romanLanguage())
     $('track-title').textContent = title
