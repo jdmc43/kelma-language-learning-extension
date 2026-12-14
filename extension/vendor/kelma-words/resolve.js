@@ -52,7 +52,8 @@ export function resolve(lines, { net, states }) {
   const out = []
   const seen = new Map()
   lines.forEach((line, index) => {
-    for (const word of lineWords(line)) {
+    // A language written without spaces: its words as the net splits the line.
+    for (const word of lineWords(line, net)) {
       let resolved = seen.get(word.text)
       if (!resolved) {
         const candidates = net.lookup(word.text)

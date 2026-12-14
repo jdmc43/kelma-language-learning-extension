@@ -5,8 +5,10 @@
 //
 //   const lexicon = createLexicon({ version, bytesOf: (code) => …gzipped bytes…, gunzip })
 //   await lexicon.forLanguage('Arabic', 'Moroccan')   → { code: 'ary', net } (or null: no net yet)
+//   await lexicon.romanizer('Japanese')               → { code: 'ja', word, words, text } (or null: Latin letters)
 import { loadNet, withBase } from './net.js'
 import { LEXICON_LANGUAGES, lexiconCode } from './languages.js'
+import { READING_LANGUAGES, romanizationCode, romanizeText, romanizeWord, romanizeWords } from './reading.js'
 
 /** Gzipped bytes → text, with the platform's DecompressionStream (browsers, Node 18+). */
 export async function gunzipText(bytes) {
@@ -41,9 +43,27 @@ export function createLexicon({ version, bytesOf, gunzip = gunzipText }) {
     return entry.base ? withBase(net, await own(entry.base)) : net
   }
 
+  /**
+   * A Kelma language's romanizer (reading.mjs): its rules, with its net's readings where they need one (Chinese,
+   * Japanese, Hebrew…; Arabic's vowelled spellings). Null: a language written in Latin letters.
+   */
+  async function romanizer(language, dialect = '') {
+    const code = romanizationCode(language, dialect)
+    if (!code) return null
+    const needsNet = READING_LANGUAGES.includes(code) || code === 'ar' || code === 'ary'
+    const net = needsNet && LEXICON_LANGUAGES.some((entry) => entry.code === code) ? await forCode(code) : null
+    return {
+      code,
+      word: (word) => romanizeWord(word, code, net),
+      words: (list) => romanizeWords(list, code, net),
+      text: (text) => romanizeText(text, code, net)
+    }
+  }
+
   return {
     version,
     forCode,
+    romanizer,
     /** Whether a Kelma language (and dialect) has a net (nothing is loaded). */
     has: (language, dialect = '') => Boolean(lexiconCode(language, dialect)),
     /** The net for a Kelma language and dialect, or null when there is none yet. */

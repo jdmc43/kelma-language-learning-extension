@@ -89,11 +89,6 @@ export function createKelmaApi(token, fetcher = fetch, { onWordsSaved = () => {}
       const data = await post('/auto-translate', { text, from, to, ...(dialect ? { dialect } : {}), ...(deck ? { deck } : {}) })
       return Array.isArray(data?.translations) ? data.translations.filter(item => typeof item === 'string' && item.trim()) : []
     },
-    // Romanization, from Kelma's shared cache first: a line's words, or a whole
-    // track's (kept with the video so it opens romanized next time).
-    romanizeWords: async (words, from, sourceKey = '') => (await post('/transliterate-line', { words, from, sourceKey }))?.map || {},
-    romanizeAll: async (words, from, sourceKey = '') =>
-      (await post('/transliterate-content', { words, from, sourceKey }, { timeoutMs: 180_000 }))?.map || {},
     pronunciation: async ({ text, from, deck, context }, signal) => {
       const response = await post('/pronunciation-audio', { text, from, deck, context }, { raw: true, signal })
       return response.blob()

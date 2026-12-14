@@ -196,13 +196,13 @@ test('the source: KelmaConnect on → this browser; a KelmaSync server with word
   }
 })
 
-test('a language without a net (Japanese): the word list, as before', async () => {
+test('a language without a net (Turkish): the word list, as before', async () => {
   const setup = localSetup()
-  const words = ownModelWords({ owner: 'me', from: 'Japanese', storage: setup.storage, lexicon: setup.lexicon, legacy: localWords('me', { from: 'Japanese' }), source: async () => { throw new Error('not asked') } })
+  const words = ownModelWords({ owner: 'me', from: 'Turkish', storage: setup.storage, lexicon: setup.lexicon, legacy: localWords('me', { from: 'Turkish' }), source: async () => { throw new Error('not asked') } })
   await words.load()
   assert.equal(words.model, null)
-  await words.setState('猫', 'learning')
-  assert.equal(words.list.stateOf('猫'), 'learning')
+  await words.setState('kedi', 'learning')
+  assert.equal(words.list.stateOf('kedi'), 'learning')
 })
 
 // Against a real KelmaSync (its word tables): KELMA_WORDS_SYNC_URL=http://localhost:8099 KELMA_WORDS_SYNC_SECRET=… npm test

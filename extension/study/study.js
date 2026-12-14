@@ -6,13 +6,13 @@ import { createLiveEngine, liveQuality, whisperLanguage } from '../lib/live-subt
 import { SiteAccessError, createOverlayBridge, hasSiteAccess, isPlayerPage, requestAllSites, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { fetchYouTubeCaptions, pageSource, pdfAddress, pickPageTrack, playerSource, readPageSubtitles, readStreamingTracks, readYouTubeCaptions, readYouTubeLanguages } from '../lib/page-subtitles.js'
-import { ROMANIZATION_KEY, createRomanizer, fromKelmaTransliteration, romanizable, romanizationMode, romanizationPreference, romanizeLine, toKelmaTransliteration, usesLatinScript } from '../lib/romanization.js'
+import { ROMANIZATION_KEY, createRomanizer, forgetOldRomanizations, fromKelmaTransliteration, romanizable, romanizationMode, romanizationPreference, romanizeLine, toKelmaTransliteration, usesLatinScript } from '../lib/romanization.js'
 import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeSet } from '../lib/store.js'
 import { syncDecks } from '../lib/sync-client.js'
-import { encode, pronunciationGuideAi, romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
+import { encode, pronunciationGuideAi, suggestTranslations, translateLines } from '../lib/study-ai.js'
 import { dialectWord as dialectWordOnKey, grammarTip, speak, writeCardContent } from '../lib/card-writer.js'
 import { decodeToWav, wikimediaPhoto, wikimediaPronunciation } from '../lib/free-media.js'
 import { bothSidesForDeck } from '../lib/kelma-note.js'
@@ -22,7 +22,7 @@ import { allowTabAudio, createTabAudio, playedWindow, tabAudioSupported } from '
 import { browserDecode, tappedLineAudio } from '../lib/scene-audio.js'
 import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
 import { connectWords, kelmaWords, localWords, kelmaModelWords } from '../lib/word-store.js'
-import { ownModelWords, pickWordSource } from '../lib/own-words.js'
+import { ownModelWords, pickWordSource, sharedLexicon } from '../lib/own-words.js'
 import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
 import { CONNECT_KEY, CONNECT_ONLY, createConnectCards, sceneMedia } from './connect-cards.js'
@@ -1169,20 +1169,21 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   void storeGet(LIVE_MODEL).then(stored => { $('live-accurate').checked = stored[LIVE_MODEL] === 'accurate' }, () => {})
 
   // ---- Romanization ------------------------------------------------------------------------------
-  // How words in another script sound in Latin letters: from Kelma with a Kelma
-  // account, else from the learner's own OpenRouter key; none without either.
+  // How words in another script sound in Latin letters: Kelma's romanization (@kelma/words: the
+  // lexicon's readings and fixed rules, the same as kelma.tech's and Kelma Review's), worked out
+  // here, with or without an account; offline once a language's word list is downloaded.
+  const romanizerFor = from => sharedLexicon().romanizer(from, videoDialect.mode ? videoDialect.name || '' : '')
   function romanSource() {
-    if (kelma) {
-      const sourceKey = page?.local ? '' : page?.sourceKey || ''
-      return {
-        words: (list, from) => kelma.romanizeWords(list, from, sourceKey),
-        all: (list, from) => kelma.romanizeAll(list, from, sourceKey)
-      }
-    }
-    const token = getOpenRouterKey()
-    if (!token || !textModel) return null
-    return { words: (list, from) => romanizeWords({ token, model: textModel, words: list, from }) }
+    const words = async (list, from) => (await romanizerFor(from))?.words(list) || {}
+    return { words, all: words }
   }
+  // A word or phrase in Latin letters ('' when none of it reads: Latin already, or unknown), for a card's back.
+  async function romanizedText(text, from) {
+    const romanizer = await romanizerFor(from).catch(() => null)
+    const line = romanizer?.text(String(text || ''))
+    return line?.parts.some(part => part.roman) ? line.line : ''
+  }
+  void forgetOldRomanizations()
   const romanizer = createRomanizer({
     source: romanSource,
     onUpdate(fresh) {
@@ -1217,7 +1218,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   function romanizeTrack() {
     romanAhead = { start: -1, end: -1 }
     romanizeAhead(Math.max(0, playing))
-    if (track && kelma && romanMode() !== 'off') void romanizer.request(track.cueKeys.flat(), { whole: true }).catch(romanFailed)
+    if (track && romanMode() !== 'off') void romanizer.request(track.cueKeys.flat(), { whole: true }).catch(romanFailed)
   }
 
   function renderRoman() {
@@ -1230,11 +1231,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     toggle.title = mode !== 'off' ? `Romanization is on — hide it` : `Show ${language} in Latin letters`
     $('subtitle-roman').hidden = !applies
     for (const input of document.querySelectorAll('input[name="roman-style"]')) input.checked = input.value === mode
-    const missing = mode !== 'off' && !romanSource()
-    $('roman-note').textContent = missing
-      ? 'Romanization comes from your OpenRouter key. Unlock it and choose a model in Settings → Your OpenRouter key.'
-      : `How ${language} sounds, in Latin letters${mode === 'romanized' ? ' — hover a word for its script.' : '.'}`
-    $('roman-settings').hidden = !missing
+    $('roman-note').textContent = `How ${language} sounds, in Latin letters${mode === 'romanized' ? ' — hover a word for its script.' : '.'}`
   }
 
   function setRomanPreference(next, { save = true } = {}) {
@@ -1258,7 +1255,6 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       setRomanPreference(input.value === 'off' ? { ...romanPreference, on: false } : { on: true, style: input.value })
     })
   }
-  $('roman-settings').addEventListener('click', () => { sheet.close(); openKeySettings() })
 
   // ---- Transcript ----------------------------------------------------------------------------
   $('transcript-copy').addEventListener('click', () => {
@@ -2140,7 +2136,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   // (A Latin-letter reading is a transliteration; kana or pinyin from a dictionary stays.)
   const cardReading = reading => (cardTransliteration || !/^[\p{Script=Latin}\p{M}\s\d.,'’ʼ()\[\]-]+$/u.test(String(reading || '')) ? String(reading || '') : '')
   const withoutTransliteration = card => (cardTransliteration ? card : { ...card, transliteration: '', dialect_transliteration: '' })
-  const ROMAN_STYLE_NAMES = { both: 'under words', romanized: 'instead of the script', off: 'off' }
+  const ROMAN_STYLE_NAMES = { off: 'original', both: 'hybrid', romanized: 'romanized only' }
   function studiedLanguages() {
     const names = [...Object.values(study.languages || {}).map(value => value?.from), study.from].filter(Boolean)
     return [...new Map(names.map(name => [languageCode(name), name])).entries()].filter(([code]) => code)
@@ -2149,11 +2145,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     if (!planReady) return
     const style = romanPreference.on ? romanPreference.style : 'off'
     for (const input of document.querySelectorAll('input[name="lang-roman-style"]')) input.checked = input.value === style
-    const missing = romanPreference.on && !romanSource()
-    $('lang-roman-note').textContent = missing
-      ? 'Romanization comes from Kelma (with a Kelma account) or your OpenRouter key: add or unlock it, and choose a model.'
-      : kelma ? 'From Kelma. The same setting as on kelma.tech, for the languages not written in Latin letters.' : 'From your OpenRouter key, for the languages not written in Latin letters.'
-    $('lang-roman-key').hidden = !missing || Boolean(kelma)
+    $('lang-roman-note').textContent = 'For the languages not written in Latin letters: as written, each word with its romanization, or romanized only. Kelma’s own romanization (dictionaries and fixed rules), the same as in Kelma Review' + (kelma ? ' and on kelma.tech (the same setting).' : '.')
     // Each language studied that isn't written in Latin letters: romanized, or not.
     const box = $('lang-roman-languages')
     const nonLatin = studiedLanguages().filter(([, name]) => !usesLatinScript(name))
@@ -2200,7 +2192,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       : 'How the word sounds in Latin letters, on the back of the card (blurred until tapped).'
     const dialects = decks.map(deck => [deck, deckDialect(deck)]).filter(([, value]) => value.name)
     $('language-summary').textContent = [
-      `Romanization ${ROMAN_STYLE_NAMES[style]}`,
+      `Romanization: ${ROMAN_STYLE_NAMES[style]}`,
       dialects.length ? `Dialect: ${dialects.map(([deck, value]) => `${value.name} for ${deck}`).slice(0, 2).join(', ')}` : decks.length ? 'Dialect: standard' : ''
     ].filter(Boolean).join(' · ')
   }
@@ -2298,7 +2290,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       non_english_sentences: foreign,
       forms: content.forms,
       ipa: content.ipa,
-      transliteration: cardTransliteration ? content.transliteration || (usesLatinScript(from) ? '' : romanOf(content.nonEnglishWord) || '') : '',
+      transliteration: cardTransliteration ? await romanizedText(content.nonEnglishWord, from) : '',
       dialect_word: dialectWord || '',
       dialect: dialectName,
       dialect_primary: Boolean(studied),

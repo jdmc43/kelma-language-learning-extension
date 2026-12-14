@@ -17,9 +17,14 @@
 //
 //   romanize('чита́ю', 'ru') → 'chitáyu'      romanize('كِتَابٌ', 'ar') → 'kitābun'      romanize('كتاب', 'ar') → null
 
+import { romanizeScript, SCRIPT_LANGUAGES } from './romanize-scripts.js'
+
 export const ROMANIZED_LANGUAGES = Object.freeze(['ru', 'uk', 'el', 'ar', 'ary'])
+/** Every language a word can be romanized in by rules (romanize-scripts.mjs adds Korean, the Indic scripts…). */
+export const RULE_LANGUAGES = Object.freeze([...ROMANIZED_LANGUAGES, ...SCRIPT_LANGUAGES])
 
 const ACUTE = '\u0301'
+const NOT_LATIN = /(?=\p{L})[^\u0000-\u02FF\u1E00-\u1EFF\u2C60-\u2C7F\uA720-\uA7FF]/u
 const LATIN_VOWEL = /[aeiouyāīū]/i
 
 /** A word's romanization in a language (its lexicon code), or null (a language not romanized, no vowels known). */
@@ -32,7 +37,12 @@ export function romanize(text, language) {
     case 'el': return romanizeGreek(word)
     case 'ar': return romanizeArabic(word, false)
     case 'ary': return romanizeArabic(word, true)
-    default: return null
+    default: {
+      const out = romanizeScript(word, language)
+      // Letters the rules can't read (Japanese kanji: their reading is a word list's): none. Latin: the blocks of
+      // Latin letters and of the modifier letters the systems use (ʼ ʹ ʻ).
+      return out === undefined || NOT_LATIN.test(out) ? null : out.normalize('NFC') || null
+    }
   }
 }
 
@@ -312,16 +322,25 @@ function romanizeArabic(word, darija) {
 const tagSet = (tags) => [...new Set(String(tags || '').split(' ').filter(Boolean))].sort().join(' ')
 
 /**
- * A lemma's headword and forms romanized: { headword, forms: Map(form → romanization) }. Darija: a form the
+ * A lemma's headword and forms romanized: { headword, forms: Map(form → romanization) }. A language romanized
+ * from its dictionary (Chinese, Japanese, Hebrew…): the net's readings (net.romanOf), else the rules. Darija: a form the
  * Darija Open Dataset spells in Latin letters too (the same tags with `latin`: كليت and klit, past first-person
  * singular) has that spelling, the headword the Latin one tagged `latin` alone; every other form, the rules.
  * The Latin spellings themselves aren't romanized (they are already Latin).
  * @param {{ lemma: string, spelling?: string, forms: { form: string, tags: string[] }[] }} lemma (net.lemma(id))
  */
-export function romanizationsOf(lemma, language) {
+export function romanizationsOf(lemma, language, net = null) {
   const headword = lemma?.spelling || lemma?.lemma || ''
   const forms = new Map()
-  if (!ROMANIZED_LANGUAGES.includes(language)) return { headword: null, forms }
+  const reading = (word) => net?.romanOf?.(word) || romanize(word, language)
+  if (net?.romanOf && !ROMANIZED_LANGUAGES.includes(language)) {
+    for (const { form } of lemma?.forms || []) {
+      const roman = !forms.has(form) && reading(form)
+      if (roman) forms.set(form, roman)
+    }
+    return { headword: reading(headword), forms }
+  }
+  if (!RULE_LANGUAGES.includes(language)) return { headword: null, forms }
   const latinByTags = new Map()
   let latinHeadword = null
   if (language === 'ary') {

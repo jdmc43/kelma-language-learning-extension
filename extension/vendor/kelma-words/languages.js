@@ -9,7 +9,10 @@ export const LEXICON_LANGUAGES = Object.freeze([
   { code: 'nb', kelma: 'Norwegian' }, { code: 'ro', kelma: 'Romanian' }, { code: 'ru', kelma: 'Russian' },
   { code: 'uk', kelma: 'Ukrainian' }, { code: 'pl', kelma: 'Polish' }, { code: 'cs', kelma: 'Czech' },
   { code: 'el', kelma: 'Greek' }, { code: 'ar', kelma: 'Arabic' },
-  { code: 'ary', kelma: 'Arabic', dialect: 'Moroccan', base: 'ar' }
+  { code: 'ary', kelma: 'Arabic', dialect: 'Moroccan', base: 'ar' },
+  { code: 'zh', kelma: 'Chinese' }, { code: 'yue', kelma: 'Cantonese' }, { code: 'ja', kelma: 'Japanese' },
+  { code: 'he', kelma: 'Hebrew' }, { code: 'fa', kelma: 'Persian' }, { code: 'ur', kelma: 'Urdu' },
+  { code: 'th', kelma: 'Thai' }
 ])
 
 const clean = (value) => String(value || '').trim().toLowerCase()
@@ -33,7 +36,7 @@ export const lexiconBase = (code) => LEXICON_LANGUAGES.find((entry) => entry.cod
 export const LEXICON_CDN = 'https://cdn.jsdelivr.net/gh/jdmc43/kelma-lexicon'
 export const LEXICON_RELEASES = 'https://github.com/jdmc43/kelma-lexicon/releases/download'
 /** The lexicon version these rules were tested with (apps may pin another). */
-export const LEXICON_VERSION = 'v2026.12.14-3'
+export const LEXICON_VERSION = 'v2026.12.14-4'
 
 /** A net for browsers (jsDelivr). */
 export const netUrl = (code, version = LEXICON_VERSION, cdn = LEXICON_CDN) => `${cdn}@nets-${version}/${code}.json.gz`

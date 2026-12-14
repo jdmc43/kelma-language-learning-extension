@@ -21,6 +21,7 @@
 import { alternateKey, foldKey, wordKey } from './keys.js'
 import { arabicBases } from './known-word-keys.js'
 import { annotated, compareSpellings, letters } from './arabic-spelling.js'
+import { createSegmenter, spacedParts } from './segment.js'
 
 // How often a link from each source is right: Wiktionary; the Darija Open Dataset;
 // AI (tables written or transliterated by a model, checked against Wiktionary: 92–93%
@@ -179,6 +180,27 @@ export function loadNet(net) {
     return { same: 'maybe', confidence: share, why: `"${less}" can be ${candidates.length} words`, candidates }
   }
 
+  // Readings (Chinese, Japanese, Hebrew…: languages whose letters don't give the sound): key → romanization.
+  const roman = net.roman || null
+  const romanOf = (word) => (roman && roman[keyOf(word)]) || null
+  // A language written without spaces: its lines split by the net's words (lemmas and forms by their counts, the
+  // reading table's other words and net.words, words to split by alone, as rare ones).
+  let segmenter = null
+  const segment = (text) => {
+    if (!rules.unspaced) return spacedParts(text)
+    if (!segmenter) {
+      const words = []
+      for (const lemma of lemmas) {
+        words.push([lemma.key, lemma.count])
+        for (const [form] of lemma.forms) words.push([keyOf(form), lemma.count])
+      }
+      for (const key of Object.keys(roman || {})) words.push([key, 0])
+      for (const key of net.words || []) words.push([key, 0])
+      segmenter = createSegmenter(words, keyOf)
+    }
+    return segmenter(text)
+  }
+
   const names = new Set(net.names || [])
   return {
     language: net.language,
@@ -191,6 +213,11 @@ export function loadNet(net) {
     lemma,
     sameWord,
     keyOf,
+    /** A word's romanization from the net's readings (null: none; romanize() reads the rule languages). */
+    romanOf,
+    /** A line's parts in order, { text, word }: split into words by the net where the language has no spaces. */
+    segment,
+    unspaced: Boolean(rules.unspaced),
     /** The word's most likely lemma ('' when the net doesn't know it). */
     lemmaOf: (word) => lookup(word)[0]?.lemma || ''
   }

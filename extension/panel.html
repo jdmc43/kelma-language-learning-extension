@@ -630,13 +630,12 @@
       <section class="settings-section" aria-labelledby="lang-roman-title">
         <h2 id="lang-roman-title" class="section-title">Romanization</h2>
         <div class="segmented" role="radiogroup" aria-labelledby="lang-roman-title">
-          <label><input type="radio" name="lang-roman-style" value="both"><span>Under words</span></label>
-          <label><input type="radio" name="lang-roman-style" value="romanized"><span>Instead</span></label>
-          <label><input type="radio" name="lang-roman-style" value="off"><span>Off</span></label>
+          <label><input type="radio" name="lang-roman-style" value="off"><span>Original</span></label>
+          <label><input type="radio" name="lang-roman-style" value="both"><span>Hybrid</span></label>
+          <label><input type="radio" name="lang-roman-style" value="romanized"><span>Romanized only</span></label>
         </div>
         <p id="lang-roman-note" class="fine"></p>
         <div id="lang-roman-languages" class="settings-list" hidden></div>
-        <button id="lang-roman-key" type="button" class="link small align-start" data-page="key" hidden>Your OpenRouter key</button>
       </section>
       <section class="settings-section" aria-labelledby="lang-dialect-title">
         <h2 id="lang-dialect-title" class="section-title">Dialect</h2>
@@ -729,7 +728,7 @@
     <div id="settings-key" class="settings-page" hidden>
       <div class="page-head">
         <h1>Your OpenRouter key</h1>
-        <p class="fine">Optional. Meanings in context, romanization, the line’s translation and AI help on cards, paid with your own <a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">OpenRouter</a> credits. The key stays encrypted on this device and is never sent to Kelma.</p>
+        <p class="fine">Optional. Meanings in context, the line’s translation and AI help on cards, paid with your own <a href="https://openrouter.ai" target="_blank" rel="noopener noreferrer">OpenRouter</a> credits. The key stays encrypted on this device and is never sent to Kelma.</p>
       </div>
       <p id="vault-status" class="vault-status"><svg class="ico"><use href="#i-lock"/></svg><span></span></p>
       <p id="vault-notice" class="message warning" hidden>An older, unencrypted copy of your key was removed. Rotate it in OpenRouter before adding it again.</p>
@@ -748,7 +747,7 @@
       </form>
       <p id="vault-error" class="message error" role="alert" hidden></p>
       <label id="vault-model" class="field" hidden>
-        <span class="label">Model for meanings, romanization and translations</span>
+        <span class="label">Model for meanings and translations</span>
         <input id="openrouter-text-model" type="text" maxlength="200" spellcheck="false" placeholder="e.g. google/gemini-2.5-flash">
       </label>
       <div class="actions">
@@ -945,12 +944,11 @@
       <section id="subtitle-roman" class="option-group" hidden>
         <h3 id="roman-title">Romanization</h3>
         <div class="segmented" role="radiogroup" aria-labelledby="roman-title">
-          <label><input type="radio" name="roman-style" value="both"><span>Under words</span></label>
-          <label><input type="radio" name="roman-style" value="romanized"><span>Instead</span></label>
-          <label><input type="radio" name="roman-style" value="off"><span>Off</span></label>
+          <label><input type="radio" name="roman-style" value="off"><span>Original</span></label>
+          <label><input type="radio" name="roman-style" value="both"><span>Hybrid</span></label>
+          <label><input type="radio" name="roman-style" value="romanized"><span>Romanized only</span></label>
         </div>
         <p id="roman-note" class="fine"></p>
-        <button id="roman-settings" type="button" class="link small align-start" hidden>Add or unlock your key</button>
       </section>
 
       <section class="option-group">

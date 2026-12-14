@@ -1,5 +1,5 @@
 import { languageCode } from './languages.js'
-import { storeGet, storeSet } from './store.js'
+import { storeRemove } from './store.js'
 
 // Languages written in another script than Latin: Kelma shows how their words
 // sound in Latin letters (romanization), on by default.
@@ -73,31 +73,30 @@ export function romanizeLine(parts, romanOf) {
   return any ? out.replace(/\s+/g, ' ').trim() : ''
 }
 
-const CACHE_PREFIX = 'lle.roman:'
-const CACHE_LIMIT = 20_000
 const BATCH = 60
 const PAUSE_MS = 30_000
 
-// What a language's words sound like in Latin letters, remembered in this
-// browser. `source()` is the current provider, or null when there is none:
-// { words(list, language) } romanizes up to 60 words and, for Kelma,
-// { all(list, language) } a whole track in one request. Both resolve to
-// { word: romanization }.
-export function createRomanizer({ source, onUpdate, storage = { get: storeGet, set: storeSet } }) {
+// The romanizations an AI wrote before Kelma romanized words itself (kept per language in this
+// browser): no longer read, so removed once.
+const OLD_CACHE_PREFIX = 'lle.roman:'
+export const forgetOldRomanizations = (remove = storeRemove) =>
+  remove([...NON_LATIN].map(code => OLD_CACHE_PREFIX + code)).catch(() => {})
+
+// What a language's words sound like in Latin letters (this session's). `source()` is the
+// provider, or null when there is none: { words(list, language) } romanizes up to 60 words, and
+// { all(list, language) } a whole track at once. Both resolve to { word: romanization }.
+export function createRomanizer({ source, onUpdate }) {
   let code = ''
   let language = ''
   let known = new Map()
-  let loading = Promise.resolve()
   let generation = 0
   let pausedUntil = 0
-  let saveTimer = 0
   const asked = new Set() // requested this session (answered, in flight or unanswered)
   const inFlight = new Set()
 
   function setLanguage(name) {
     const next = languageCode(name) || String(name || '').trim().toLowerCase()
-    if (next === code) { language = name || language; return loading }
-    clearTimeout(saveTimer)
+    if (next === code) { language = name || language; return Promise.resolve() }
     generation++
     code = next
     language = name
@@ -105,25 +104,8 @@ export function createRomanizer({ source, onUpdate, storage = { get: storeGet, s
     asked.clear()
     inFlight.clear()
     pausedUntil = 0
-    if (!code || usesLatinScript(name)) { code = ''; loading = Promise.resolve(); return loading }
-    const key = CACHE_PREFIX + code
-    const ticket = generation
-    loading = storage.get(key).then(stored => {
-      if (ticket !== generation) return
-      for (const [word, roman] of Object.entries(stored?.[key] || {})) {
-        if (typeof roman === 'string' && roman) known.set(word, roman)
-      }
-    }).catch(() => {})
-    return loading
-  }
-
-  function save() {
-    clearTimeout(saveTimer)
-    const key = CACHE_PREFIX + code
-    saveTimer = setTimeout(() => {
-      while (known.size > CACHE_LIMIT) known.delete(known.keys().next().value)
-      void storage.set({ [key]: Object.fromEntries(known) }).catch(() => {})
-    }, 1500)
+    if (!code || usesLatinScript(name)) code = ''
+    return Promise.resolve()
   }
 
   /** The romanization of a key: a string, '' when none came back, undefined while unknown. */
@@ -134,7 +116,6 @@ export function createRomanizer({ source, onUpdate, storage = { get: storeGet, s
 
   /** Ask for the keys not known yet; `whole` uses the provider's one-request path. */
   async function request(keys, { whole = false } = {}) {
-    await loading
     const provider = source()
     if (!provider || !code || Date.now() < pausedUntil) return {}
     const want = [...new Set(keys)].filter(key => key && romanizable(key) && !known.has(key) && !asked.has(key))
@@ -164,7 +145,6 @@ export function createRomanizer({ source, onUpdate, storage = { get: storeGet, s
     } finally {
       if (ticket === generation) for (const key of want) inFlight.delete(key)
     }
-    if (Object.keys(fresh).length) save()
     onUpdate?.(fresh, want)
     return fresh
   }
