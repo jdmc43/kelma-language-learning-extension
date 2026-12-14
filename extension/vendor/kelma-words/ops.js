@@ -13,12 +13,14 @@ export const emptyTables = () => ({ marks: {}, links: {}, forms: {}, userLemmas:
 export const WORD_STATES = ['unreviewed', 'inreview', 'memorizing', 'stable', 'ignored']
 export const LINK_HOWS = ['card-maker', 'linker', 'import', 'auto', 'migration']
 export const MEANING_SOURCES = ['you', 'kelma']
-const MAX_TEXT = 500
+// KelmaSync's limits, in UTF-8 bytes as it counts them (300 bytes: about 150 Arabic letters).
+const MAX_TEXT = 300
 const MAX_MEANING = 2000
 const MAX_FORMS = 200
+const utf8Length = (text) => new TextEncoder().encode(text).length
 const text = (value, max = MAX_TEXT) => {
   const clean = String(value ?? '').trim()
-  return clean !== '' && clean.length <= max && !/[\u0000\n\r]/.test(clean)
+  return clean !== '' && utf8Length(clean) <= max && !/[\u0000\n\r]/.test(clean)
 }
 
 /** Why an operation would be refused ('' when it is fine). */
@@ -33,7 +35,7 @@ export function operationError(op) {
     case 'unlink': return text(op.note) ? '' : 'unlink needs a note'
     case 'addForm': case 'removeForm': case 'clearForm': return text(op.form) ? '' : `${op.op} needs a form`
     case 'addLemma':
-      return String(op.lemma).startsWith('user:') && text(op.headword) && String(op.pos || '').length <= 40 && (op.forms || []).length <= MAX_FORMS && (op.forms || []).every((form) => text(form))
+      return String(op.lemma).startsWith('user:') && text(op.headword) && utf8Length(String(op.pos || '')) <= 40 && (op.forms || []).length <= MAX_FORMS && (op.forms || []).every((form) => text(form))
         ? '' : 'addLemma needs a user: lemma and a headword'
     case 'removeLemma': return String(op.lemma).startsWith('user:') ? '' : 'removeLemma needs a user: lemma'
     case 'setMeaning': return text(op.meaning, MAX_MEANING) && MEANING_SOURCES.includes(op.source) ? '' : 'setMeaning needs a meaning and a source'
