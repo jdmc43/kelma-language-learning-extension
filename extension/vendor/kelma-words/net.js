@@ -57,16 +57,29 @@ export function loadNet(net) {
   // the spellings it has under this key (Arabic: كِتَاب and كِتَابٌ).
   const put = (map, key, lemma, tags, sources, written) => {
     if (!key) return
-    let list = map.get(key)
-    if (!list) map.set(key, (list = []))
-    const had = list.find((hit) => hit.lemma === lemma)
-    if (!had) list.push({ lemma, tags, reliability: reliability(sources), spellings: [written] })
+    const list = map.get(key)
+    const had = list && list.find((hit) => hit.lemma === lemma)
+    const hit = had ? null : { lemma, tags, reliability: reliability(sources), spellings: rules.arabic ? [written] : null }
+    // A key's hits as an array of exactly its size (an empty array's first push reserves 17 slots).
+    if (!list) map.set(key, [hit])
+    else if (!had) map.set(key, [...list, hit])
     else {
       if (tags && had.tags) had.tags = [...new Set([...had.tags, ...tags])]
       had.reliability = Math.max(had.reliability, reliability(sources))
-      if (!had.spellings.includes(written)) had.spellings.push(written)
+      if (had.spellings && !had.spellings.includes(written)) had.spellings = [...had.spellings, written]
     }
   }
+  // Forms share their tag lists (a few thousand combinations stand for hundreds of thousands of forms).
+  const tagLists = new Map()
+  for (const lemma of lemmas) {
+    for (const row of lemma.forms) {
+      if (!Array.isArray(row[1])) continue
+      const id = String(row[1])
+      if (!tagLists.has(id)) tagLists.set(id, row[1])
+      row[1] = tagLists.get(id)
+    }
+  }
+  tagLists.clear()
   for (const lemma of lemmas) {
     put(exact, lemma.key, lemma, null, lemma.sources, lemma.spelling)
     if (folded) put(folded, foldKey(lemma.key), lemma, null, lemma.sources, lemma.spelling)
@@ -85,7 +98,7 @@ export function loadNet(net) {
   // Confidence: the link's reliability × how it was found × (Arabic script) how its
   // marks compare × the lemma's share of the word's candidates (by frequency, smoothed).
   const shape = (hits, key, via, written = '') => {
-    let rows = hits.map((hit) => ({ hit, marks: '', factor: 1, spelling: hit.spellings[0] }))
+    let rows = hits.map((hit) => ({ hit, marks: '', factor: 1, spelling: hit.spellings?.[0] || hit.lemma.spelling }))
     if (rules.arabic) {
       const marked = (via === '' || via === 'alternate') && annotated(written)
       rows = rows.map((row) => {

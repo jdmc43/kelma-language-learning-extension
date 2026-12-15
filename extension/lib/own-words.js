@@ -34,6 +34,9 @@ export function browserLexicon({ version = LEXICON_VERSION, fetchImpl = (...args
   }
   return createLexicon({
     version,
+    // The panel keeps the nets it used last within ~300 MB (a large net takes 50–150 MB in memory); one let go is
+    // read again from the browser's cache.
+    budget: 300e6,
     async bytesOf(code) {
       const url = netUrl(code, version)
       const cache = await openCache()
