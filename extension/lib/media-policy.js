@@ -8,7 +8,8 @@ export const MAX_RESOURCE_BYTES = 1024 * 1024 * 1024
 export const CHUNK_BYTES = 1024 * 1024
 
 // Only Kelma pages may ask for anything.
-export const KELMA_ORIGINS = ['https://kelma.tech', 'https://www.kelma.tech', 'https://rolling.kelma.tech']
+// kelmaimmersion.com: Kelma Immersion's own address (kelma.tech's Immersion pages move there).
+export const KELMA_ORIGINS = ['https://kelma.tech', 'https://www.kelma.tech', 'https://rolling.kelma.tech', 'https://kelmaimmersion.com', 'https://www.kelmaimmersion.com']
 export const kelmaPage = origin => KELMA_ORIGINS.includes(String(origin || ''))
 
 function ipv4Private(host) {
