@@ -4,7 +4,7 @@
 // approves, "Use this scene" on Immersion's YouTube player, and media the
 // learner chose to save from This page.
 import {
-  CHUNK_BYTES, SUBTITLE_ONLY_BYTES, byteLimit, checkUrl, kelmaPage, looksLikeMedia, rangeHeader, referrerFor
+  CHUNK_BYTES, KELMA_ORIGINS, SUBTITLE_ONLY_BYTES, byteLimit, checkUrl, kelmaPage, looksLikeMedia, rangeHeader, referrerFor
 } from './media-policy.js'
 
 const api = globalThis.browser ?? globalThis.chrome
@@ -338,7 +338,7 @@ export function serveKelmaSite() {
 
   // Kelma tabs open from before an install or update get the bridge at once.
   api.runtime.onInstalled.addListener(async () => {
-    const tabs = await api.tabs.query({ url: ['https://kelma.tech/*', 'https://www.kelma.tech/*', 'https://rolling.kelma.tech/*'] }).catch(() => [])
+    const tabs = await api.tabs.query({ url: KELMA_ORIGINS.map(origin => `${origin}/*`) }).catch(() => [])
     for (const tab of tabs) {
       if (tab.id !== undefined) await api.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['kelma-bridge.js'] }).catch(() => {})
     }

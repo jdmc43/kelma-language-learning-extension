@@ -4,8 +4,8 @@ import test from 'node:test'
 import { byteLimit, checkUrl, kelmaPage, looksLikeMedia, MAX_RESOURCE_BYTES, rangeHeader, referrerFor } from '../extension/lib/media-policy.js'
 
 test('only Kelma pages may ask, and never for the learner’s own network', () => {
-  for (const origin of ['https://kelma.tech', 'https://www.kelma.tech', 'https://rolling.kelma.tech']) assert.equal(kelmaPage(origin), true, origin)
-  for (const origin of ['https://evil.example', 'https://kelma.tech.evil.example', 'https://kelma.tech:8443', 'http://kelma.tech', 'chrome-extension://abc']) {
+  for (const origin of ['https://kelma.tech', 'https://www.kelma.tech', 'https://rolling.kelma.tech', 'https://kelmaimmersion.com', 'https://www.kelmaimmersion.com']) assert.equal(kelmaPage(origin), true, origin)
+  for (const origin of ['https://evil.example', 'https://kelma.tech.evil.example', 'https://kelmaimmersion.com.evil.example', 'https://kelma.tech:8443', 'http://kelma.tech', 'chrome-extension://abc']) {
     assert.equal(kelmaPage(origin), false, origin)
   }
   assert.equal(checkUrl('https://cdn.example.com/a.m3u8').pattern, 'https://cdn.example.com/*')
@@ -39,7 +39,7 @@ test('download limits, ranges and referrers', () => {
 test('the manifest: Kelma pages get the bridge in every frame; media sites stay optional', async () => {
   const manifest = JSON.parse(await readFile(new URL('../extension/manifest.json', import.meta.url), 'utf8'))
   const [bridge] = manifest.content_scripts
-  assert.deepEqual(bridge.matches, ['https://kelma.tech/*', 'https://www.kelma.tech/*', 'https://rolling.kelma.tech/*'])
+  assert.deepEqual(bridge.matches, ['https://kelma.tech/*', 'https://www.kelma.tech/*', 'https://rolling.kelma.tech/*', 'https://kelmaimmersion.com/*', 'https://www.kelmaimmersion.com/*'], 'kelma.tech and Kelma Immersion\'s own address')
   assert.deepEqual(bridge.js, ['kelma-bridge.js'])
   assert.equal(bridge.all_frames, true, 'Kelma frames inside the extension’s pages too')
   assert.deepEqual(manifest.optional_host_permissions, ['http://*/*', 'https://*/*'])
