@@ -62,13 +62,13 @@
     style = document.createElement('style')
     style.dataset.kelma = 'reader'
     style.textContent = `
-      ::highlight(kelma-new) { background-color: rgba(37, 99, 235, 0.2); text-decoration: underline 2px rgba(96, 165, 250, 0.95); text-underline-offset: 3px; }
-      ::highlight(kelma-learning) { background-color: rgba(249, 115, 22, 0.2); text-decoration: underline 2px rgba(251, 146, 60, 0.95); text-underline-offset: 3px; }
-      ::highlight(kelma-young) { background-color: rgba(124, 58, 237, 0.16); text-decoration: underline 2px rgba(167, 139, 250, 0.95); text-underline-offset: 3px; }
-      ::highlight(kelma-mature) { text-decoration: underline 2px rgba(16, 185, 129, 0.75); text-underline-offset: 3px; }
-      ::highlight(kelma-ignore) { color: rgba(120, 120, 120, 0.9); }
-      ::highlight(kelma-newlemma) { text-decoration: underline dotted 2px #a855f7; text-underline-offset: 3px; }
-      ::highlight(kelma-tap) { background-color: rgba(252, 211, 77, 0.85); color: #451a03; }`
+      ::highlight(kelma-new) { background-color: rgba(140, 133, 120, 0.22); text-decoration: underline 2px rgba(118, 112, 101, 0.9); text-underline-offset: 3px; }
+      ::highlight(kelma-learning) { background-color: rgba(59, 140, 96, 0.2); text-decoration: underline 2px rgba(21, 92, 57, 0.95); text-underline-offset: 3px; }
+      ::highlight(kelma-young) { background-color: rgba(86, 179, 130, 0.28); text-decoration: underline 2px rgba(29, 122, 76, 0.9); text-underline-offset: 3px; }
+      ::highlight(kelma-mature) { text-decoration: underline 2px rgba(29, 122, 76, 0.8); text-underline-offset: 3px; }
+      ::highlight(kelma-ignore) { color: rgba(118, 112, 101, 0.85); }
+      ::highlight(kelma-newlemma) { text-decoration: underline dotted 2px #155c39; text-underline-offset: 3px; }
+      ::highlight(kelma-tap) { background-color: rgba(111, 211, 155, 0.48); color: #0e1e15; }`
     ;(document.head || document.documentElement).append(style)
   }
 

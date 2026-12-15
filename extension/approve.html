@@ -6,10 +6,22 @@
   <title>Allow downloads · Kelma</title>
   <link rel="stylesheet" href="panel.css">
   <style>
-    main { display: grid; gap: 12px; max-width: 420px; padding: 26px 26px 22px; }
-    main > img { border-radius: 14px; }
-    h1 { font-size: 20px; margin-top: 6px; }
-    #origin { overflow-wrap: anywhere; }
+    body { display: grid; place-items: center; padding: 20px; }
+    main {
+      display: grid;
+      gap: 12px;
+      width: 100%;
+      max-width: 420px;
+      padding: 24px 24px 20px;
+      background: linear-gradient(to bottom, var(--surface) 0%, var(--surface-bot) 100%);
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--accent);
+      border-radius: 10px;
+      box-shadow: 0 3px 0 var(--card-lip), 0 10px 24px rgb(22 21 19 / 12%);
+    }
+    main > img { border-radius: 12px; border: 1px solid var(--line); }
+    h1 { font-size: 20px; margin-top: 4px; }
+    #origin { overflow-wrap: anywhere; color: var(--accent-strong); }
     .choices { display: grid; gap: 8px; margin-top: 8px; }
   </style>
 </head>
