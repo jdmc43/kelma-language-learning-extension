@@ -740,7 +740,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     input.checked = study.videoSettings?.newLemmaDots === true
     input.disabled = !streaksOn
     $('lemma-note').textContent = streaksOn
-      ? 'On words whose lemma you don’t have yet: a card or a mark adds one to your green flame. Synced with kelma.tech.'
+      ? 'On words whose lemma you don’t have yet: a card or a mark adds one to your purple flame. Synced with kelma.tech.'
       : 'They show while your streaks are on. Turn streaks on at kelma.tech to use them.'
   }
   $('lemma-dots').addEventListener('change', async event => {

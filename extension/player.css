@@ -15,7 +15,7 @@
   --accent-ink: #ffffff;
   --mustard-top: #248c58;
   --mustard-bot: #186b41;
-  --mustard-border: #125231;
+  --mustard-border: var(--accent-border);
   --card-lip: #d5cdbc;
   font: 14.5px/1.55 'Atkinson Hyperlegible Next', system-ui, sans-serif;
 }
@@ -56,7 +56,7 @@ body { display: grid; grid-template-rows: auto 1fr; background: var(--bg); color
   border: 1px solid var(--mustard-border); border-radius: 5px;
   background: linear-gradient(to bottom, var(--mustard-top) 0%, var(--mustard-bot) 100%);
   color: #ffffff; font-weight: 700; font-size: 13px; cursor: pointer;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), 0 2px 0 #104a2c;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), 0 1px 0 #104a2c;
   transition: transform .12s ease;
 }
 .button:hover { transform: translateY(-1px); }
@@ -71,7 +71,7 @@ video { width: 100%; height: 100%; max-height: calc(100vh - 90px); background: #
   background: var(--surface);
   border: 1.5px dashed var(--line);
   border-radius: 10px;
-  box-shadow: 0 3px 0 var(--card-lip);
+  box-shadow: 0 2px 0 var(--card-lip);
   text-align: center;
 }
 .empty h1 { font-family: 'Lexend', system-ui, sans-serif; margin: 0 0 8px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
