@@ -247,10 +247,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .welcome-mark:hover { transform: none; }
 .welcome-head h1 { font-size: 24px; max-width: 17ch; }
 .welcome-head p { color: var(--ink-2); font-size: 14.5px; }
-.welcome-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
-.welcome-steps li { display: flex; align-items: center; gap: 11px; }
+.welcome-steps { display: grid; gap: 6px; margin: 0; padding-left: 1.3em; list-style: decimal; font-size: 13.5px; color: var(--ink-2); }
+.welcome-steps li::marker { color: var(--accent); font-weight: 700; }
 .step-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 7px; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
-.welcome-steps li:nth-child(2) .step-icon { background: var(--mustard-soft); border-color: var(--mustard-border); color: var(--mustard); }
 .step-icon .ico { width: 16px; height: 16px; }
 .welcome-form {
   display: grid; gap: 12px; padding: 18px;
@@ -391,7 +390,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .track { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 2px 0 14px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); align-self: start; margin-top: 7px; }
 .dot[data-state='live'] { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-.dot[data-state='busy'] { background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
+.dot[data-state='busy'] { background: var(--warn); }
 .dot[data-state='attention'] { background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft); }
 .track-text { min-width: 0; }
 .track-text h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
@@ -788,7 +787,7 @@ kbd {
 .destructive { background: var(--danger); color: var(--surface); }
 .destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, var(--ink)); }
 
-/* ---- kelma.tech's Card Maker (warm beige / all-green — zero yellow or blue in light mode) ---- */
+/* ---- kelma.tech's Card Maker (warm beige and Kelma green) ---- */
 :root {
   --g50: #f7f3e8; --g100: #efeade; --g200: #e2dac9; --g300: #cfc7b6; --g400: #9b9487;
   --g500: #767065; --g600: #524e46; --g700: #3b3832; --g800: #292622; --g900: #1c1a17; --g950: #11100e;

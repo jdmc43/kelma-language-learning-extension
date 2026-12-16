@@ -71,5 +71,5 @@ fine on purpose; together they are a signature. Don't add them, and remove them 
 ## Checking
 
 The mechanical ones (uppercase tracking, marquees,
-infinite and overshoot animations, LED dots, sparkles, arrow CTAs, em dashes) are checked by Kelma Immersion's tests/design-tells.test.mjs; here, check by eye and with grep.
+infinite and overshoot animations, LED dots, sparkles, arrow CTAs, em dashes) are checked by tests/design-tells.test.mjs.
 Review the rest by eye: look at the page and ask whether each element is a decision or a default.
