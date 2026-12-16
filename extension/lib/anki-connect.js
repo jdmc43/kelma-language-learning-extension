@@ -258,15 +258,39 @@ export function fieldText(value) {
  * The words of the word fields and their best-known card: { key: state }.
  * Suspended cards count as their state unless `suspended` names another.
  */
+/** The word in a card's word field: one word or phrase (its first line, its first item), or ''. */
+export function fieldWord(card, field) {
+  const text = fieldText(card?.fields?.[field]?.value).split('\n')[0].split(/[;,、/]/)[0].trim()
+  const key = wordKey(text)
+  return key && key.split(' ').length <= 6 ? text : ''
+}
+
+/**
+ * A card's schedule as KelmaSync's card rows (what @kelma/words' rules read): its phase, interval
+ * in days, whether it is suspended, and when it was last reviewed. AnkiConnect's cardsInfo has no
+ * review time: the card's last change stands in for it (a review changes it; so do a few edits).
+ */
+export function cardSchedule(card) {
+  const type = Number(card?.type)
+  const reviewed = type !== 0 && Number(card?.mod) > 0
+  return {
+    note: String(card?.note ?? ''),
+    card: card?.cardId,
+    phase: ['new', 'learning', 'review', 'relearning'][type] || 'new',
+    // (A learning card's interval is negative: seconds.)
+    scheduledDays: Math.max(0, Number(card?.interval) || 0),
+    suspended: Number(card?.queue) === -1,
+    lastReview: reviewed ? Number(card.mod) * 1000 : 0
+  }
+}
+
 export function wordStates(cards, { fields = [], matureDays = 21, suspended = '' } = {}) {
   const out = {}
   for (const card of cards || []) {
     const state = Number(card?.queue) === -1 && suspended ? suspended : cardState(card, { matureDays })
     for (const field of fields) {
-      const text = fieldText(card?.fields?.[field]?.value)
-      // A word field holds one word or phrase (its first line).
-      const key = wordKey(text.split('\n')[0].split(/[;,、/]/)[0])
-      if (!key || key.split(' ').length > 6) continue
+      const key = wordKey(fieldWord(card, field))
+      if (!key) continue
       if (!out[key] || (RANK[state] || 0) > (RANK[out[key]] || 0)) out[key] = state
     }
   }

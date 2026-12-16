@@ -54,7 +54,7 @@ const localDay = (date = new Date()) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 // The requests that save the learner's words (kelma.tech's isKnownWordsChange).
-const WORDS_SAVED = /^\/(?:insert_known_word|update_known_word|link_word_to_card|sync_recognition)(?:[/?#]|$)/
+const WORDS_SAVED = /^\/(?:insert_known_word|update_known_word|link_word_to_card|sync_recognition|words\/ops)(?:[/?#]|$)/
 
 /** Kelma's API on a session token. onWordsSaved(): a request saved the learner's words. */
 export function createKelmaApi(token, fetcher = fetch, { onWordsSaved = () => {} } = {}) {
@@ -66,6 +66,12 @@ export function createKelmaApi(token, fetcher = fetch, { onWordsSaved = () => {}
   }
 
   return {
+    // The words the API works out (/user/words/*: states, resolve, changes, ops), for
+    // @kelma/words' client: request(method, path, body).
+    words: (method, path, body) => {
+      const relative = String(path).replace(/^\/user(?=\/)/, '')
+      return method === 'GET' ? kelmaRequest(relative, { token }, fetcher) : post(relative, body)
+    },
     videoSettings: () => get('/get-video-settings'),
     // The endpoint replaces every setting: pass the whole object read above.
     saveVideoSettings: settings => post('/insert-video-settings', settings),
@@ -83,11 +89,6 @@ export function createKelmaApi(token, fetcher = fetch, { onWordsSaved = () => {}
       const data = await post('/auto-translate', { text, from, to, ...(dialect ? { dialect } : {}), ...(deck ? { deck } : {}) })
       return Array.isArray(data?.translations) ? data.translations.filter(item => typeof item === 'string' && item.trim()) : []
     },
-    // Romanization, from Kelma's shared cache first: a line's words, or a whole
-    // track's (kept with the video so it opens romanized next time).
-    romanizeWords: async (words, from, sourceKey = '') => (await post('/transliterate-line', { words, from, sourceKey }))?.map || {},
-    romanizeAll: async (words, from, sourceKey = '') =>
-      (await post('/transliterate-content', { words, from, sourceKey }, { timeoutMs: 180_000 }))?.map || {},
     pronunciation: async ({ text, from, deck, context }, signal) => {
       const response = await post('/pronunciation-audio', { text, from, deck, context }, { raw: true, signal })
       return response.blob()

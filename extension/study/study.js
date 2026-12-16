@@ -6,13 +6,13 @@ import { createLiveEngine, liveQuality, whisperLanguage } from '../lib/live-subt
 import { SiteAccessError, createOverlayBridge, hasSiteAccess, isPlayerPage, requestAllSites, requestSiteAccess, videoFrame } from '../lib/overlay-bridge.js'
 import { newLemmaKeys } from '../lib/new-lemma-keys.js'
 import { fetchYouTubeCaptions, pageSource, pdfAddress, pickPageTrack, playerSource, readPageSubtitles, readStreamingTracks, readYouTubeCaptions, readYouTubeLanguages } from '../lib/page-subtitles.js'
-import { ROMANIZATION_KEY, createRomanizer, fromKelmaTransliteration, romanizable, romanizationMode, romanizationPreference, romanizeLine, toKelmaTransliteration, usesLatinScript } from '../lib/romanization.js'
+import { ROMANIZATION_KEY, createRomanizer, forgetOldRomanizations, fromKelmaTransliteration, romanizable, romanizationMode, romanizationPreference, romanizeLine, toKelmaTransliteration, usesLatinScript } from '../lib/romanization.js'
 import { createPageReader } from '../lib/page-reader.js'
 import { scenePayload } from '../lib/scene-payload.js'
 import { DEFAULT_SERVER } from '../lib/server-url.js'
 import { KEYS, storeGet, storeSet } from '../lib/store.js'
 import { syncDecks } from '../lib/sync-client.js'
-import { encode, pronunciationGuideAi, romanizeWords, suggestTranslations, translateLines } from '../lib/study-ai.js'
+import { encode, pronunciationGuideAi, suggestTranslations, translateLines } from '../lib/study-ai.js'
 import { dialectWord as dialectWordOnKey, grammarTip, speak, writeCardContent } from '../lib/card-writer.js'
 import { decodeToWav, wikimediaPhoto, wikimediaPronunciation } from '../lib/free-media.js'
 import { bothSidesForDeck } from '../lib/kelma-note.js'
@@ -21,8 +21,9 @@ import { createStudyTimer } from '../lib/study-timer.js'
 import { allowTabAudio, createTabAudio, playedWindow, tabAudioSupported } from '../lib/tab-audio.js'
 import { browserDecode, tappedLineAudio } from '../lib/scene-audio.js'
 import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
-import { connectWords, kelmaWords, localWords } from '../lib/word-store.js'
-import { cleanSelection, phraseRuns, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
+import { connectWords, kelmaWords, localWords, kelmaModelWords } from '../lib/word-store.js'
+import { ownModelWords, pickWordSource, sharedLexicon } from '../lib/own-words.js'
+import { cleanSelection, phraseRuns, rememberSplits, splitOf, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
 import { createAssistant } from './assistant.js'
 import { CONNECT_KEY, CONNECT_ONLY, createConnectCards, sceneMedia } from './connect-cards.js'
 import { createReviewCards } from './review-cards.js'
@@ -442,17 +443,28 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
 
   async function loadWords() {
     words = kelma
-      ? kelmaWords(kelma, {
-        // (Read when a word is saved: Auto Forms and Auto Meaning as they are now.)
+      // (On the new model, the API works the words out: kelmaModelWords; otherwise as before.)
+      ? kelmaModelWords(kelma, {
+        // (Read when a word is saved: Auto Meaning as it is now.)
         from: study.from, to: study.to, videoSettings: () => study.videoSettings, onPending: wordsSoon,
         extra: () => ({ deck: study.deck, ...(videoDialect.mode && videoDialect.name ? { dialect: videoDialect.name } : {}) })
       })
-      : connectCards.active()
-        // Kelma Review or Anki on this computer: the states of the learner's cards, under their own marks.
-        ? connectWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest, cardStates: options => connectCards.cardWordStates(options) })
-        : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest })
+      // Without Kelma: worked out here with the lexicon (own-words.js), over the tables on the
+      // learner's KelmaSync server or in this browser, with the cards of KelmaSync, Kelma Review or
+      // Anki; phrases, and languages without a net, on the word list as before.
+      : ownModelWords({
+        owner: session?.owner || 'none',
+        from: study.from,
+        dialect: deckDialect(study.deck).name,
+        legacy: connectCards.active()
+          // Kelma Review or Anki on this computer: the states of the learner's cards, under their own marks.
+          ? connectWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest, cardStates: options => connectCards.cardWordStates(options) })
+          : localWords(session?.owner || 'none', { from: study.from, suggest: openRouterSuggest }),
+        source: pickWordSource({ session, owner: session?.owner || 'none', connect: connectCards })
+      })
     wordsLoadedAt = Date.now()
     if (study.from) await words.load().catch(err => status(`Couldn’t load your words: ${err.message}`))
+    if (track) await words.resolve?.(track.cues.map(cue => cue.text)).catch(() => {})
     repaintStates()
     inspector.refresh()
   }
@@ -478,7 +490,12 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   // Words that would be a new lemma: Kelma's marks, with what the learner just
   // changed on screen counted at once (kelma.tech's rule).
   const dotsShown = () => Boolean(kelma) && streaksOn && study.videoSettings?.newLemmaDots === true
-  const dottedWords = states => (dotsShown() && lemmaMarks.size ? newLemmaKeys(lemmaMarks, key => states[key]) : new Set())
+  const dottedWords = states => {
+    if (!dotsShown()) return new Set()
+    // The new model: the API's dots (a word whose lemma isn't the learner's), as of now.
+    if (words.model && track) return new Set(track.cueKeys.flat().filter(key => !states[key] && words.model.dotOf(key)))
+    return lemmaMarks.size ? newLemmaKeys(lemmaMarks, key => states[key]) : new Set()
+  }
 
   // The learner's phrases in each line: cue index -> runs of its words.
   function trackPhrases() {
@@ -653,6 +670,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       if (lemmaMarks.size) { lemmaMarks = new Map(); repaintStates() }
       return
     }
+    // The new model: the dots come with the words the API resolved.
+    if (words.model) { repaintStates(); return }
     const keys = [...new Set(track.cueKeys.flat())].slice(0, 6000)
     try {
       const marks = await kelma.lemmas(study.from, keys, fresh)
@@ -686,8 +705,10 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const store = words
     void store.load().then(() => { if (words === store) { wordsChanged(); inspector.refresh() } }, () => {})
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') freshWords() })
-  window.addEventListener('focus', () => freshWords())
+  // The new model: what changed since (cheap), each time the panel comes back.
+  const freshStates = () => { if (words.model) void words.refresh().then(() => wordsChanged(), () => {}) }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { freshStates(); freshWords() } })
+  window.addEventListener('focus', () => { freshStates(); freshWords() })
   setInterval(() => { if (document.visibilityState === 'visible') freshWords() }, 5 * 60_000)
   api.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== 'kelma-words-changed' || sender.id !== api.runtime.id) return
@@ -697,7 +718,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     clearTimeout(wordsSignal)
     wordsSignal = setTimeout(() => freshWords(true), 400)
   })
-  // Kelma is writing a word's forms or meaning (Auto Forms, Auto Meaning, the linker's forms).
+  // Kelma is writing a word's meaning (Auto Meaning).
   function wordsSoon() {
     wordsSoonTimers.forEach(clearTimeout)
     wordsSoonTimers = [4000, 12000].map(ms => setTimeout(() => freshWords(true), ms))
@@ -994,7 +1015,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   function readerStates(keys) {
     const states = {}
     for (const key of keys) { const state = words.list.stateOf(key); if (state) states[key] = state }
-    if (dotsShown() && readerLemmas.size) {
+    if (dotsShown() && words.model) {
+      for (const key of keys) if (!states[key] && words.model.has(key) && words.model.dotOf(key)) states[key] = 'newlemma'
+    } else if (dotsShown() && readerLemmas.size) {
       const wanted = new Set(keys)
       for (const key of newLemmaKeys(readerLemmas, key => words.list.stateOf(key))) if (wanted.has(key) && !states[key]) states[key] = 'newlemma'
     }
@@ -1016,10 +1039,12 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     },
     async onWords(keys) {
       for (const key of keys) pageKeys.add(key)
+      // The new model: the page's words resolved by the API first (their states and dots).
+      if (words.model) await words.model.ensure(keys).catch(() => {})
       const states = readerStates(keys)
       Object.assign(pageStates, states)
       if (Object.keys(states).length) reader.states(states)
-      if (dotsShown() && study.from) {
+      if (dotsShown() && study.from && !words.model) {
         const marks = await kelma.lemmas(study.from, keys.slice(0, 6000)).catch(() => ({}))
         for (const [key, mark] of Object.entries(marks || {})) readerLemmas.set(key, mark)
         repaintReader()
@@ -1144,20 +1169,21 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   void storeGet(LIVE_MODEL).then(stored => { $('live-accurate').checked = stored[LIVE_MODEL] === 'accurate' }, () => {})
 
   // ---- Romanization ------------------------------------------------------------------------------
-  // How words in another script sound in Latin letters: from Kelma with a Kelma
-  // account, else from the learner's own OpenRouter key; none without either.
+  // How words in another script sound in Latin letters: Kelma's romanization (@kelma/words: the
+  // lexicon's readings and fixed rules, the same as kelma.tech's and Kelma Review's), worked out
+  // here, with or without an account; offline once a language's word list is downloaded.
+  const romanizerFor = from => sharedLexicon().romanizer(from, videoDialect.mode ? videoDialect.name || '' : '')
   function romanSource() {
-    if (kelma) {
-      const sourceKey = page?.local ? '' : page?.sourceKey || ''
-      return {
-        words: (list, from) => kelma.romanizeWords(list, from, sourceKey),
-        all: (list, from) => kelma.romanizeAll(list, from, sourceKey)
-      }
-    }
-    const token = getOpenRouterKey()
-    if (!token || !textModel) return null
-    return { words: (list, from) => romanizeWords({ token, model: textModel, words: list, from }) }
+    const words = async (list, from) => (await romanizerFor(from))?.words(list) || {}
+    return { words, all: words }
   }
+  // A word or phrase in Latin letters ('' when none of it reads: Latin already, or unknown), for a card's back.
+  async function romanizedText(text, from) {
+    const romanizer = await romanizerFor(from).catch(() => null)
+    const line = romanizer?.text(String(text || ''))
+    return line?.parts.some(part => part.roman) ? line.line : ''
+  }
+  void forgetOldRomanizations()
   const romanizer = createRomanizer({
     source: romanSource,
     onUpdate(fresh) {
@@ -1192,7 +1218,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   function romanizeTrack() {
     romanAhead = { start: -1, end: -1 }
     romanizeAhead(Math.max(0, playing))
-    if (track && kelma && romanMode() !== 'off') void romanizer.request(track.cueKeys.flat(), { whole: true }).catch(romanFailed)
+    if (track && romanMode() !== 'off') void romanizer.request(track.cueKeys.flat(), { whole: true }).catch(romanFailed)
   }
 
   function renderRoman() {
@@ -1205,11 +1231,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     toggle.title = mode !== 'off' ? `Romanization is on — hide it` : `Show ${language} in Latin letters`
     $('subtitle-roman').hidden = !applies
     for (const input of document.querySelectorAll('input[name="roman-style"]')) input.checked = input.value === mode
-    const missing = mode !== 'off' && !romanSource()
-    $('roman-note').textContent = missing
-      ? 'Romanization comes from your OpenRouter key. Unlock it and choose a model in Settings → Your OpenRouter key.'
-      : `How ${language} sounds, in Latin letters${mode === 'romanized' ? ' — hover a word for its script.' : '.'}`
-    $('roman-settings').hidden = !missing
+    $('roman-note').textContent = `How ${language} sounds, in Latin letters${mode === 'romanized' ? ' — hover a word for its script.' : '.'}`
   }
 
   function setRomanPreference(next, { save = true } = {}) {
@@ -1233,7 +1255,6 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       setRomanPreference(input.value === 'off' ? { ...romanPreference, on: false } : { on: true, style: input.value })
     })
   }
-  $('roman-settings').addEventListener('click', () => { sheet.close(); openKeySettings() })
 
   // ---- Transcript ----------------------------------------------------------------------------
   $('transcript-copy').addEventListener('click', () => {
@@ -1433,7 +1454,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     trackStatus('Putting the subtitles on the video…', 'busy')
     try {
       const states = trackStates()
-      await overlay.show(track.cues, tab, { lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], phrases: trackPhrases(), options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
+      const splits = Object.fromEntries(track.cues.map(cue => [cue.text, splitOf(cue.text)]).filter(([, parts]) => parts))
+      await overlay.show(track.cues, tab, { splits, lang: unspacedLanguage(lineLanguage()), states, lemmas: [...dottedWords(states)], phrases: trackPhrases(), options: overlayOptions(), translations: translator.all(), readings: Object.fromEntries([...readings].filter(([, parts]) => parts)), roman: { mode: romanMode(), map: romanizer.pick(track.cueKeys.flat()) } })
       live()
       // Its audio tracks, when it has several (asked a moment later: players list them once ready).
       renderAudioTracks([])
@@ -1524,6 +1546,15 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     translationAhead = { start: -1, end: -1 }
     translationTrouble = false
     offset = await loadOffset()
+    // The new model: the track's words resolved by the API (their lemmas, states and dots); a line written
+    // without spaces split into the words it found (the lexicon's), here and on the video.
+    if (words.model) {
+      await words.resolve(cues.map(cue => cue.text)).catch(() => {})
+      if (words.model?.partsOf) {
+        rememberSplits(cues.map(cue => [cue.text, words.model.partsOf(cue.text)]))
+        track.cueKeys = cues.map(cue => textParts(cue.text, lang || languageCode(study.from)).filter(part => part.word).map(part => wordKey(part.text)))
+      }
+    }
     scheduleLemmas(false, 300)
     await romanizer.setLanguage(romanLanguage())
     $('track-title').textContent = title
@@ -2113,7 +2144,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   // (A Latin-letter reading is a transliteration; kana or pinyin from a dictionary stays.)
   const cardReading = reading => (cardTransliteration || !/^[\p{Script=Latin}\p{M}\s\d.,'’ʼ()\[\]-]+$/u.test(String(reading || '')) ? String(reading || '') : '')
   const withoutTransliteration = card => (cardTransliteration ? card : { ...card, transliteration: '', dialect_transliteration: '' })
-  const ROMAN_STYLE_NAMES = { both: 'under words', romanized: 'instead of the script', off: 'off' }
+  const ROMAN_STYLE_NAMES = { off: 'original', both: 'hybrid', romanized: 'romanized only' }
   function studiedLanguages() {
     const names = [...Object.values(study.languages || {}).map(value => value?.from), study.from].filter(Boolean)
     return [...new Map(names.map(name => [languageCode(name), name])).entries()].filter(([code]) => code)
@@ -2122,11 +2153,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     if (!planReady) return
     const style = romanPreference.on ? romanPreference.style : 'off'
     for (const input of document.querySelectorAll('input[name="lang-roman-style"]')) input.checked = input.value === style
-    const missing = romanPreference.on && !romanSource()
-    $('lang-roman-note').textContent = missing
-      ? 'Romanization comes from Kelma (with a Kelma account) or your OpenRouter key: add or unlock it, and choose a model.'
-      : kelma ? 'From Kelma. The same setting as on kelma.tech, for the languages not written in Latin letters.' : 'From your OpenRouter key, for the languages not written in Latin letters.'
-    $('lang-roman-key').hidden = !missing || Boolean(kelma)
+    $('lang-roman-note').textContent = 'For the languages not written in Latin letters: as written, each word with its romanization, or romanized only. Kelma’s own romanization (dictionaries and fixed rules), the same as in Kelma Review' + (kelma ? ' and on kelma.tech (the same setting).' : '.')
     // Each language studied that isn't written in Latin letters: romanized, or not.
     const box = $('lang-roman-languages')
     const nonLatin = studiedLanguages().filter(([, name]) => !usesLatinScript(name))
@@ -2173,12 +2200,13 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       : 'How the word sounds in Latin letters, on the back of the card (blurred until tapped).'
     const dialects = decks.map(deck => [deck, deckDialect(deck)]).filter(([, value]) => value.name)
     $('language-summary').textContent = [
-      `Romanization ${ROMAN_STYLE_NAMES[style]}`,
+      `Romanization: ${ROMAN_STYLE_NAMES[style]}`,
       dialects.length ? `Dialect: ${dialects.map(([deck, value]) => `${value.name} for ${deck}`).slice(0, 2).join(', ')}` : decks.length ? 'Dialect: standard' : ''
     ].filter(Boolean).join(' · ')
   }
-  // ---- Settings → Your words (Kelma accounts): kelma.tech's Auto Forms, Auto Meaning, Auto Card Link ----
-  const WORD_SETTINGS = { 'words-auto-form': 'autoForm', 'words-auto-meaning': 'autoTranslate', 'words-auto-link': 'autoCardLink' }
+  // ---- Settings → Your words (Kelma accounts): kelma.tech's Auto Meaning, Auto Card Link (a word's forms are
+  // always the lexicon's) ----
+  const WORD_SETTINGS = { 'words-auto-meaning': 'autoTranslate', 'words-auto-link': 'autoCardLink' }
   function renderWordSettings() {
     $('words-row').hidden = !kelma
     if (!kelma) return
@@ -2187,8 +2215,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     for (const [id, key] of Object.entries(WORD_SETTINGS)) $(id).checked = settings[key] !== false
     const on = name => settings[name] !== false
     $('words-summary').textContent = [
-      on('autoForm') ? 'Forms added' : 'No forms',
-      on('autoTranslate') ? 'meanings filled in' : 'no meanings',
+      on('autoTranslate') ? 'Meanings filled in' : 'No meanings',
       on('autoCardLink') ? 'card words linked' : 'card words not linked'
     ].join(' · ').replace(/^./, letter => letter.toUpperCase())
   }
@@ -2271,7 +2298,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       non_english_sentences: foreign,
       forms: content.forms,
       ipa: content.ipa,
-      transliteration: cardTransliteration ? content.transliteration || (usesLatinScript(from) ? '' : romanOf(content.nonEnglishWord) || '') : '',
+      transliteration: cardTransliteration ? await romanizedText(content.nonEnglishWord, from) : '',
       dialect_word: dialectWord || '',
       dialect: dialectName,
       dialect_primary: Boolean(studied),
@@ -2346,7 +2373,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     const word = String(card?.non_english_word || '').trim()
     const tapped = String(card?.values?.origin?.text || '').trim()
     if (!card?.wordCard || !word) return
-    addedWords({ words: [{ form: word }, ...(tapped && wordKey(tapped) !== wordKey(word) ? [{ form: tapped }] : [])], status: 'new', rootText: word, cardId: card.noteId || '' })
+    addedWords({ words: [{ form: word }, ...(tapped && wordKey(tapped) !== wordKey(word) ? [{ form: tapped }] : [])], status: 'new', rootText: word, cardId: card.noteId || '', noteId: card.noteId || '' })
   }
 
   // Kelma's card into Kelma Review or Anki: as Kelma's card, or into the learner's note type.
@@ -2582,7 +2609,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   // with a state, and every word of its lemma, has none), as kelma.tech's applyAddedWords.
   function addedWords(payload) {
     if (!payload || !words?.applyAdded) return
-    void Promise.resolve(words.applyAdded(payload.words || [], { status: payload.status || 'new', rootText: payload.rootText || '', cardId: payload.cardId || '' }))
+    void Promise.resolve(words.applyAdded(payload.words || [], { status: payload.status || 'new', rootText: payload.rootText || '', cardId: payload.cardId || '', noteId: payload.noteId || '' }))
       .then(() => { wordsChanged(); inspector.refresh() }, () => {})
     // Kelma writes the word's forms and meaning after linking it (Auto Forms, Auto
     // Meaning): read once they're there. (kelma.tech's own page doesn't say: always.)
@@ -2661,9 +2688,10 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
         }
         return { noteId: await connectCards.addNow(values, captured, card.files ? fieldsMedia(card.files) : undefined) }
       }
-      const [cardId] = await editor.saveKelmaCard({ card: withoutTransliteration(card), files: card.files || {}, bothSides: bothSides() })
-      linkKelmaWord(card, cardId)
-      return {}
+      const saved = await editor.saveKelmaCard({ card: withoutTransliteration(card), files: card.files || {}, bothSides: bothSides() })
+      linkKelmaWord(card, saved.cardIds[0])
+      // (Its note in KelmaSync: the word links to it, for the words worked out here.)
+      return { noteId: saved.noteGuid }
     },
     addLabel: () => (connectCards.active() ? 'Adding to Kelma Review or Anki' : 'Uploading to KelmaSync'),
     addedTitle: () => (connectCards.active() ? 'Card added!' : 'Card uploaded!'),

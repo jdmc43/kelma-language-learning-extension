@@ -1,11 +1,10 @@
 // Kelma's card writer on the learner's own OpenRouter key: Kelma's own prompts
 // and rules (anki_ai_fastify utils/gpt_api.js getGpt, getExampleSentences,
 // grammarTipAi), so a card written here has what Kelma writes — the word and
-// its meaning, three example sentences each way, the word's forms, its IPA and
-// (non-Latin scripts) transliteration — and its audio from an OpenRouter speech
-// model (as Kelma's audio on an OpenRouter key).
+// its meaning, three example sentences each way, the word's forms and its IPA — and
+// its audio from an OpenRouter speech model (as Kelma's audio on an OpenRouter key).
+// A non-Latin word's romanization is Kelma's own (@kelma/words), not the model's.
 import { isSingleLexicalItem } from './free-media.js'
-import { usesLatinScript } from './romanization.js'
 import { encode, json, post, readBytes } from './study-ai.js'
 
 const OPENROUTER = 'https://openrouter.ai/api/v1'
@@ -14,7 +13,6 @@ const MAX_SPEECH = 2 * 1024 * 1024
 const fill = (template, vars) => template.replace(/\{\{(\w+)\}\}/g, (_, key) => (vars[key] != null ? String(vars[key]) : ''))
 
 const CARD_CONTENT = 'You translate {{from}} text to {{to}} and generate card content. The input may be a single word, phrase, or full sentence. Preserve the original surface form and meaning; do not reduce phrases/sentences to a single-word lemma. For {{from}}Word and {{to}}Word, return concise card-friendly text equivalents of the full input. Provide 2 arrays of 3 example sentences each: one array in {{to}}, one in {{from}}. If input is a single lexical item, forms may include inflections (plural, tense, gender, etc.). Forms are only inflections of this same word (same part of speech): never derived or related words (a noun made from a verb, an adjective from a noun, a compound), which are words of their own. If input is a phrase/sentence, forms should be an empty array. If a form is irregular, mark irregular=true else false. In each form entry, "form" is the actual inflected/conjugated word written in {{from}} (NOT a grammatical label), and "description" states ONLY its grammatical role (e.g. "singular", "plural", "past tense", "feminine possessive") — never the meaning or {{to}} translation, which would give away the answer. IPA can be empty when unavailable. Return JSON only.'
-const CARD_CONTENT_NON_LATIN = 'You translate {{from}} text to {{to}} and generate card content. The input may be a single word, phrase, or full sentence. Preserve the original surface form and meaning; do not reduce phrases/sentences to a single-word lemma. For {{from}}Word and {{to}}Word, return concise card-friendly text equivalents of the full input. Provide 2 arrays of 3 example sentences each: one array in {{to}}, one in {{from}}. If input is a single lexical item, forms may include inflections (plural, tense, gender, etc.). Forms are only inflections of this same word (same part of speech): never derived or related words (a noun made from a verb, an adjective from a noun, a compound), which are words of their own. If input is a phrase/sentence, forms should be an empty array. If a form is irregular, mark irregular=true else false. In each form entry, "form" is the actual inflected/conjugated word written in {{from}} (NOT a grammatical label), and "description" states ONLY its grammatical role (e.g. "singular", "plural", "past tense", "feminine possessive") — never the meaning or {{to}} translation, which would give away the answer. IPA can be empty when unavailable. Because {{from}} is not written in the Latin alphabet, also return a "transliteration": the Latin-letter romanization of the {{from}}Word — how it sounds, not a translation — using the standard romanization system for {{from}}. Return JSON only.'
 const EXAMPLE_SENTENCES = 'Generate example sentences for a language-learning flashcard. Return exactly 3 natural sentences in {{from}} and exactly 3 matching natural sentences in {{to}}. Return JSON only.'
 
 const compact = (value, max = 3) => (Array.isArray(value) ? value.map(item => String(item || '').trim()).filter(Boolean).slice(0, max) : [])
@@ -43,8 +41,7 @@ async function structured({ token, model, system, user, schema, maxTokens, signa
 
 /** The request Kelma sends to write a card (getGpt): its system prompt and JSON schema. */
 export function cardContentRequest({ text, from, to, sourceDialect = '', suggestedTranslation = '' }) {
-  const nonLatin = !usesLatinScript(from)
-  let system = fill(nonLatin ? CARD_CONTENT_NON_LATIN : CARD_CONTENT, { from, to })
+  let system = fill(CARD_CONTENT, { from, to })
   // Dialect mode: the input is a dialect form, interpreted and translated as that dialect.
   if (sourceDialect) {
     system += ` The input ${from} text is written in the ${sourceDialect} dialect of ${from}; interpret and translate it as ${sourceDialect}, not standard ${from}. The "${from}Word" you return should keep the original ${sourceDialect} form, and the "${to}Word" and sentences must reflect its ${sourceDialect} meaning.`
@@ -75,16 +72,12 @@ export function cardContentRequest({ text, from, to, sourceDialect = '', suggest
     ipa: { type: 'string', description: 'the IPA pronunciation of the word, if available' }
   }
   const required = [`${to}Word`, `${from}Word`, `${to}Sentences`, `${from}Sentences`, 'forms', 'ipa']
-  if (nonLatin) {
-    properties.transliteration = { type: 'string', description: `Latin-alphabet romanization of the ${from} source word. Return an empty string unless the instructions ask for a transliteration.` }
-    required.push('transliteration')
-  }
-  return { system, user: String(text || ''), schema: { type: 'object', properties, required, additionalProperties: false }, nonLatin }
+  return { system, user: String(text || ''), schema: { type: 'object', properties, required, additionalProperties: false } }
 }
 
 /**
  * The card's content, as Kelma writes it: { englishWord, nonEnglishWord, engSentences,
- * nonEngSentences, forms, ipa, transliteration }.
+ * nonEngSentences, forms, ipa }.
  */
 export async function writeCardContent({ token, model, text, from, to, sourceDialect = '', suggestedTranslation = '', signal }, fetcher = fetch) {
   if (!token || !model?.trim()) throw new Error('Unlock your OpenRouter key and choose a model in Settings → Your OpenRouter key.')
@@ -108,8 +101,7 @@ export async function writeCardContent({ token, model, text, from, to, sourceDia
     engSentences,
     nonEngSentences,
     forms,
-    ipa: String(content.ipa || '').trim(),
-    transliteration: request.nonLatin ? String(content.transliteration || '').trim() : ''
+    ipa: String(content.ipa || '').trim()
   }
 }
 

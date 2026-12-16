@@ -1,6 +1,6 @@
 import {
-  CARD_PARTS, CONNECT_DEFAULT_URL, KELMA_NOTE_MAPPING, KELMA_NOTE_TYPE, buildNote, cleanMapping, createConnect, guessFields,
-  kelmaNoteType, latestNote, normalizeConnectUrl, partHtml, wordQuery, wordStates
+  CARD_PARTS, CONNECT_DEFAULT_URL, KELMA_NOTE_MAPPING, KELMA_NOTE_TYPE, buildNote, cardSchedule, cleanMapping, createConnect, fieldWord,
+  guessFields, kelmaNoteType, latestNote, normalizeConnectUrl, partHtml, wordQuery, wordStates
 } from '../lib/anki-connect.js'
 import { KELMA_NOTE_TYPE as KELMA_CARD_TYPE, kelmaNoteModel, kelmaNotes } from '../lib/kelma-note.js'
 import { sitePattern } from '../lib/overlay-bridge.js'
@@ -65,8 +65,9 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
   let models = []
   let decks = []
   let reachable = null // null: not tried; true; or the error
-  let wordCache = null // { id, builtAt, states, cards }
+  let wordCache = null // { id, builtAt, states, cards, rows }
   let building = null
+  let linkedCache = { at: 0, notes: '', rows: [] } // the cards of notes linked outside the word field's cards
 
   const client = () => createConnect({ url: config.url, key: config.key })
   const mapping = () => cleanMapping(config.mappings[config.model] || guessFields(fieldNames), fieldNames)
@@ -135,8 +136,11 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
         const kelmaCards = wordField() === KELMA_WORDS
         const ids = await connect.findCards(kelmaCards ? kelmaWordsQuery(decks) : wordQuery([wordField()], decks))
         const cards = await connect.cardsInfo(ids)
-        const states = wordStates(cards, { fields: [kelmaCards ? 'Back' : wordField()] })
-        wordCache = { id: wordsId(), builtAt: Date.now(), states, cards: ids.length }
+        const field = kelmaCards ? 'Back' : wordField()
+        const states = wordStates(cards, { fields: [field] })
+        // Each card's schedule and its field's word too (the words worked out with the lexicon).
+        const rows = cards.map(card => ({ ...cardSchedule(card), word: fieldWord(card, field) }))
+        wordCache = { id: wordsId(), builtAt: Date.now(), states, cards: ids.length, rows }
         await storeSet({ [WORDS_KEY]: wordCache })
         onWords()
         return wordCache
@@ -154,6 +158,32 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     if (fresh || stale) await rebuildWords().catch(err => { $('connect-words-status').textContent = err.message })
     return wordCache?.id === wordsId() ? wordCache.states : {}
   }
+  /**
+   * The cards for the words worked out with the lexicon: the word field's cards (each with its
+   * word) and the cards of other notes the learner's words link to (a card added from here).
+   */
+  async function modelCards({ notes = [], fresh = false } = {}) {
+    if (!active()) return { cards: [], fieldWords: [] }
+    if (wordField()) await cardWordStates({ fresh })
+    const rows = wordCache?.id === wordsId() ? wordCache.rows || [] : []
+    const known = new Set(rows.map(row => row.note))
+    const missing = [...new Set(notes)].filter(note => /^\d+$/.test(note) && !known.has(note)).sort()
+    let linked = []
+    if (missing.length) {
+      const wanted = missing.join(',')
+      if (fresh || linkedCache.notes !== wanted || Date.now() - linkedCache.at > 60_000) {
+        const connect = client()
+        const cards = await connect.cardsInfo(await connect.findCards(`nid:${wanted}`)).catch(() => null)
+        if (cards) linkedCache = { at: Date.now(), notes: wanted, rows: cards.map(cardSchedule) }
+      }
+      linked = linkedCache.rows
+    }
+    return {
+      cards: [...rows.map(({ word, ...row }) => row), ...linked],
+      fieldWords: rows.filter(row => row.word).map(row => ({ word: row.word, note: row.note }))
+    }
+  }
+
   function renderWordsStatus() {
     const box = $('connect-words-status')
     if (!wordField()) { box.textContent = 'Choose the field that holds the word.'; return }
@@ -318,6 +348,21 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
     check,
     renderSettings,
     cardWordStates,
+    modelCards,
+    /** Kelma Review's own words through KelmaConnect 1.1 (null: an older one, or Anki). */
+    async kelmaWords() {
+      if (!active()) return null
+      const connect = client()
+      try {
+        await connect.invoke('kelmaWordLanguages')
+      } catch {
+        return null
+      }
+      return {
+        data: language => connect.invoke('kelmaWords', { language }, { wait: 60_000 }),
+        operations: operations => connect.invoke('kelmaWordOperations', { operations }, { wait: 60_000 })
+      }
+    },
     decks: async () => {
       decks = await client().deckNames()
       return decks
@@ -331,6 +376,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
         deck: deckName(), model: config.model, mapping: mapping(), values, media,
         tags: config.tags.split(/[\s,]+/), allowDuplicate: !config.noDuplicates
       }))
+      linkedCache = { ...linkedCache, at: 0 }
       const key = wordKey(values.word || '')
       if (key && wordCache?.states && !wordCache.states[key]) { wordCache.states[key] = 'new'; onWords() }
       return id
@@ -355,6 +401,7 @@ export function createConnectCards({ getStudy, status, onWords, onChange }) {
         }))
       }
       const [cardId] = await connect.findCards(`nid:${noteIds[0]}`).catch(() => [])
+      linkedCache = { ...linkedCache, at: 0 }
       const key = wordKey(card.non_english_word || '')
       if (key && wordCache?.states && !wordCache.states[key]) { wordCache.states[key] = 'new'; onWords() }
       return { noteId: noteIds[0], noteIds, cardId: cardId ?? null }

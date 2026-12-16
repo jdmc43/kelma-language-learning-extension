@@ -2,7 +2,8 @@ import { arabicMatcher, isArabicFamily, stripArabicMarks } from './known-word-ke
 
 // A word: letters or digits, with marks, joined by apostrophes or hyphens
 // (the same rule as kelma.tech's subtitles, so keys match the learner's list).
-export const WORD_PATTERN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
+// A zero-width non-joiner inside a word (Persian می‌خواهم) keeps it one word.
+export const WORD_PATTERN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑\u200c-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu
 
 export const STATES = Object.freeze(['new', 'learning', 'young', 'mature', 'ignore'])
 export const STATE_LABELS = Object.freeze({ new: 'New', learning: 'Learning', young: 'Young', mature: 'Mature', ignore: 'Ignore' })
@@ -21,12 +22,32 @@ function segmenter(code) {
   return segmenters.get(code)
 }
 
+// Lines written without spaces, split into the words the learner's word list found in them (the Kelma lexicon's
+// words, @kelma/words' partsOf), so the panel and the video's line show the words every Kelma app shows.
+const splits = new Map()
+const SPLITS_KEPT = 5000
+
+/** The word list's split of lines ([line, parts]); only lines written without spaces are kept. */
+export function rememberSplits(entries) {
+  for (const [line, parts] of entries) {
+    if (!parts?.some(part => part.word) || !UNSPACED_SCRIPT.test(line)) continue
+    splits.delete(line)
+    splits.set(line, parts.map(part => ({ text: part.text, word: Boolean(part.word) })))
+  }
+  while (splits.size > SPLITS_KEPT) splits.delete(splits.keys().next().value)
+}
+
+/** A line's split as the word list found it, or null. */
+export const splitOf = line => splits.get(String(line ?? '')) || null
+
 /**
- * The text as words and the text between them: [{ text, word }]. With a
- * language written without spaces (its code), runs of its script are split
- * into words by the browser.
+ * The text as words and the text between them: [{ text, word }]. A line written without spaces: the words the
+ * word list found in it (rememberSplits), else, with its language's code, runs of its script split into words by
+ * the browser.
  */
 export function textParts(value, language = '') {
+  const split = splitOf(value)
+  if (split) return split.map(part => ({ ...part }))
   const code = unspacedLanguage(language)
   const parts = spacedParts(value)
   if (!code) return parts

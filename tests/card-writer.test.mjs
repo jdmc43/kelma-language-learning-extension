@@ -63,7 +63,8 @@ test('Kelma’s card prompt (getGpt): its words, the schema, dialect mode and th
   assert.doesNotMatch(latin.system, /transliteration/)
   assert.deepEqual(latin.schema.required, ['EnglishWord', 'GermanWord', 'EnglishSentences', 'GermanSentences', 'forms', 'ipa'])
   const arabic = cardContentRequest({ text: 'بزاف', from: 'Arabic', to: 'English', sourceDialect: 'Moroccan', suggestedTranslation: 'a lot' })
-  assert.ok(arabic.schema.required.includes('transliteration'))
+  assert.ok(!arabic.schema.required.includes('transliteration'), 'the romanization is Kelma’s, not the model’s')
+  assert.doesNotMatch(arabic.system, /transliteration/)
   assert.match(arabic.system, /written in the Moroccan dialect of Arabic/)
   assert.match(arabic.system, /The intended English meaning of the input is "a lot"/)
 })
@@ -84,7 +85,7 @@ test('writing a card on the key: the request, the answer, and more examples when
   assert.equal(calls[0].body.response_format.type, 'json_schema')
   assert.equal(calls[0].body.messages[1].content, 'Haus')
   assert.equal(calls.length, 2)
-  assert.deepEqual(content, { englishWord: 'house', nonEnglishWord: 'Haus', engSentences: ['a', 'b', 'c'], nonEngSentences: ['A', 'B', 'C'], forms: [{ form: 'Häuser', description: 'plural', irregular: false }], ipa: 'haʊ̯s', transliteration: '' })
+  assert.deepEqual(content, { englishWord: 'house', nonEnglishWord: 'Haus', engSentences: ['a', 'b', 'c'], nonEngSentences: ['A', 'B', 'C'], forms: [{ form: 'Häuser', description: 'plural', irregular: false }], ipa: 'haʊ̯s' })
   assert.deepEqual(jsonObject('Sure: {"a":1} done'), { a: 1 })
 })
 
