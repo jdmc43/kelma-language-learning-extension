@@ -59,11 +59,11 @@
   --card-lip: #d5cdbc;
   --shadow: 0 1px 0 #d5cdbc;
   --shadow-lift: 0 12px 32px rgb(22 21 19 / 22%);
-  /* Learning states (all-green progression, zero yellow or blue). */
-  --s-new: #8c8578;
-  --s-learning: #3b8c60;
-  --s-young: #56b382;
-  --s-mature: #1d7a4c;
+  /* Learning states, in Kelma's colours (as on Kelma Immersion and in Kelma Review). */
+  --s-new: #3b82f6;
+  --s-learning: #f97316;
+  --s-young: #8b5cf6;
+  --s-mature: #16a34a;
   --s-ignore: #767065;
   --radius-s: 5px;
   --radius: 6px;
@@ -114,10 +114,10 @@
     --card-lip: #0f1115;
     --shadow: 0 1px 0 #0f1115;
     --shadow-lift: 0 14px 40px rgb(0 0 0 / 50%);
-    --s-new: #9c968a;
-    --s-learning: #52b881;
-    --s-young: #84deb0;
-    --s-mature: #6fd39b;
+    --s-new: #60a5fa;
+    --s-learning: #fb923c;
+    --s-young: #a78bfa;
+    --s-mature: #22c55e;
     --s-ignore: #8c9097;
   }
 }
@@ -313,7 +313,6 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
   background: var(--c-bg);
   border-color: var(--c-bd);
 }
-.flame[data-state='lit'] .ico { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--c) 45%, transparent)); }
 .flame[data-state='risk'], .flame[data-state='rest'] {
   color: var(--c);
   background: color-mix(in srgb, var(--c-bg) 55%, transparent);

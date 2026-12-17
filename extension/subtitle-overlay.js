@@ -41,16 +41,17 @@
     /* Punctuation stays level with the words above their romanization. */
     .line.both .p { display: inline-flex; flex-direction: column; vertical-align: bottom; margin: 0.08em 0; }
     .line.both .p::after { content: '\\00a0'; font-size: 0.56em; }
-    .s-new { background: rgba(37, 99, 235, 0.35); box-shadow: inset 0 -3px 0 rgba(96, 165, 250, 0.9); }
-    .s-learning { background: rgba(249, 115, 22, 0.35); box-shadow: inset 0 -3px 0 rgba(251, 146, 60, 0.9); }
-    .s-young { background: rgba(124, 58, 237, 0.32); box-shadow: inset 0 -3px 0 rgba(167, 139, 250, 0.9); }
-    .s-mature { box-shadow: inset 0 -3px 0 rgba(52, 211, 153, 0.75); }
+    /* A word's state: a thin line under it in Kelma's colour, no fill (as on Kelma Immersion). */
+    .s-new { box-shadow: inset 0 -2px 0 #3b82f6; }
+    .s-learning { box-shadow: inset 0 -2px 0 #f97316; }
+    .s-young { box-shadow: inset 0 -2px 0 #8b5cf6; }
+    .s-mature { box-shadow: inset 0 -2px 0 rgba(34, 197, 94, 0.6); }
     .s-ignore { opacity: 0.6; }
     /* A word that would be a new lemma (its lemma isn't among the learner's words): a purple dot. */
     .w.nl { position: relative; }
     .w.nl::after { content: ''; position: absolute; left: 50%; top: 0; width: 0.26em; height: 0.26em; min-width: 4px; min-height: 4px;
       transform: translate(-50%, -55%); border-radius: 999px; background: #a855f7; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
-    .w.sel, .w.on { background: rgba(34, 211, 238, 0.45); box-shadow: none; }
+    .w.sel, .w.on { background: rgba(111, 211, 155, 0.3); box-shadow: inset 0 0 0 1px rgba(111, 211, 155, 0.7); }
     .nav { all: unset; pointer-events: auto; cursor: pointer; width: 1.5em; height: 1.5em; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff;
       display: grid; place-items: center; font-size: 0.8em; opacity: 0; transition: opacity .15s; }
     .nav, .grip { flex: none; }
