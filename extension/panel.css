@@ -1,23 +1,8 @@
-/* Kelma's unified all-ages sans-serif pair (SIL Open Font License): Lexend + Atkinson Hyperlegible Next. */
-@font-face {
-  font-family: 'Lexend';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400 700;
-  src: url('fonts/lexend.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400 700;
-  src: url('fonts/atkinson-hyperlegible-next.woff2') format('woff2');
-}
-
+/* Kelma's look: the system's own typeface (San Francisco, Segoe UI, Roboto), no web fonts. */
 :root {
   color-scheme: light dark;
-  --font-heading: 'Lexend', system-ui, sans-serif;
-  --font-body: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --font-heading: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
   /* All-green warm light theme: Kelma green, forest green, sage, beige, warm black, warm gray. */
   --lemma: #a855f7; /* the new-lemma dot, as on Kelma Immersion */
   --bg: #f5f0e4;

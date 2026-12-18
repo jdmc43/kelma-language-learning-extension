@@ -17,5 +17,6 @@ test('the extension pages avoid the mechanical design tells', () => {
     assert.doesNotMatch(source, /marquee|ticker|word-strip/i, `${name}: auto-scrolling strip`)
     assert.doesNotMatch(source, /ledBreath|class="[^"]*\bled\b/, `${name}: LED dot`)
     assert.doesNotMatch(source, /✨|✦/, `${name}: sparkle`)
+    assert.doesNotMatch(source, /@font-face|Lexend|Atkinson|Space Grotesk|Plus Jakarta|Manrope|['"]Inter['"]/, `${name}: trendy web font`)
   }
 })
