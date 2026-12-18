@@ -41,48 +41,49 @@
     /* Punctuation stays level with the words above their romanization. */
     .line.both .p { display: inline-flex; flex-direction: column; vertical-align: bottom; margin: 0.08em 0; }
     .line.both .p::after { content: '\\00a0'; font-size: 0.56em; }
-    .s-new { background: rgba(37, 99, 235, 0.35); box-shadow: inset 0 -3px 0 rgba(96, 165, 250, 0.9); }
-    .s-learning { background: rgba(249, 115, 22, 0.35); box-shadow: inset 0 -3px 0 rgba(251, 146, 60, 0.9); }
-    .s-young { background: rgba(124, 58, 237, 0.32); box-shadow: inset 0 -3px 0 rgba(167, 139, 250, 0.9); }
-    .s-mature { box-shadow: inset 0 -3px 0 rgba(52, 211, 153, 0.75); }
+    /* A word's state: a thin line under it in Kelma's colour, no fill (as on Kelma Immersion). */
+    .s-new { box-shadow: inset 0 -2px 0 #3b82f6; }
+    .s-learning { box-shadow: inset 0 -2px 0 #f97316; }
+    .s-young { box-shadow: inset 0 -2px 0 #8b5cf6; }
+    .s-mature { box-shadow: inset 0 -2px 0 rgba(34, 197, 94, 0.6); }
     .s-ignore { opacity: 0.6; }
     /* A word that would be a new lemma (its lemma isn't among the learner's words): a purple dot. */
     .w.nl { position: relative; }
     .w.nl::after { content: ''; position: absolute; left: 50%; top: 0; width: 0.26em; height: 0.26em; min-width: 4px; min-height: 4px;
       transform: translate(-50%, -55%); border-radius: 999px; background: #a855f7; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
-    .w.sel, .w.on { background: rgba(34, 211, 238, 0.45); box-shadow: none; }
+    .w.sel, .w.on { background: rgba(111, 211, 155, 0.3); box-shadow: inset 0 0 0 1px rgba(111, 211, 155, 0.7); }
     .nav { all: unset; pointer-events: auto; cursor: pointer; width: 1.5em; height: 1.5em; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff;
       display: grid; place-items: center; font-size: 0.8em; opacity: 0; transition: opacity .15s; }
     .nav, .grip { flex: none; }
     .box:hover .nav { opacity: 1; }
-    .nav:focus-visible, .grip:focus-visible, .w:focus-visible { opacity: 1; outline: 2px solid #22d3ee; }
+    .nav:focus-visible, .grip:focus-visible, .w:focus-visible { opacity: 1; outline: 2px solid #6fd39b; }
     @media (hover: none) { .grip, .nav { opacity: 0.85; } }
     /* Fullscreen: the inspector inside the page (the side panel is hidden then). */
     .pop { position: fixed; z-index: 2147483647; box-sizing: border-box; width: min(380px, 92vw); padding: 14px 14px 12px; display: grid; gap: 10px;
-      border-radius: 16px; background: rgba(16, 20, 18, 0.94); color: #f2f5f3; box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08);
+      border-radius: 12px; background: rgba(22, 21, 19, 0.96); color: #ecebe6; box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.1);
       font: 500 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: start; pointer-events: auto; }
     .pop * { box-sizing: border-box; }
     .pop-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 4px; }
     .pop-word { font-size: 24px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-    .pop-roman { margin-top: 2px; color: rgba(242,245,243,.7); font-size: 14px; }
-    .pop-icon { all: unset; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: rgba(242,245,243,.8); cursor: pointer; }
+    .pop-roman { margin-top: 2px; color: rgba(236,235,230,.72); font-size: 14px; }
+    .pop-icon { all: unset; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: rgba(236,235,230,.82); cursor: pointer; }
     .pop-icon:hover { background: rgba(255,255,255,.12); color: #fff; }
     .pop-icon svg { width: 18px; height: 18px; }
     .pop-chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .pop-chip { all: unset; padding: 4px 11px; border-radius: 999px; background: rgba(255,255,255,.1); font-size: 13.5px; cursor: pointer; }
     .pop-chip:hover { background: rgba(255,255,255,.18); }
-    .pop-chip[aria-pressed="true"] { background: rgba(127,189,144,.3); box-shadow: inset 0 0 0 1px rgba(127,189,144,.75); }
-    .pop-note { color: rgba(242,245,243,.6); font-size: 12.5px; }
-    .pop-states { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 10px; background: rgba(255,255,255,.07); }
-    .pop-state { all: unset; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; border-radius: 7px; font-size: 12px; font-weight: 600; color: rgba(242,245,243,.8); cursor: pointer; }
+    .pop-chip[aria-pressed="true"] { background: rgba(111,211,155,.26); box-shadow: inset 0 0 0 1px rgba(111,211,155,.78); }
+    .pop-note { color: rgba(236,235,230,.64); font-size: 12.5px; }
+    .pop-states { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 8px; background: rgba(255,255,255,.07); }
+    .pop-state { all: unset; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; border-radius: 6px; font-size: 12px; font-weight: 600; color: rgba(236,235,230,.82); cursor: pointer; }
     .pop-state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
     .pop-state:hover { background: rgba(255,255,255,.08); }
     .pop-state[aria-checked="true"] { background: rgba(255,255,255,.14); color: #fff; box-shadow: inset 0 0 0 1px var(--c); }
-    .pop-make { all: unset; display: grid; place-items: center; min-height: 38px; border-radius: 10px; background: #7fbd90; color: #0e2318; font-weight: 700; cursor: pointer; }
-    .pop-make:hover { background: #add8b9; }
-    .pop-status { color: rgba(242,245,243,.75); font-size: 12.5px; }
+    .pop-make { all: unset; display: grid; place-items: center; min-height: 38px; border-radius: 7px; border: 1px solid #34875a; background: linear-gradient(to bottom, #5ec48c 0%, #44a671 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.26), 0 2px 0 #276e47; color: #0e1e15; font-weight: 700; cursor: pointer; }
+    .pop-make:hover { background: linear-gradient(to bottom, #70d49d 0%, #51b67f 100%); }
+    .pop-status { color: rgba(236,235,230,.75); font-size: 12.5px; }
     .pop-status.error { color: #fca5a5; }
-    .pop :focus-visible { outline: 2px solid #7fbd90; outline-offset: 2px; }
+    .pop :focus-visible { outline: 2px solid #6fd39b; outline-offset: 2px; }
     [hidden] { display: none !important; }`
 
   // The same words and keys as the panel (lib/words.js).
@@ -407,7 +408,7 @@
     }
 
     // ---- Fullscreen: the inspector inside the page ----
-    const STATE_NAMES = [['new', 'New', '#60a5fa'], ['learning', 'Learning', '#fb923c'], ['young', 'Young', '#a78bfa'], ['mature', 'Mature', '#34d399'], ['ignore', 'Ignore', '#9ca3af']]
+    const STATE_NAMES = [['new', 'New', '#9c968a'], ['learning', 'Learning', '#52b881'], ['young', 'Young', '#84deb0'], ['mature', 'Mature', '#6fd39b'], ['ignore', 'Ignore', '#8c9097']]
     const SPEAKER = 'M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z'
     const CLOSE = 'M6 18 18 6M6 6l12 12'
     // An outline icon (heroicons) from its path.

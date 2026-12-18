@@ -62,13 +62,13 @@
     style = document.createElement('style')
     style.dataset.kelma = 'reader'
     style.textContent = `
-      ::highlight(kelma-new) { background-color: rgba(37, 99, 235, 0.2); text-decoration: underline 2px rgba(96, 165, 250, 0.95); text-underline-offset: 3px; }
-      ::highlight(kelma-learning) { background-color: rgba(249, 115, 22, 0.2); text-decoration: underline 2px rgba(251, 146, 60, 0.95); text-underline-offset: 3px; }
-      ::highlight(kelma-young) { background-color: rgba(124, 58, 237, 0.16); text-decoration: underline 2px rgba(167, 139, 250, 0.95); text-underline-offset: 3px; }
-      ::highlight(kelma-mature) { text-decoration: underline 2px rgba(16, 185, 129, 0.75); text-underline-offset: 3px; }
-      ::highlight(kelma-ignore) { color: rgba(120, 120, 120, 0.9); }
+      ::highlight(kelma-new) { text-decoration: underline 2px #3b82f6; text-underline-offset: 3px; }
+      ::highlight(kelma-learning) { text-decoration: underline 2px #f97316; text-underline-offset: 3px; }
+      ::highlight(kelma-young) { text-decoration: underline 2px #8b5cf6; text-underline-offset: 3px; }
+      ::highlight(kelma-mature) { text-decoration: underline 2px rgba(34, 197, 94, 0.6); text-underline-offset: 3px; }
+      ::highlight(kelma-ignore) { color: rgba(118, 112, 101, 0.85); }
       ::highlight(kelma-newlemma) { text-decoration: underline dotted 2px #a855f7; text-underline-offset: 3px; }
-      ::highlight(kelma-tap) { background-color: rgba(252, 211, 77, 0.85); color: #451a03; }`
+      ::highlight(kelma-tap) { background-color: rgba(111, 211, 155, 0.45); }`
     ;(document.head || document.documentElement).append(style)
   }
 
