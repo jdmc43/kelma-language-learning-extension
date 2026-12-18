@@ -11,8 +11,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bar-top: #22252b;
-    --bar-bot: #14161a;
+    --bar-top: #30343b;
+    --bar-bot: #1f2227;
     --bar-text: #ecebe6;
     --muted: #8c9097;
     --back: #23221f;
