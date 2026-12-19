@@ -27,3 +27,13 @@ test('a streak flame is grey until today is met, and only then takes its colour'
   assert.match(css, /\.flame\[data-state='lit'\] \.ico \{ color: var\(--c\); opacity: 1; \}/)
   assert.doesNotMatch(css, /\.flame\[data-state='risk'\]/, 'a flame waiting on today is not tinted')
 })
+
+test('while Kelma makes subtitles, the sheet shows the step, percent and time so far, and the panel button says so', () => {
+  const sheet = readFileSync(new URL('../extension/study/subtitles-sheet.js', import.meta.url), 'utf8')
+  const study = readFileSync(new URL('../extension/study/study.js', import.meta.url), 'utf8')
+  assert.match(sheet, /\$\('subtitle-dialog-status'\)\.textContent = `\$\{making\.message\} · \$\{parts\.join\(' · '\)\}`/)
+  assert.match(sheet, /clock = setInterval\(showProgress, 1000\)/)
+  assert.match(sheet, /onMaking\(null\)/)
+  assert.match(study, /\$\('open-subtitles'\)\.textContent = makingSubtitles \? `Making subtitles…/)
+  assert.match(study, /\$\('open-subtitles'\)\.disabled = busy && !\$\('subtitles-dialog'\)\.open && !makingSubtitles/)
+})
