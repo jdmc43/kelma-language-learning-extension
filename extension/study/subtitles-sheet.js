@@ -35,13 +35,27 @@ const sheet = () => $('subtitles-dialog')
 // The Subtitles sheet: the video's own subtitles, subtitles Kelma makes, or a
 // file. With a Kelma account, what's made or uploaded is saved with the video
 // in the learner's library.
-export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack, run, status, allowAccess = () => {}, lookAgain = async () => {} }) {
+// onMaking({ percent }) while Kelma makes subtitles (null when done), for the panel's Subtitles button.
+export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack, run, status, onMaking = () => {}, allowAccess = () => {}, lookAgain = async () => {} }) {
   let job = null // the subtitles Kelma is making: an AbortController
+  let making = null // { message, percent, started }
+  let clock = 0
 
+  // The step, how far along and the time so far, so a slow step still shows it's running.
+  function showProgress() {
+    if (!making) return
+    const seconds = Math.floor((Date.now() - making.started) / 1000)
+    const parts = [making.percent ? `${making.percent}%` : '', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`].filter(Boolean)
+    $('subtitle-dialog-status').textContent = `${making.message} · ${parts.join(' · ')}`
+  }
   const progress = (message, percent) => {
+    making ??= { message: '', percent: 0, started: Date.now() }
+    making.message = message || making.message || 'Making subtitles…'
+    if (Number.isFinite(percent)) making.percent = Math.max(0, Math.min(99, Math.round(percent)))
     $('generate-progress').hidden = false
-    $('subtitle-dialog-status').textContent = message
-    if (Number.isFinite(percent)) $('generate-bar').style.width = `${Math.max(4, Math.min(100, percent))}%`
+    $('generate-bar').style.width = `${Math.max(4, making.percent)}%`
+    showProgress()
+    onMaking({ percent: making.percent })
   }
 
   function render(busy) {
@@ -243,10 +257,11 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
     const controller = new AbortController()
     job = controller
     render(true)
-    progress('Saving the video to your library…', 4)
+    clock = setInterval(showProgress, 1000)
+    progress('Saving the video to your library…')
     try {
       await ensureLibrarySource({ token: kelmaToken, source: libraryLink(tab), signal: controller.signal })
-      progress(method === 'speech' ? 'Kelma is listening to the video…' : 'Kelma is reading the screen…', 8)
+      progress(method === 'speech' ? 'Kelma is listening to the video…' : 'Kelma is reading the screen…')
       const srt = await generateKelmaSubtitles({
         token: kelmaToken, address: tab.url, method, model, language,
         languageName: language ? languageName(language) : '', signal: controller.signal,
@@ -261,6 +276,9 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
       status('Stopped waiting. Kelma may still finish them; they’ll load next time.')
     } finally {
       job = null
+      making = null
+      clearInterval(clock)
+      onMaking(null)
       $('generate-progress').hidden = true
       $('generate-bar').style.width = '4%'
       render(false)

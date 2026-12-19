@@ -67,6 +67,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   let track = null // { cues, title, lang }
   let playing = -1
   let busy = false
+  let makingSubtitles = null // { percent } while Kelma makes this video's subtitles
   let following = 0
   let pendingAccess = null
   let suggested = null // { code, page } a language this video is in
@@ -143,7 +144,9 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   }
 
   function render() {
-    $('open-subtitles').disabled = busy && !$('subtitles-dialog').open
+    // While Kelma makes subtitles the button says so, and opens the sheet with their progress.
+    $('open-subtitles').disabled = busy && !$('subtitles-dialog').open && !makingSubtitles
+    $('open-subtitles').textContent = makingSubtitles ? `Making subtitles…${makingSubtitles.percent ? ` ${makingSubtitles.percent}%` : ''}` : 'Subtitles'
     $('toggle-overlay').hidden = !track
     $('toggle-overlay').textContent = overlay.connected ? 'Hide' : 'Show'
     renderRoman()
@@ -2756,7 +2759,8 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
       await setTrack(found, tab?.id ? await api.tabs.get(tab.id).catch(() => tab) : tab)
     },
     run,
-    status
+    status,
+    onMaking: (making) => { makingSubtitles = making; render() }
   })
   $('open-subtitles').addEventListener('click', () => void sheet.open())
   // A review break: the video and the timer wait, and carry on after.
