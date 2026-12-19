@@ -21,6 +21,7 @@ import { createStudyTimer } from '../lib/study-timer.js'
 import { allowTabAudio, createTabAudio, playedWindow, tabAudioSupported } from '../lib/tab-audio.js'
 import { browserDecode, tappedLineAudio } from '../lib/scene-audio.js'
 import { clock, cuesToSrt, joinCues, normalizeCues, parseAnySubtitles, parseSubtitles, stripSoundNotes, subtitlePlaylistPieces } from '../lib/subtitles.js'
+import { ownRomanizations, withRomanLines } from '../lib/both-scripts.js'
 import { connectWords, kelmaWords, localWords, kelmaModelWords } from '../lib/word-store.js'
 import { ownModelWords, pickWordSource, sharedLexicon } from '../lib/own-words.js'
 import { cleanSelection, phraseRuns, rememberSplits, splitOf, textParts, unspacedLanguage, wordKey } from '../lib/words.js'
@@ -1528,8 +1529,10 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
   async function setTrack(source, tab) {
     const { title, lang = '', lemmas, live: isLive = false } = source
     if (!isLive) stopLive()
-    const filtered = playback.hideNotes && !isLive ? stripSoundNotes(source.cues) : source.cues
-    const cues = filtered.length ? filtered : source.cues
+    // A language in another script: a line in Latin letters under its line is its romanization (lib/both-scripts.js).
+    const nonLatin = !usesLatinScript(languageName(lang) || study.from)
+    const filtered = withRomanLines(playback.hideNotes && !isLive ? stripSoundNotes(source.cues) : source.cues, nonLatin)
+    const cues = filtered.length ? filtered : withRomanLines(source.cues, nonLatin)
     // Each line's word keys: the line's states and romanization.
     const cueKeys = cues.map(cue => textParts(cue.text, lang || languageCode(study.from)).filter(part => part.word).map(part => wordKey(part.text)))
     track = { cues, title, lang, cueKeys, live: isLive, source: { ...source, lemmas: undefined } }
@@ -1560,6 +1563,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
     }
     scheduleLemmas(false, 300)
     await romanizer.setLanguage(romanLanguage())
+    romanizer.seed(ownRomanizations(cues, word => textParts(word, lang || languageCode(study.from)).filter(part => part.word).map(part => wordKey(part.text))[0] || ''))
     $('track-title').textContent = title
     renderTranscript()
     sheet.close()
@@ -2745,7 +2749,7 @@ export function wireStudyPanel({ getOpenRouterKey, hasOpenRouterKey = () => fals
 
   const sheet = createSubtitlesSheet({
     state: () => ({
-      kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, embedded: localEmbedded,
+      kelma, kelmaToken: session?.kelmaToken, page, study, title: tabTitle, embedded: localEmbedded, dialect: videoDialect.name || '',
       access: pendingAccess && !$('site-access').hidden ? { label: $('site-access').textContent, all: Boolean(pendingAccess.all) } : null,
       tab: tabId ? { id: tabId, url: page?.page, title: tabTitle } : null
     }),

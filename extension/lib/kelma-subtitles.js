@@ -29,7 +29,7 @@ export function pollDelay(signal) {
 }
 
 export async function generateKelmaSubtitles({
-  token, address, method = 'speech', language = '', languageName = '', model = '', signal, onProgress = () => {}
+  token, address, method = 'speech', language = '', languageName = '', model = '', dialect = '', signal, onProgress = () => {}
 }, { fetcher = fetch, delay = pollDelay, now = Date.now } = {}) {
   if (!token) throw new Error('Sign in with a Kelma account to generate subtitles.')
   if (method !== 'speech' && method !== 'picture') throw new Error('Choose a supported subtitle method.')
@@ -37,7 +37,9 @@ export async function generateKelmaSubtitles({
   const options = {
     method, model: picture ? '' : model.trim(),
     language: !picture && model ? '' : language.trim(),
-    languageName: picture ? languageName.trim() : ''
+    languageName: picture ? languageName.trim() : '',
+    // The deck's dialect (Moroccan Darija…): Kelma writes Arabic's lines in both scripts in it.
+    ...(dialect.trim() ? { dialect: dialect.trim() } : {})
   }
   const source = youtubeSource(address)
   if (!source) throw new Error('Kelma can make subtitles for YouTube videos.')

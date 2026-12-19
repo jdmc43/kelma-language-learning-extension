@@ -1,3 +1,5 @@
+import { cueLines } from './both-scripts.js'
+
 function seconds(value) {
   const match = /^(?:(\d+):)?([0-5]\d):([0-5]\d)[.,](\d{3})$/.exec(value)
   if (!match) return NaN
@@ -53,7 +55,8 @@ export function cuesToSrt(cues) {
     const parts = [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60]
     return `${parts.map(value => String(value).padStart(2, '0')).join(':')},${String(ms % 1000).padStart(3, '0')}`
   }
-  return cues.map(({ start, end, text }, index) => `${index + 1}\n${timestamp(start)} --> ${timestamp(end)}\n${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}`).join('\n\n') + '\n'
+  // (A romanization kept apart goes on the line under its text: lib/both-scripts.js.)
+  return cues.map((cue, index) => `${index + 1}\n${timestamp(cue.start)} --> ${timestamp(cue.end)}\n${cueLines(cue).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}`).join('\n\n') + '\n'
 }
 
 /**

@@ -159,6 +159,11 @@ export function createRomanizer({ source, onUpdate }) {
       pausedUntil = 0
     },
     get: key => known.get(key) || '',
+    /** Romanizations the subtitles carry themselves (the video's own: lib/both-scripts.js), kept over Kelma's. */
+    seed(map) {
+      for (const [key, roman] of Object.entries(map || {})) if (key && roman) { known.set(key, roman); asked.add(key) }
+      if (Object.keys(map || {}).length) onUpdate?.({ ...map }, Object.keys(map))
+    },
     /** The known romanizations among these keys, for the line on the video. */
     pick(keys) {
       const out = {}

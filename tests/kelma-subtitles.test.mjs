@@ -35,7 +35,7 @@ test('starts a Kelma transcription, reports progress, and reads returned subtitl
 
 test('reads picture subtitles for a YouTube video and refuses other pages', async () => {
   const calls = []
-  const answer = await generateKelmaSubtitles({ token, address: video, method: 'picture', model: 'ignored', language: 'ja', languageName: 'Japanese' }, {
+  const answer = await generateKelmaSubtitles({ token, address: video, method: 'picture', model: 'ignored', language: 'ja', languageName: 'Japanese', dialect: ' Moroccan Darija ' }, {
     delay: instant,
     fetcher: async (url, init) => {
       calls.push({ url, body: init.body })
@@ -43,6 +43,6 @@ test('reads picture subtitles for a YouTube video and refuses other pages', asyn
     }
   })
   assert.equal(answer, subtitle)
-  assert.deepEqual(JSON.parse(calls[0].body), { sourceKey, youtubeUrl: video.split('&')[0], method: 'picture', model: '', language: 'ja', languageName: 'Japanese' })
+  assert.deepEqual(JSON.parse(calls[0].body), { sourceKey, youtubeUrl: video.split('&')[0], method: 'picture', model: '', language: 'ja', languageName: 'Japanese', dialect: 'Moroccan Darija' })
   await assert.rejects(generateKelmaSubtitles({ token, address: 'https://example.org/video' }), /YouTube videos/)
 })
