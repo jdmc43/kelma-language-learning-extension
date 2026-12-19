@@ -249,7 +249,7 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
   }
 
   async function make() {
-    const { kelmaToken, study, tab } = state()
+    const { kelmaToken, study, tab, dialect = '' } = state()
     const method = sheet().querySelector('input[name="subtitle-method"]:checked').value
     const arabic = languageCode(study.from) === 'ar'
     const model = method === 'speech' && arabic ? $('subtitle-dialect').value : ''
@@ -263,7 +263,7 @@ export function createSubtitlesSheet({ state, readTracks, cuesOfTrack, setTrack,
       await ensureLibrarySource({ token: kelmaToken, source: libraryLink(tab), signal: controller.signal })
       progress(method === 'speech' ? 'Kelma is listening to the video…' : 'Kelma is reading the screen…')
       const srt = await generateKelmaSubtitles({
-        token: kelmaToken, address: tab.url, method, model, language,
+        token: kelmaToken, address: tab.url, method, model, language, dialect,
         languageName: language ? languageName(language) : '', signal: controller.signal,
         onProgress: ({ progress: percent, message }) => progress(message, percent)
       })
