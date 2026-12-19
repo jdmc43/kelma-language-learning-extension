@@ -20,3 +20,10 @@ test('the extension pages avoid the mechanical design tells', () => {
     assert.doesNotMatch(source, /@font-face|Lexend|Atkinson|Space Grotesk|Plus Jakarta|Manrope|['"]Inter['"]/, `${name}: trendy web font`)
   }
 })
+
+test('a streak flame is grey until today is met, and only then takes its colour', () => {
+  const css = readFileSync(new URL('../extension/panel.css', import.meta.url), 'utf8')
+  assert.match(css, /\.flame \.ico \{[^}]*color: var\(--muted\)/)
+  assert.match(css, /\.flame\[data-state='lit'\] \.ico \{ color: var\(--c\); opacity: 1; \}/)
+  assert.doesNotMatch(css, /\.flame\[data-state='risk'\]/, 'a flame waiting on today is not tinted')
+})

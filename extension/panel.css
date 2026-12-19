@@ -284,7 +284,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
   --c: var(--muted); --c-bg: transparent; --c-bd: transparent;
   color: color-mix(in srgb, var(--c) 76%, var(--muted));
 }
-.flame .ico { width: 15px; height: 15px; color: var(--c); }
+/* Grey until today's goal is met; then the flame and its chip take their colour. */
+.flame .ico { width: 15px; height: 15px; color: var(--muted); opacity: .75; }
 .flame[data-flame='immersion'] { --c: #d93a2b; --c-bg: #fcebe8; --c-bd: #efbab3; }
 .flame[data-flame='reviews'] { --c: #2f6fd6; --c-bg: #e6eefb; --c-bd: #b3c8ef; }
 .flame[data-flame='words'] { --c: #9241e0; --c-bg: #f2e9fc; --c-bd: #d4b8f3; }
@@ -298,11 +299,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
   background: var(--c-bg);
   border-color: var(--c-bd);
 }
-.flame[data-state='risk'], .flame[data-state='rest'] {
-  color: var(--c);
-  background: color-mix(in srgb, var(--c-bg) 55%, transparent);
-  border-color: color-mix(in srgb, var(--c-bd) 65%, transparent);
-}
+.flame[data-state='lit'] .ico { color: var(--c); opacity: 1; }
+.flame:not([data-state='lit']) { color: var(--ink-2); }
 .goal { display: inline-flex; align-items: center; gap: 4px; padding-left: 7px; margin-left: 2px; border-left: 1px solid var(--line); color: var(--ink-2); font-weight: 700; white-space: nowrap; }
 .ring { width: 16px; height: 16px; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke-width: 3.5; }
